@@ -1,7 +1,9 @@
-import { clampToMap, findPath, isBlocked } from './path.ts'
+import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
 import { TICK, type Unit, type Vec, type World } from './world.ts'
 
 const SPACING = 0.7
+/** 이만큼(초) 거의 못 움직였으면 막힌 것으로 본다. */
+const STALL_TIME = 1.5, STALL_MOVE = 0.5, NEAR_GOAL = 4
 
 export function goTo(w: World, u: Unit, to: Vec): void {
   u.path = u.stats.air ? [clampToMap(w.map, to)] : findPath(w.map, u.pos, to)
@@ -15,13 +17,29 @@ export function spreadOffset(i: number): Vec {
 }
 
 export function advance(w: World, u: Unit): void {
-  if (w.time < u.rootedUntil) return
+  if (w.time < u.rootedUntil || !u.path.length) return
+  // 경유지를 정확히 밟을 필요는 없다. 다음 지점이 곧게 보이면 넘어간다.
+  while (u.path.length > 1 && !u.stats.air && clearLine(w.map, u.pos, u.path[1])) u.path.shift()
   let left = (u.stats.speed / 25) * TICK
   while (left > 0 && u.path.length) {
     const p = u.path[0], d = Math.hypot(p.x - u.pos.x, p.y - u.pos.y)
     if (d <= left) { u.pos = { ...p }; u.path.shift(); left -= d; continue }
     u.pos = { x: u.pos.x + ((p.x - u.pos.x) / d) * left, y: u.pos.y + ((p.y - u.pos.y) / d) * left }
     left = 0
+  }
+  unjam(w, u)
+}
+
+/** 서로 밀어 제자리걸음이면 목적지 근처에서는 멈추고, 멀면 길을 다시 찾는다. */
+function unjam(w: World, u: Unit): void {
+  const s = u.stall
+  if (w.time - s.seen > 0.2 || Math.hypot(u.pos.x - s.at.x, u.pos.y - s.at.y) > STALL_MOVE) u.stall = { at: { ...u.pos }, since: w.time, seen: w.time }
+  else if (w.time - s.since < STALL_TIME) s.seen = w.time
+  else if (u.path.length) {
+    const end = u.path[u.path.length - 1]
+    if (Math.hypot(end.x - u.pos.x, end.y - u.pos.y) < NEAR_GOAL) u.path = []
+    else goTo(w, u, end)
+    u.stall = { at: { ...u.pos }, since: w.time, seen: w.time }
   }
 }
 

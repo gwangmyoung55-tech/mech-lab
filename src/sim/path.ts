@@ -10,7 +10,7 @@ export const clampToMap = (map: GameMap, p: Vec): Vec => ({
 })
 
 /** 폭 0.6의 유닛이 두 점 사이를 곧게 지날 수 있는지 */
-function clearLine(map: GameMap, a: Vec, b: Vec): boolean {
+export function clearLine(map: GameMap, a: Vec, b: Vec): boolean {
   const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 0.2)
   if (n === 0) return true
   const ox = (-(b.y - a.y) / d) * 0.3, oy = ((b.x - a.x) / d) * 0.3

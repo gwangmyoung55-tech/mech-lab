@@ -72,7 +72,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
     const p = w.players[ME], s = SKILLS[id]
     if (p.sp + s.sp > SP_LIMIT) return toast('이번 판에 쓸 수 있는 SP가 모자라요.')
     if (p.watt < s.watt) return toast('와트가 모자라요.')
-    if (id === 'charge') { if (p.watt >= WATT_MAX) toast('와트가 이미 가득해요.'); else queue.push({ t: 'skill', skill: id }) }
+    if (id === 'charge') { if (w.time < p.wattPausedUntil) toast('충전이 멈춘 동안에는 다시 쓸 수 없어요.'); else if (p.watt >= WATT_MAX) toast('와트가 이미 가득해요.'); else queue.push({ t: 'skill', skill: id }) }
     else if (id === 'refund') {
       const us = chosen()
       if (!us.length) return toast('환급할 유닛을 먼저 선택하세요.')
@@ -115,8 +115,10 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
       if (target) {
         if (!us.some(u => (target.stats.air ? u.stats.hitsAir : u.stats.hitsGround))) return toast(target.stats.air ? '선택한 유닛은 공중을 공격할 수 없어요.' : '선택한 유닛은 지상을 공격할 수 없어요.')
         order({ t: 'attack', target: target.id })
-      } else if (onFoeBase(g)) order({ t: 'attack', target: baseId(FOE) })
-      else order({ t: 'move', to: g })
+      } else if (onFoeBase(g)) {
+        if (!us.some(u => u.stats.hitsGround)) return toast('선택한 유닛은 지상을 공격할 수 없어요.')
+        order({ t: 'attack', target: baseId(FOE) })
+      } else order({ t: 'move', to: g })
     }
   }
   const move = (e: PointerEvent) => { mouse = { ...at(e), inside: true } }

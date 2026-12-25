@@ -87,9 +87,13 @@ export function act(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
   if (t) { fire(w, u, t, hits); return false }
   if (o.t !== 'attackMove') return false
 
-  const near = nearest(u, seen, x => gap(u, x) <= Math.max(u.stats.range, u.stats.sight) && gap(u, x) >= u.stats.minRange)
-  if (near) { u.chasing = true; chase(w, u, near.pos) }
-  else if (u.chasing) { u.chasing = false; goTo(w, u, o.to) }
+  // 한번 쫓기로 한 적은 놓쳐도 마지막으로 본 곳까지 간다. 도중에 돌아서면 능선 앞에서 맴돈다.
+  const ok = (x: Target) => gap(u, x) >= u.stats.minRange
+  const near = seen.find(x => x.id === u.chasing && canHit(u.stats, x.air) && ok(x)) ?? null
+  const lost = u.chasing !== null && !near && u.path.length > 0 && (u.chasing < 0 || w.units.some(x => x.id === u.chasing))
+  const next = near ?? (lost ? null : nearest(u, seen, x => ok(x) && gap(u, x) <= Math.max(u.stats.range, u.stats.sight)))
+  if (next) { if (u.chasing !== next.id) u.repathAt = 0; u.chasing = next.id; chase(w, u, next.pos) }
+  else if (u.chasing !== null && !lost) { u.chasing = null; goTo(w, u, o.to) }
   return true
 }
 

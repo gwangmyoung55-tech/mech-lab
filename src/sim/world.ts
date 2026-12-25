@@ -14,7 +14,10 @@ export type Order =
 export type Unit = {
   id: number; side: Side; slot: number; weapon: string; pos: Vec; hp: number; stats: UnitStats
   order: Order; path: Vec[]; cooldown: number; rootedUntil: number
-  repathAt: number; chasing: boolean
+  repathAt: number
+  /** 공격 이동 중 쫓고 있는 대상 id */
+  chasing: number | null
+  stall: { at: Vec; since: number; seen: number }
 }
 export type Tally = { dealtBySlot: number[]; takenFromWeapon: Record<string, number>; lostToAir: number }
 export type Player = {
@@ -80,7 +83,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
   const u: Unit = {
     id: w.nextId++, side, slot, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: r.stats,
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0,
-    repathAt: 0, chasing: false,
+    repathAt: 0, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
   return u
@@ -107,7 +110,7 @@ function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
   for (const u of w.units) {
     if (u.side !== side || !ids.includes(u.id)) continue
     if (order.t === 'attack' && !canOrderAttack(w, u, order.target)) continue
-    u.chasing = false
+    u.chasing = null
     u.repathAt = 0
     if (order.t === 'move' || order.t === 'attackMove') {
       const o = spreadOffset(i++), to = { x: order.to.x + o.x, y: order.to.y + o.y }
@@ -137,7 +140,7 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   const seen = [seenTargets(w, 0), seenTargets(w, 1)], hits: Hit[] = []
   for (const u of w.units) {
     if (act(w, u, seen[u.side], hits)) advance(w, u)
-    if (!u.chasing && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
+    if (u.chasing === null && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
   baseFire(w, 0, seen[0], hits)
   baseFire(w, 1, seen[1], hits)

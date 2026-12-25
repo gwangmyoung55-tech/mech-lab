@@ -4,7 +4,7 @@ import type { Save } from '../progress.ts'
 import { createPreview } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { testFire } from '../sim/testfire.ts'
-import { buildName, roleOf } from './labels.ts'
+import { buildName, deckProblem, roleOf } from './labels.ts'
 
 const KINDS: [PartKind, string][] = [['leg', '다리'], ['body', '몸통'], ['weapon', '무기'], ['support', '보조']]
 const TOTAL = STARTING_PARTS.length + UNLOCK_ORDER.length
@@ -77,8 +77,8 @@ export function mountLab(root: HTMLElement, save: Save, onStart: (e: EnemyId) =>
         : `<span>${i + 1}</span><b>빈 칸</b><span>눌러서 조립</span>`}</button>`
     }).join('')
     $('.foes').innerHTML = IDS.map(id => `<button class="foe" data-foe="${id}" aria-pressed="${id === enemy}"><b>${ENEMIES[id].name}</b>${save.beaten.includes(id) ? ' · 이김' : ''}<br>${ENEMIES[id].intro}</button>`).join('')
-    const empty = save.deck.every(b => b === null)
-    $('.start').innerHTML = `<button class="go" ${empty ? 'disabled' : ''}>전투 시작</button>${empty ? '유닛을 하나 이상 조립해 주세요.' : ''}`
+    const why = deckProblem(save.deck)
+    $('.start').innerHTML = `<button class="go" data-act="start" ${why ? 'disabled' : ''}>전투 시작</button>${why ?? ''}`
   }
   const renderStage = () => {
     const bad = problem(draft), note = $('.note')
@@ -106,7 +106,7 @@ export function mountLab(root: HTMLElement, save: Save, onStart: (e: EnemyId) =>
     else if (d.act === 'fire') {
       const r = testFire(draft as Build), say = (n: number | null) => (n === null ? '공격 불가' : `초당 ${n}`)
       fired = `5초 동안 쏴 봤어요. 지상 표적 <b>${say(r.ground)}</b>, 공중 표적 <b>${say(r.air)}</b>`
-    } else if (b.classList.contains('go')) { onStart(enemy); return }
+    } else if (d.act === 'start') { onStart(enemy); return }
     const focus = Object.entries(d)[0]
     render()
     if (focus) root.querySelector<HTMLElement>(`[data-${focus[0]}="${focus[1]}"]`)?.focus()

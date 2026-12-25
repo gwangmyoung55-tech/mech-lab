@@ -18,9 +18,9 @@ export function useSkill(w: World, side: Side, cmd: Extract<Command, { t: 'skill
 
   if (cmd.skill === 'charge') {
     const filled = WATT_MAX - p.watt
-    if (filled < 1) return false
+    if (filled < 1 || w.time < p.wattPausedUntil) return false // 멈춘 동안 이어 쓰면 와트가 무한해진다
     p.watt = WATT_MAX
-    p.wattPausedUntil = Math.max(w.time, p.wattPausedUntil) + (filled / WATT_RATE) * 1.3
+    p.wattPausedUntil = w.time + (filled / WATT_RATE) * 1.3
   } else if (cmd.skill === 'refund') {
     const mine = w.units.filter(u => u.side === side && cmd.units?.includes(u.id))
     if (!mine.length) return false
@@ -30,7 +30,7 @@ export function useSkill(w: World, side: Side, cmd: Extract<Command, { t: 'skill
   } else if (cmd.skill === 'recall') {
     const mine = w.units.filter(u => u.side === side && near(u.pos, at, s.radius))
     if (!cmd.at || !mine.length) return false
-    for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = false }
+    for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = null }
   } else {
     const foes = w.units.filter(u => u.side === other(side) && near(u.pos, at, s.radius))
     if (!cmd.at || !foes.some(u => isVisible(w, side, u.pos))) return false

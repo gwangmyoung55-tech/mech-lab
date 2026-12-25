@@ -53,6 +53,11 @@ const flows = {
     await page.screenshot({ path: 'shots/result.png' })
     const text = await page.textContent('.result')
     assert.match(text, /이겼어요/); assert.match(text, /드릴주먹/); assert.match(text, /망원경/)
+    await page.keyboard.press('Space')
+    assert.equal(await page.locator('.result').count(), 1) // 전투 중 누르던 Space가 결과를 넘기지 않는다
+    await page.click('.result .go'); await page.waitForTimeout(300)
+    assert.equal(await page.locator('.lab').count(), 1)
+    assert.equal(await page.locator('.battle').count(), 0)
     await page.reload(); await page.waitForSelector('.lab')
     assert.match(await page.textContent('header'), /14 \/ 22/)
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
