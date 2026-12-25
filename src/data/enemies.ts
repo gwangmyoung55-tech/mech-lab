@@ -1,0 +1,43 @@
+import type { Build } from '../sim/assembly.ts'
+
+export type EnemyId = 'swarm' | 'sniper' | 'air'
+export type Style = {
+  /** 생산 비율. 이 덱 칸 번호들 가운데 무작위로 고른다. */
+  cycle: number[]
+  /** 이만큼(±1) 모이면 출발한다. */
+  wave: number
+  /** 기지로 가기 전에 들르는 곳(진영 0 기준) */
+  via?: { x: number; y: number }[]
+}
+export type Enemy = Style & { name: string; intro: string; tip: string; deck: (Build | null)[] }
+
+export const ENEMIES: Record<EnemyId, Enemy> = {
+  swarm: {
+    name: '개미떼', intro: '값싼 지상 유닛을 쉬지 않고 보냅니다.', tip: '뭉쳐서 오는 적에게는 범위 공격이 좋아요.',
+    deck: [
+      { leg: 'hopper', body: 'sentry', weapon: 'rapid', support: 'saver' },
+      { leg: 'hopper', body: 'sentry', weapon: 'drill', support: 'saver' },
+      null, null, null, null,
+    ],
+    cycle: [1, 0, 1], wave: 5,
+  },
+  sniper: {
+    name: '올빼미', intro: '정찰병으로 비추고 아주 멀리서 쏩니다.', tip: '정찰병부터 잡거나, 단단한 유닛으로 파고드세요.',
+    deck: [
+      { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'scope' },
+      { leg: 'hopper', body: 'watchtower', weapon: 'sniper', support: 'saver' },
+      { leg: 'hopper', body: 'watchtower', weapon: 'mortar', support: 'saver' },
+      null, null, null,
+    ],
+    cycle: [0, 1, 2], wave: 4,
+  },
+  air: {
+    name: '말벌', intro: '벽을 넘어 옆길로 날아와 기습합니다.', tip: '공중을 쏠 수 있는 무기를 꼭 챙기세요.',
+    deck: [
+      { leg: 'dragonfly', body: 'herald', weapon: 'twin', support: 'saver' },
+      { leg: 'dragonfly', body: 'sentry', weapon: 'drill', support: 'saver' },
+      null, null, null, null,
+    ],
+    cycle: [0, 0, 1], wave: 4, via: [{ x: 24, y: 2.5 }, { x: 24, y: 29.5 }],
+  },
+}

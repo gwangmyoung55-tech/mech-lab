@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "balance": "node scripts/run-balance.mjs",
+    "balance": "node scripts/balance.ts",
     "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {

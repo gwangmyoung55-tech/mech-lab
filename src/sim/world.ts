@@ -1,6 +1,7 @@
 import { MAP, type GameMap } from '../data/map.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
 import { act, baseFire, canOrderAttack, resolveHits, seenTargets, type Hit } from './combat.ts'
+import { useSkill } from './skills.ts'
 import { advance, goTo, separate, spreadOffset } from './movement.ts'
 
 export type Side = 0 | 1
@@ -122,6 +123,7 @@ function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
 function apply(w: World, side: Side, c: Command): void {
   if (c.t === 'produce') produce(w, side, c.slot)
   else if (c.t === 'order') giveOrder(w, side, c.units, c.order)
+  else useSkill(w, side, c)
 }
 
 export function step(w: World, cmds: [Command[], Command[]]): void {
