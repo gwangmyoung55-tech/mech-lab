@@ -1,5 +1,6 @@
 import { MAP, type GameMap } from '../data/map.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
+import { act, baseFire, canOrderAttack, resolveHits, seenTargets, type Hit } from './combat.ts'
 import { advance, goTo, separate, spreadOffset } from './movement.ts'
 
 export type Side = 0 | 1
@@ -12,6 +13,7 @@ export type Order =
 export type Unit = {
   id: number; side: Side; slot: number; weapon: string; pos: Vec; hp: number; stats: UnitStats
   order: Order; path: Vec[]; cooldown: number; rootedUntil: number
+  repathAt: number; chasing: boolean
 }
 export type Tally = { dealtBySlot: number[]; takenFromWeapon: Record<string, number>; lostToAir: number }
 export type Player = {
@@ -39,6 +41,12 @@ export const WATT_START = 400
 export const WATT_MAX = 1000
 export const WATT_RATE = 10
 export const BASE_HP = 3000
+export const BASE_ARMOR = 10
+export const BASE_SIGHT = 12
+export const BASE_RADIUS = 2
+export const BASE_ATTACK = 20
+export const BASE_INTERVAL = 0.5
+export const BASE_RANGE = 7
 
 export const other = (s: Side): Side => (s === 0 ? 1 : 0)
 export const baseId = (s: Side): number => -1 - s
@@ -71,6 +79,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
   const u: Unit = {
     id: w.nextId++, side, slot, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: r.stats,
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0,
+    repathAt: 0, chasing: false,
   }
   w.units.push(u)
   return u
@@ -96,6 +105,9 @@ function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
   let i = 0
   for (const u of w.units) {
     if (u.side !== side || !ids.includes(u.id)) continue
+    if (order.t === 'attack' && !canOrderAttack(w, u, order.target)) continue
+    u.chasing = false
+    u.repathAt = 0
     if (order.t === 'move' || order.t === 'attackMove') {
       const o = spreadOffset(i++), to = { x: order.to.x + o.x, y: order.to.y + o.y }
       u.order = { t: order.t, to }
@@ -120,9 +132,13 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
     if (w.time >= p.wattPausedUntil) p.watt = Math.min(WATT_MAX, p.watt + WATT_RATE * TICK)
   for (const c of cmds[0]) apply(w, 0, c)
   for (const c of cmds[1]) apply(w, 1, c)
+  const seen = [seenTargets(w, 0), seenTargets(w, 1)], hits: Hit[] = []
   for (const u of w.units) {
-    advance(w, u)
-    if ((u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
+    if (act(w, u, seen[u.side], hits)) advance(w, u)
+    if (!u.chasing && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
+  baseFire(w, 0, seen[0], hits)
+  baseFire(w, 1, seen[1], hits)
   separate(w)
+  resolveHits(w, hits)
 }
