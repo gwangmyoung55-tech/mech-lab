@@ -58,7 +58,7 @@ function fire(w: World, u: Unit, t: Target, hits: Hit[]): void {
     const d = between(v.pos, t.pos)
     if (d <= splash) hit(v, 1 - 0.5 * (d / splash))
   }
-  w.events.push({ t: 'shot', side: u.side, weapon: u.weapon, from: { ...u.pos }, to: { ...t.pos }, fromAir: u.stats.air, toAir: t.air, splash })
+  w.events.push({ t: 'shot', by: u.id, side: u.side, weapon: u.weapon, from: { ...u.pos }, to: { ...t.pos }, fromAir: u.stats.air, toAir: t.air, splash })
 }
 
 function chase(w: World, u: Unit, to: Vec): void {
@@ -102,7 +102,7 @@ export function baseFire(w: World, side: Side, seen: Target[], hits: Hit[]): voi
   if (!best) return
   p.baseCooldown = BASE_INTERVAL
   hits.push({ from: side, slot: null, weapon: 'base', air: false, target: best, amount: damage(BASE_ATTACK, 0, best.stats.armor) })
-  w.events.push({ t: 'shot', side, weapon: 'base', from: { ...base }, to: { ...best.pos }, fromAir: false, toAir: best.stats.air, splash: 0 })
+  w.events.push({ t: 'shot', by: null, side, weapon: 'base', from: { ...base }, to: { ...best.pos }, fromAir: false, toAir: best.stats.air, splash: 0 })
 }
 
 /** 한 틱의 피해를 한꺼번에 적용해 처리 순서에 따른 유불리를 없앤다. */

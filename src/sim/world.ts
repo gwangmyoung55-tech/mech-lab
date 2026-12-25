@@ -26,7 +26,7 @@ export type Command =
   | { t: 'order'; units: number[]; order: Order }
   | { t: 'skill'; skill: SkillId; at?: Vec; units?: number[] }
 export type SimEvent =
-  | { t: 'shot'; side: Side; weapon: string; from: Vec; to: Vec; fromAir: boolean; toAir: boolean; splash: number }
+  | { t: 'shot'; by: number | null; side: Side; weapon: string; from: Vec; to: Vec; fromAir: boolean; toAir: boolean; splash: number }
   | { t: 'death'; side: Side; pos: Vec; air: boolean }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
 export type World = {

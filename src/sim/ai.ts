@@ -39,7 +39,7 @@ export function createController(style: Style, side: Side): (w: World) => Comman
       if (hot) { out.push({ t: 'skill', skill: 'root', at: { ...hot.pos } }); watt -= SKILLS.root.watt; rootAt = w.time + 25 }
     }
     // 즉시 충전: 와트가 바닥났고 이미 쉬는 중이 아닐 때, SP의 절반까지만
-    if (watt < 120 && w.time > 30 && w.time >= p.wattPausedUntil && p.sp <= SP_LIMIT / 2 && WATT_MAX - watt > 800)
+    if (watt < 120 && w.time > 80 && w.time >= p.wattPausedUntil && p.sp <= SP_LIMIT / 2 && WATT_MAX - watt > 800)
       out.push({ t: 'skill', skill: 'charge' })
 
     // 방어와 출정

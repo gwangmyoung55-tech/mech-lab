@@ -1,0 +1,24 @@
+import { ENEMIES, type EnemyId } from '../data/enemies.ts'
+import { LEGS, BODIES, partName, SUPPORTS, WEAPONS } from '../data/parts.ts'
+import { lossHints } from '../sim/combat.ts'
+import type { World } from '../sim/world.ts'
+import { buildName } from './labels.ts'
+
+export function mountResult(root: HTMLElement, w: World, enemy: EnemyId, unlocked: string[], onLab: () => void, onRetry: () => void): () => void {
+  const won = w.winner === 0, p = w.players[0], foe = ENEMIES[enemy], top = Math.max(1, ...p.tally.dealtBySlot)
+  const hints = won ? [] : lossHints(w, 0)
+  if (!won && !hints.length) hints.push(foe.tip)
+  const rows = p.deck.map((b, i) => b && `<div class="row num"><span>${buildName(b)} · ${WEAPONS[b.weapon].name}</span><div class="bar"><i style="width:${(p.tally.dealtBySlot[i] / top) * 100}%"></i></div><span>${Math.round(p.tally.dealtBySlot[i])}</span></div>`).filter(Boolean).join('')
+  const kindOf = (id: string) => (LEGS[id] ? '다리' : BODIES[id] ? '몸통' : SUPPORTS[id] ? '보조' : '무기')
+  const desc = (id: string) => (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id]).desc
+  root.innerHTML = `<div class="result"><div class="sheet"><h2>${won ? `${foe.name}에게 이겼어요` : `${foe.name}에게 졌어요`}</h2>
+    <p class="num">전투 시간 ${Math.floor(w.time / 60)}분 ${Math.floor(w.time % 60)}초</p>
+    ${hints.length ? `<div><b>다시 조립할 때 참고하세요</b><ul class="hints">${hints.map(h => `<li>${h}</li>`).join('')}</ul></div>` : ''}
+    ${unlocked.length ? `<div><b>새 부품이 열렸어요</b><div class="got" style="margin-top:8px">${unlocked.map(id => `<div><b>${partName(id)}</b>${kindOf(id)} · ${desc(id)}</div>`).join('')}</div></div>` : ''}
+    <div style="display:grid;gap:7px"><b>유닛별로 준 피해</b>${rows}</div>
+    <div class="actions"><button class="go">다시 조립</button><button data-act="retry">같은 덱으로 다시</button></div></div></div>`
+  root.querySelector<HTMLElement>('.go')!.onclick = onLab
+  root.querySelector<HTMLElement>('[data-act=retry]')!.onclick = onRetry
+  root.querySelector<HTMLElement>('.go')!.focus()
+  return () => { root.innerHTML = '' }
+}
