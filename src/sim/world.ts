@@ -1,0 +1,111 @@
+import { MAP, type GameMap } from '../data/map.ts'
+import { assemble, type Build, type UnitStats } from './assembly.ts'
+
+export type Side = 0 | 1
+export type Vec = { x: number; y: number }
+export type Order =
+  | { t: 'idle' | 'hold' }
+  | { t: 'move' | 'attackMove'; to: Vec }
+  /** target은 유닛 id 또는 baseId(side) */
+  | { t: 'attack'; target: number }
+export type Unit = {
+  id: number; side: Side; slot: number; weapon: string; pos: Vec; hp: number; stats: UnitStats
+  order: Order; path: Vec[]; cooldown: number; rootedUntil: number
+}
+export type Tally = { dealtBySlot: number[]; takenFromWeapon: Record<string, number>; lostToAir: number }
+export type Player = {
+  deck: (Build | null)[]; watt: number; wattPausedUntil: number; sp: number; baseHp: number; baseCooldown: number; tally: Tally
+}
+export type SkillId = 'charge' | 'refund' | 'recall' | 'root'
+export type Command =
+  | { t: 'produce'; slot: number }
+  | { t: 'order'; units: number[]; order: Order }
+  | { t: 'skill'; skill: SkillId; at?: Vec; units?: number[] }
+export type SimEvent =
+  | { t: 'shot'; side: Side; weapon: string; from: Vec; to: Vec; fromAir: boolean; toAir: boolean; splash: number }
+  | { t: 'death'; side: Side; pos: Vec; air: boolean }
+  | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
+export type World = {
+  time: number; units: Unit[]; players: [Player, Player]; map: GameMap; winner: Side | null
+  events: SimEvent[]; rng: () => number; nextId: number
+}
+
+export const TICK = 0.05
+export const DECK_SIZE = 6
+export const UNIT_CAP = 20
+export const SP_LIMIT = 200
+export const WATT_START = 400
+export const WATT_MAX = 1000
+export const WATT_RATE = 10
+export const BASE_HP = 3000
+
+export const other = (s: Side): Side => (s === 0 ? 1 : 0)
+export const baseId = (s: Side): number => -1 - s
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: number): World {
+  const player = (deck: (Build | null)[]): Player => ({
+    deck, watt: WATT_START, wattPausedUntil: 0, sp: 0, baseHp: BASE_HP, baseCooldown: 0,
+    tally: { dealtBySlot: new Array<number>(DECK_SIZE).fill(0), takenFromWeapon: {}, lostToAir: 0 },
+  })
+  return {
+    time: 0, units: [], players: [player(decks[0]), player(decks[1])], map: MAP, winner: null,
+    events: [], rng: mulberry32(seed), nextId: 1,
+  }
+}
+
+export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos: Vec): Unit | null {
+  const r = assemble(build)
+  if (!r.ok) return null
+  const u: Unit = {
+    id: w.nextId++, side, slot, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: r.stats,
+    order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0,
+  }
+  w.units.push(u)
+  return u
+}
+
+/** 기지 앞마당. 상대 기지를 향한 쪽에 흩어 놓는다. */
+export function rallyPoint(w: World, side: Side): Vec {
+  const base = w.map.bases[side], dir = side === 0 ? 1 : -1
+  return { x: base.x + dir * (3.5 + w.rng() * 2), y: base.y + (w.rng() - 0.5) * 6 }
+}
+
+function produce(w: World, side: Side, slot: number): void {
+  const p = w.players[side], build = p.deck[slot]
+  if (!build) return
+  const r = assemble(build)
+  if (!r.ok || p.watt < r.stats.watt) return
+  if (w.units.filter(u => u.side === side).length >= UNIT_CAP) return
+  p.watt -= r.stats.watt
+  spawnUnit(w, side, slot, build, rallyPoint(w, side))
+}
+
+function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
+  for (const u of w.units) if (u.side === side && ids.includes(u.id)) u.order = order
+}
+
+function apply(w: World, side: Side, c: Command): void {
+  if (c.t === 'produce') produce(w, side, c.slot)
+  else if (c.t === 'order') giveOrder(w, side, c.units, c.order)
+}
+
+export function step(w: World, cmds: [Command[], Command[]]): void {
+  if (w.winner !== null) return
+  w.events = []
+  w.time += TICK
+  for (const p of w.players)
+    if (w.time >= p.wattPausedUntil) p.watt = Math.min(WATT_MAX, p.watt + WATT_RATE * TICK)
+  for (const c of cmds[0]) apply(w, 0, c)
+  for (const c of cmds[1]) apply(w, 1, c)
+}
