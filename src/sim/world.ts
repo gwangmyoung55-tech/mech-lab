@@ -1,5 +1,6 @@
 import { MAP, type GameMap } from '../data/map.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
+import { advance, goTo, separate, spreadOffset } from './movement.ts'
 
 export type Side = 0 | 1
 export type Vec = { x: number; y: number }
@@ -92,7 +93,18 @@ function produce(w: World, side: Side, slot: number): void {
 }
 
 function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
-  for (const u of w.units) if (u.side === side && ids.includes(u.id)) u.order = order
+  let i = 0
+  for (const u of w.units) {
+    if (u.side !== side || !ids.includes(u.id)) continue
+    if (order.t === 'move' || order.t === 'attackMove') {
+      const o = spreadOffset(i++), to = { x: order.to.x + o.x, y: order.to.y + o.y }
+      u.order = { t: order.t, to }
+      goTo(w, u, to)
+    } else {
+      u.order = order
+      u.path = []
+    }
+  }
 }
 
 function apply(w: World, side: Side, c: Command): void {
@@ -108,4 +120,9 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
     if (w.time >= p.wattPausedUntil) p.watt = Math.min(WATT_MAX, p.watt + WATT_RATE * TICK)
   for (const c of cmds[0]) apply(w, 0, c)
   for (const c of cmds[1]) apply(w, 1, c)
+  for (const u of w.units) {
+    advance(w, u)
+    if ((u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
+  }
+  separate(w)
 }
