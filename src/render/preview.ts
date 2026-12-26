@@ -95,7 +95,7 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
         if (!a) continue
         a.fire(aim, r.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
         const points = a.muzzles()
-        if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => r.fx.muzzle([points[i]], toward(a.to), e.weapon)); else r.fx.muzzle(points, aim, e.weapon)
+        if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => r.fx.muzzle([points[i % points.length]], toward(a.to), e.weapon)); else r.fx.muzzle(points, aim, e.weapon)
         sound.play(`shot-${e.weapon}`)
         if (a.heat > 0.8) r.fx.steam(points[0])
         e.aims.forEach((a, i) => {

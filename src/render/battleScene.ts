@@ -226,7 +226,7 @@ export class BattleScene {
     if (!shown.includes(true)) return
     const points = v ? v.unit.muzzles() : [new THREE.Vector3(e.from.x + Math.sin(aim) * 1.2, 2.2, e.from.y + Math.cos(aim) * 1.2)]
     if (from) {
-      if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => this.fx.muzzle([points[i]], toward(a.to), e.weapon))
+      if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => this.fx.muzzle([points[i % points.length]], toward(a.to), e.weapon))
       else this.fx.muzzle(points, aim, e.weapon)
       if (v && v.unit.heat > 0.8) this.fx.steam(points[0])
     }
