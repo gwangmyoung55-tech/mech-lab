@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { LEGS, TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side, Unit, Vec } from '../sim/world.ts'
+import type { Ail, Effects } from './effects.ts'
 import { buildMech, MECH_MATERIAL, releaseMechs, TWIN } from './mech.ts'
 import { drive, follow, kick, MAX_LAG, poseMech, PUSH, type Follow, type Motion } from './motion.ts'
 
@@ -70,6 +71,8 @@ export class UnitView {
   private turret = -1
   /** 전령의 표식이 붙어 있는지 */
   marked = false
+  /** 무기에 맞아 걸린 상태 */
+  ails: Ail[] = []
   private readonly scale: number
 
   /** 보통 유닛의 몇 배 크기인지. 버티기의 큰 유닛에 쓴다. */
@@ -105,6 +108,7 @@ export class UnitView {
     this.tick(u.pos)
     this.turret = u.turretUntil ? TRAITS.turretTime - (u.turretUntil - time) : -1
     this.marked = time < u.markedUntil
+    this.ails = ([['stun', u.stunnedUntil], ['chill', u.chilledUntil], ['jam', u.jammedUntil], ['scorch', u.scorch?.until ?? 0]] as const).flatMap(([k, until]) => (time < until ? [k] : []))
     this.hop = [this.hop[1], u.hop ? Math.min(1, Math.max(0, (time - u.hop.at) / TRAITS.hopTime)) : this.hop[1] > 0 && this.hop[1] < 1 ? 1 : 0]
     if (this.hop[0] === 1 && this.hop[1] === 0) this.hop[0] = 0
     this.stance = { dug: u.dug ? 1 : 0, rush: u.dash ? (time < u.dash.go ? -1 : 1) : 0, backing: !!u.sway || !!u.knock }
@@ -117,6 +121,10 @@ export class UnitView {
     const d = between(aim, other)
     this.spread = d > 0 ? [d, 0] : [0, d]
     this.aim = aim; this.firedAt = clock; this.motion.shots++
+  }
+  /** 걸린 상태를 그린다. */
+  showAils(fx: Effects, dt: number, clock: number): void {
+    if (this.ails.length && this.root.visible) for (const k of this.ails) fx.ail(k, this.root.position.clone().setY(this.air ? AIR_Y - 0.3 : this.lift), this.size, dt, clock)
   }
   /** 떨어지기 시작하면 방패를 끈다. */
   fall(): void { if (this.guard) this.guard.visible = false }

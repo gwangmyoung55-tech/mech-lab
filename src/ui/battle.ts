@@ -47,7 +47,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     return () => { root.innerHTML = '' }
   }
   mountVolume($('.vol'), sound); mountFullscreen($('.vol'))
-  scene.onBlast = (_, p) => { if (isVisible(w, ME, p)) sound.play('blast-small', hear(p, { x: scene.focus.x, y: scene.focus.z }, scene.distance)) }
+  scene.onBlast = (weapon, p) => { if (isVisible(w, ME, p)) sound.play(weapon === 'frost' ? 'freeze' : 'blast-small', hear(p, { x: scene.focus.x, y: scene.focus.z }, scene.distance)) }
   const overlay = $<HTMLCanvasElement>('.overlay'), og = overlay.getContext('2d')!, mini = $<HTMLCanvasElement>('.map canvas'), mg = mini.getContext('2d')!
   const costs = decks[0].map(b => { const r = b && assemble(b); return r?.ok ? r.stats.watt : 0 })
   $('.build .deck').innerHTML = decks[0].map((b, i) => b

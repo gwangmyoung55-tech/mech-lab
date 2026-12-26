@@ -9,6 +9,7 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
   const marked = (id: number | null) => w.units.some(u => u.id === id && u.side !== me && w.time < u.markedUntil)
   for (const e of w.events) {
     if (e.t === 'shot') at(e.weapon === 'base' ? 'shot-twin' : `shot-${e.weapon}`, e.from, e.side === me || marked(e.by))
+    else if (e.t === 'hit' && e.weapon === 'flame') continue // 0.25초마다 닿아 발사음으로 충분하다
     else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me || marked(e.target)); else if (!explodes(e.weapon)) at('hit', e.to, e.side === me || marked(e.target)) }
     else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me || e.marked)
     else if (e.t === 'body') at(e.act, e.pos, e.side === me || marked(e.id))

@@ -1,4 +1,8 @@
 import * as THREE from 'three'
+import { TRAITS } from '../data/parts.ts'
+
+/** 유닛 위에 보이는 상태: 멈춤, 느려짐, 공격이 늦어짐, 불붙음 */
+export type Ail = 'stun' | 'chill' | 'jam' | 'scorch'
 
 export const MAX_PARTICLES = 1200
 type Particle = {
@@ -13,15 +17,15 @@ type Shell = { from: THREE.Vector3; to: () => THREE.Vector3; weapon: string; age
 type Burn = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; radius: number; age: number; life: number; owe: number; seen: () => boolean }
 type Ring = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; radius: number; age: number; life: number }
 
-const HOT = 0xfff1c9, FIRE = 0xff9a3c, SMOKE = 0x6d756c, DUST = 0x98a2aa, STEEL = 0x3a4541, BRASS = 0xe0a32e, MINT = 0x57e07a
+const HOT = 0xfff1c9, FIRE = 0xff9a3c, SMOKE = 0x6d756c, DUST = 0x98a2aa, STEEL = 0x3a4541, BRASS = 0xe0a32e, MINT = 0x57e07a, ICE = 0x9fe6ff, VIOLET = 0xa884ff
 const SCORCH = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2)
 const RING = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2)
 const FORWARD = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0)
 const rand = (a: number, b: number): number => a + Math.random() * (b - a)
 /** 무기별 총구 불꽃의 크기 */
-const MUZZLE: Record<string, number> = { drill: 0, rapid: 0.2, twin: 0.3, flak: 0.3, sniper: 0.5, mortar: 0.42, base: 0.3, shotgun: 0.5, lance: 0.22, leech: 0.22, burst: 0.34 }
+const MUZZLE: Record<string, number> = { drill: 0, rapid: 0.2, twin: 0.3, flak: 0.3, sniper: 0.5, mortar: 0.42, base: 0.3, shotgun: 0.5, lance: 0.22, leech: 0.22, burst: 0.34, flame: 0, hammer: 0, jammer: 0.24, frost: 0.4 }
 /** 불이 아닌 빛을 쏘는 무기의 총구 색 */
-const GLOW: Record<string, number> = { leech: MINT }
+const GLOW: Record<string, number> = { leech: MINT, jammer: VIOLET, frost: ICE }
 
 /** 입자, 탄, 고리. 입자는 묶음 둘로만 그려서 싸움이 커져도 그리는 횟수가 늘지 않는다. */
 export class Effects {
@@ -77,11 +81,13 @@ export class Effects {
     if (weapon === 'mortar') this.dust(points[0].clone().setY(0.1), 6)
   }
   tracer(a: THREE.Vector3, b: THREE.Vector3, weapon: string): void {
-    if (weapon === 'drill') return
+    if (weapon === 'drill' || weapon === 'hammer') return
+    if (weapon === 'flame') return this.spray(a, b)
     const d = b.clone().sub(a), len = d.length(), heavy = weapon === 'sniper'
     if (len < 1e-6) return
     if (weapon === 'shotgun') this.pellets(a, d, len)
     else if (weapon === 'leech') this.drain(a, b, d)
+    else if (weapon === 'jammer') this.zigzag(a, b)
     else if (heavy) this.add(a.clone().lerp(b, 0.5), d.multiplyScalar(1e-4), 0xffffff, 0.4, 0.11, { length: len })
     else { // 짧은 빛줄기가 실제로 날아간다
       const life = 0.1, streak = Math.min(1.3, len * 0.5)
@@ -95,6 +101,38 @@ export class Effects {
       const t = aim + rand(-0.2, 0.2), far = len * rand(0.75, 1.05), v = new THREE.Vector3(Math.sin(t) * far, d.y + rand(-0.15, 0.15), Math.cos(t) * far)
       this.add(a, v.divideScalar(life), i % 2 ? 0xffd27a : HOT, life, 0.05, { length: Math.min(0.7, len * 0.4) })
     }
+  }
+  /** 부채꼴로 뿜는 불길. 멀어질수록 부푼다. */
+  private spray(a: THREE.Vector3, b: THREE.Vector3): void {
+    const aim = Math.atan2(b.x - a.x, b.z - a.z)
+    for (let i = 0; i < 7; i++) {
+      const t = aim + rand(-0.42, 0.42), life = rand(0.3, 0.46), v = rand(2.6, 3.9) / life, k = Math.random()
+      this.add(a, new THREE.Vector3(Math.sin(t) * v, rand(-1.2, 0.6), Math.cos(t) * v), k < 0.3 ? 0xffe08a : k < 0.75 ? FIRE : 0xe85a1c, life, rand(0.2, 0.42), { ball: true, grow: 1.2, drag: 1.2 })
+    }
+  }
+  /** 지직거리는 보라색 전파 */
+  private zigzag(a: THREE.Vector3, b: THREE.Vector3): void {
+    const n = 7, side = b.clone().sub(a).cross(UP).normalize()
+    let from = a.clone()
+    for (let i = 1; i <= n; i++) {
+      const to = a.clone().lerp(b, i / n)
+      if (i < n) to.addScaledVector(side, (i % 2 ? 1 : -1) * rand(0.12, 0.28)).add(new THREE.Vector3(0, rand(-0.12, 0.12), 0))
+      const d = to.clone().sub(from)
+      this.add(from.clone().lerp(to, 0.5), d.clone().multiplyScalar(1e-4), i % 2 ? VIOLET : 0xe6dcff, 0.18, 0.05, { length: d.length() })
+      from = to
+    }
+  }
+  /** 걸린 상태를 유닛 위에 보여 준다. at은 발밑, size는 유닛의 크기(배) */
+  ail(kind: Ail, at: THREE.Vector3, size: number, dt: number, clock: number): void {
+    const near = (r: number, y0: number, y1: number) => at.clone().add(new THREE.Vector3(rand(-r, r), rand(y0, y1), rand(-r, r)).multiplyScalar(size))
+    if (kind === 'stun') { // 머리 위를 도는 노란 별
+      if (Math.random() < dt * 40) { const a = clock * 9 + Math.floor(rand(0, 3)) * 2.1; this.add(at.clone().add(new THREE.Vector3(Math.sin(a) * 0.42, 1.5, Math.cos(a) * 0.42).multiplyScalar(size)), new THREE.Vector3(), 0xffd83d, 0.16, 0.13 * size, { spin: 10 }) }
+    } else if (kind === 'chill') { // 발치에 맺히는 얼음과 흘러내리는 냉기
+      if (Math.random() < dt * 16) this.add(near(0.5, 0.05, 1.1), new THREE.Vector3(0, -0.3, 0), Math.random() < 0.5 ? ICE : 0xffffff, 0.55, rand(0.08, 0.15) * size, { spin: 2 })
+      if (Math.random() < dt * 7) this.smoke(near(0.35, 0.1, 0.3), 1, 0.4 * size, 0xbfeaff, 0.6)
+    } else if (kind === 'jam') {
+      if (Math.random() < dt * 15) { const v = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)); this.add(near(0.4, 0.7, 1.3), v, Math.random() < 0.6 ? VIOLET : 0xe6dcff, 0.12, 0.04 * size, { length: rand(0.25, 0.5) * size }) }
+    } else if (Math.random() < dt * 22) this.add(near(0.32, 0.4, 1.0), new THREE.Vector3(0, rand(0.9, 1.7), 0), Math.random() < 0.4 ? 0xffd45e : FIRE, rand(0.25, 0.45), rand(0.1, 0.18) * size, { length: rand(0.25, 0.45) * size })
   }
   /** 표적에서 빨아들인 초록 빛이 총구로 돌아온다. */
   private drain(a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3): void {
@@ -116,6 +154,9 @@ export class Effects {
     this.scene.add(mesh); this.burns.push({ mesh, mat, radius, age: 0, life, owe: 0, seen })
   }
   impact(at: THREE.Vector3, aim: number, weapon: string): void {
+    if (weapon === 'flame') return // 불길이 이미 덮고 있다
+    if (weapon === 'hammer') { this.slam(at, aim); this.pulse(at.clone().setY(0.1), TRAITS.stunRadius, 0xffd83d, 0.45); return }
+    if (weapon === 'jammer') { this.flash(at, 0.35, VIOLET, 0.12); this.pulse(at, 0.6, VIOLET, 0.3); return }
     const big = weapon === 'sniper' || weapon === 'lance'
     this.flash(at, big ? 0.55 : 0.26)
     this.sparks(at, aim, weapon === 'drill' ? 9 : big ? 14 : 5, weapon === 'drill' ? BRASS : FIRE, big ? 7 : 4.5, big ? 0.6 : 1.2)
@@ -172,6 +213,11 @@ export class Effects {
       for (let i = 0; i < 7; i++) this.add(at, new THREE.Vector3(rand(-2.5, 2.5), rand(3, 5.5), rand(-2.5, 2.5)), 0x59636c, 0.7, rand(0.07, 0.14), { gravity: 12, spin: 8, floor: true })
       this.smoke(at, 6, 0.55, 0x6a747c, 0.9)
       this.pulse(at.clone().setY(0.1), s.splash, 0xe0672e, 0.5)
+    } else if (s.weapon === 'frost') { // 얼음 조각이 튀고 서리가 바닥을 덮는다
+      this.flash(at, 1, 0xffffff, 0.1); this.flash(at, 0.8, ICE, 0.18)
+      for (let i = 0; i < 14; i++) { const a = rand(0, 6.28), v = rand(1, 4); this.add(at, new THREE.Vector3(Math.sin(a) * v, rand(1.5, 4), Math.cos(a) * v), i % 2 ? ICE : 0xffffff, rand(0.45, 0.8), rand(0.08, 0.17), { gravity: 11, spin: 8, floor: true }) }
+      this.smoke(at, 7, 0.7, 0xd6f2ff, 0.8)
+      this.pulse(at.clone().setY(0.1), s.splash, ICE, 0.5)
     } else if (s.weapon === 'burst') { // 공중에서 터져 파편이 사방으로 튄다
       this.flash(at, 0.95, HOT, 0.12); this.smoke(at, 5, 0.6, 0x4c534d, 0.8)
       for (let i = 0; i < 16; i++) { const a = rand(0, 6.28), v = rand(4, 8); this.add(at, new THREE.Vector3(Math.sin(a) * v, rand(-2, 4), Math.cos(a) * v), i % 3 ? FIRE : 0xffe08a, rand(0.16, 0.26), 0.045, { length: 0.3 }) }
@@ -226,7 +272,7 @@ export class Effects {
   /** 탄의 지금 위치. 박격포는 높이 솟고, 미사일은 옆으로 벌어졌다 모인다. */
   private place(s: Shell): THREE.Vector3 {
     const k = Math.min(1, s.age / s.life), to = s.to(), p = s.from.clone().lerp(to, k), arc = Math.sin(k * Math.PI)
-    p.y += arc * (s.weapon === 'mortar' ? 3 : 0.7 + Math.abs(s.side) * 0.3)
+    p.y += arc * (s.weapon === 'mortar' ? 3 : s.weapon === 'frost' ? 1.8 : 0.7 + Math.abs(s.side) * 0.3)
     if (s.side) p.addScaledVector(to.clone().sub(s.from).cross(UP).normalize(), arc * s.side)
     return p
   }
@@ -237,7 +283,7 @@ export class Effects {
       this.meshes[i].setMatrixAt(n[i], this.m.compose(at, q, this.s.set(x, x, z)))
       this.meshes[i].setColorAt(n[i]++, color)
     }
-    const dark = new THREE.Color(0x2a3330), pale = new THREE.Color(0xffffff)
+    const dark = new THREE.Color(0x2a3330), pale = new THREE.Color(0xffffff), ice = new THREE.Color(ICE)
     for (const p of this.particles) {
       const k = p.age / p.life
       // 연기는 부풀다가 끝에서 빠르게 사라지고, 나머지는 줄어든다
@@ -248,7 +294,7 @@ export class Effects {
       const ahead = this.place({ ...s, age: Math.min(s.life, s.age + 0.02) }).sub(s.last)
       const q = new THREE.Quaternion()
       if (ahead.lengthSq() > 1e-9) q.setFromUnitVectors(FORWARD, ahead.normalize())
-      if (s.weapon === 'mortar') put(true, s.last, q, 0.3, 0.36, dark); else put(false, s.last, q, 0.08, 0.3, pale)
+      if (s.weapon === 'mortar') put(true, s.last, q, 0.3, 0.36, dark); else if (s.weapon === 'frost') put(true, s.last, q, 0.26, 0.32, ice); else put(false, s.last, q, 0.08, 0.3, pale)
     }
     this.meshes.forEach((mesh, i) => {
       mesh.count = n[i]

@@ -7,6 +7,7 @@ import type { Survival } from './survival.ts'
 import { useSkill } from './skills.ts'
 import { busy, crash, move, settle } from './legs.ts'
 import { goTo, separate, spreadOffset } from './movement.ts'
+import { healthy, reload, smoulder, stunned, type Ailments } from './status.ts'
 
 export type Side = 0 | 1
 export type Vec = { x: number; y: number }
@@ -15,7 +16,7 @@ export type Order =
   | { t: 'move' | 'attackMove'; to: Vec }
   /** target은 유닛 id 또는 baseId(side) */
   | { t: 'attack'; target: number }
-export type Unit = {
+export type Unit = Ailments & {
   id: number; side: Side; slot: number; leg: string; body: string; weapon: string; pos: Vec; hp: number; stats: UnitStats
   order: Order; path: Vec[]; cooldown: number; rootedUntil: number
   /** 드릴주먹에 붙잡혀 있는 시각 */
@@ -137,6 +138,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
   const r = assemble(build)
   if (!r.ok) return null
   const u: Unit = {
+    ...healthy(),
     id: w.nextId++, side, slot, leg: build.leg, body: build.body, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight, watt: r.stats.watt / r.stats.count },
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0,
@@ -209,8 +211,8 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   for (const c of cmds[1]) apply(w, 1, c)
   const seen = [seenTargets(w, 0), seenTargets(w, 1)], hits: Hit[] = []
   for (const u of w.units) {
-    u.cooldown = Math.max(0, u.cooldown - TICK)
-    if (!busy(w, u, hits)) move(w, u, act(w, u, seen[u.side], hits))
+    u.cooldown = Math.max(0, u.cooldown - TICK * reload(w, u))
+    if (!busy(w, u, hits) && !stunned(w, u)) move(w, u, act(w, u, seen[u.side], hits))
     if (u.chasing === null && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
   baseFire(w, 0, seen[0], hits)
@@ -218,6 +220,7 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   separate(w)
   landShells(w, hits)
   burn(w, hits)
+  smoulder(w, hits)
   crash(w, hits)
   expire(w)
   resolveHits(w, hits)

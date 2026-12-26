@@ -3,6 +3,7 @@ import type { Hit } from './combat.ts'
 import { damage } from './damage.ts'
 import { goTo, pinned, walk } from './movement.ts'
 import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
+import { tempo } from './status.ts'
 import { BASE_RADIUS, TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type LegAct = Extract<SimEvent, { t: 'leg' }>['act']
@@ -84,7 +85,7 @@ function rush(w: World, u: Unit, hits: Hit[]): boolean {
   const dash = u.dash!, t = w.units.find(x => x.id === dash.target)
   if (!t || t.hop || pinned(w, u) || w.time > dash.until) { u.dash = null; return false }
   if (w.time < dash.go) return true
-  const next = toward(u.pos, t.pos, Math.min(gap(u.pos, t.pos), (u.stats.speed / 25) * TRAITS.dashSpeed * TICK))
+  const next = toward(u.pos, t.pos, Math.min(gap(u.pos, t.pos), (u.stats.speed / 25) * TRAITS.dashSpeed * tempo(w, u) * TICK))
   if (!clearLine(w.map, u.pos, next)) { u.dash = null; return false }
   u.pos = next
   if (gap(u.pos, t.pos) > 0.9) return true
@@ -120,7 +121,7 @@ export function startSway(w: World, u: Unit, target: Vec, away: number): void {
 function drift(w: World, u: Unit): void {
   const s = u.sway!, to = s.back ? s.home : s.out
   if (pinned(w, u)) return
-  u.pos = toward(u.pos, to, Math.min(gap(u.pos, to), (u.stats.speed / 25) * TICK))
+  u.pos = toward(u.pos, to, Math.min(gap(u.pos, to), (u.stats.speed / 25) * tempo(w, u) * TICK))
   if (gap(u.pos, to) < 1e-6) { if (s.back) u.sway = null; else s.back = true }
 }
 

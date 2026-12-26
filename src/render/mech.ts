@@ -135,6 +135,14 @@ const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => 
   }),
 }
 const MORE_WEAPONS: Record<string, (look: Look) => WeaponShape> = {
+  flame: s => arms(s, 0.12, () => [cyl(0.09, 0.09, 0.28, 0, 0.02, -0.12, HOT, FWD)], () => [cyl(0.04, 0.04, 0.2, 0, 0, 0.26, STEEL, FWD, 8), cyl(0.085, 0.04, 0.12, 0, 0, 0.4, DARK, FWD, 8)], 0.47),
+  hammer: s => arms(s, 0.13, () => [box(0.17, 0.18, 0.28, 0, 0, 0, s.dark)], () => [cyl(0.06, 0.06, 0.24, 0, 0, 0.16, STEEL, FWD, 8), box(0.25, 0.28, 0.26, 0, 0, 0.34, s.main), box(0.21, 0.21, 0.06, 0, 0, 0.49, STEEL)], 0.52),
+  jammer: s => shoulders(s, 0.04, 0.14, () => [box(0.13, 0.13, 0.22, 0, 0, -0.06, s.dark)], () => [cyl(0.15, 0.05, 0.08, 0, 0, 0.18, PALE, FWD), cyl(0.012, 0.03, 0.14, 0, 0, 0.27, 0x8f6cf0, FWD, 6)], 0.36),
+  frost: ({ h, main, dark }) => ({
+    fixed: [cyl(0.15, 0.19, 0.1, 0, h + 0.04, 0, dark)],
+    pieces: [{ name: 'gunA', at: [0, h + 0.24, 0], shapes: [ball(0.16, 0, h + 0.24, -0.1, GLASS), cyl(0.1, 0.09, 0.46, 0, h + 0.32, 0.25, main, [Math.PI / 2 - 0.3, 0, 0], 8)] }],
+    muzzles: [[0, h + 0.4, 0.5]],
+  }),
   shotgun: s => arms(s, 0.12, () => [box(0.18, 0.18, 0.3, 0, 0, 0, s.dark)], () => [-0.05, 0.05].map(x => cyl(0.06, 0.05, 0.28, x, 0, 0.29, STEEL, FWD, 8)), 0.44),
   lance: s => arms(s, 0.11, () => [box(0.13, 0.14, 0.36, 0, 0, -0.03, s.dark)], () => [cyl(0.03, 0.03, 0.5, 0, 0, 0.36, STEEL, FWD, 6), cyl(0, 0.06, 0.26, 0, 0, 0.72, PALE, FWD, 4)], 0.84),
   leech: s => shoulders(s, 0.04, 0.13, () => [cyl(0.08, 0.08, 0.24, 0, 0, -0.13, GREEN, FWD)], () => [cyl(0.09, 0.06, 0.2, 0, 0, 0.1, s.dark, FWD), ball(0.055, 0, 0, 0.27, GREEN)], 0.36),

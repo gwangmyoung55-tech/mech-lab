@@ -45,3 +45,50 @@ test('파편포는 공중과 지상의 적을 한꺼번에 터뜨린다', () => 
   run(w, 1); a.cooldown = 1e6; run(w, 12)
   expect(lost(fly)).toBeCloseTo(burst.attack); expect(lost(ground)).toBeGreaterThan(burst.attack * 0.6); expect(lost(far)).toBe(0)
 })
+
+const go = (u: Unit, x: number, y = 12.5) => [{ t: 'order' as const, units: [u.id], order: { t: 'move' as const, to: { x, y } } }]
+test('충격망치는 둘레의 적 지상 유닛을 멈추고, 풀린 뒤 3초 동안은 다시 멈추지 않는다', () => {
+  const w = field(), a = shooter(w, 'hammer'), b = foe(w, { x: 18.5, y: 12.5 }), near = foe(w, { x: 19.3, y: 12.5 }), far = foe(w, { x: 20.5, y: 12.5 }), fly = foe(w, { x: 18.5, y: 13 }, FLY)
+  const big = foe(w, { x: 18.5, y: 11.6 }); big.boss = true
+  b.cooldown = 0; run(w, 1) // 맞는 틱에는 함께 쏜다
+  expect(lost(b)).toBeGreaterThan(0); expect(lost(near)).toBe(0)
+  for (const u of [b, near]) expect(u.stunnedUntil).toBeCloseTo(w.time + TRAITS.stun)
+  for (const u of [far, fly, big]) expect(u.stunnedUntil).toBe(0)
+  b.cooldown = 0; near.cooldown = 0; a.cooldown = 1e6
+  const x = near.pos.x
+  step(w, [[], go(near, 28)]); expect(w.events.filter(e => e.t === 'shot')).toHaveLength(0)
+  run(w, 9); expect(near.pos.x).toBeCloseTo(x)
+  run(w, 10); expect(near.pos.x).toBeGreaterThan(x + 0.3)
+  near.order = { t: 'idle' }; near.path = []; b.pos = { x: 18.5, y: 12.5 }; a.cooldown = 0
+  const until = b.stunnedUntil; run(w, 1)
+  expect(b.stunnedUntil).toBe(until)
+})
+test('교란포에 맞으면 다음 공격이 늦어지고, 겹쳐 맞아도 더 늦어지지 않는다', () => {
+  const w = field(), a = shooter(w, 'jammer'), a2 = shooter(w, 'jammer'), b = foe(w, { x: 22, y: 12.5 }); a2.pos.y = 14
+  run(w, 1); a.cooldown = a2.cooldown = 1e6
+  b.cooldown = 10; run(w, 20)
+  expect(b.cooldown).toBeCloseTo(10 - 1 / (1 + TRAITS.jam))
+  run(w, 32); b.cooldown = 10; run(w, 20)
+  expect(b.cooldown).toBeCloseTo(9)
+})
+test('냉각포는 터진 둘레의 적을 공중까지 느리게 하고, 큰 유닛은 느려지지 않는다', () => {
+  const walkFar = (chill: boolean, boss = false): number => {
+    const w = field(), a = shooter(w, 'frost', 'biped'), b = foe(w, { x: 22, y: 12.5 }), c = foe(w, { x: 22, y: 13.8 }, FLY); b.boss = c.boss = boss
+    if (!chill) a.cooldown = 1e6
+    a.order = { t: 'attack', target: b.id }
+    run(w, 1); a.cooldown = 1e6; run(w, 9)
+    const x = c.pos.x; step(w, [[], go(c, 40)]); run(w, 20)
+    return c.pos.x - x
+  }
+  expect(walkFar(true)).toBeCloseTo(walkFar(false) * (1 - TRAITS.chill))
+  expect(walkFar(true, true)).toBeCloseTo(walkFar(false))
+})
+test('화염방사기는 앞쪽 부채꼴의 지상 적을 모두 태우고, 맞은 적은 2초 더 탄다', () => {
+  const w = field(), a = shooter(w, 'flame'), b = foe(w, { x: 19, y: 12.5 }), c = foe(w, { x: 19.8, y: 13.3 }), side = foe(w, { x: 17.5, y: 15 }), fly = foe(w, { x: 19, y: 12 }, FLY)
+  a.order = { t: 'attack', target: b.id }
+  run(w, 1); a.cooldown = 1e6
+  expect(lost(b)).toBeGreaterThan(0); expect(lost(c)).toBeGreaterThan(0); expect(lost(side)).toBe(0); expect(lost(fly)).toBe(0)
+  const hit = lost(b), slot = w.players[0].tally.dealtBySlot[0]; run(w, 60)
+  expect(lost(b) - hit).toBeCloseTo(TRAITS.scorchDps * TRAITS.scorchTime, 0)
+  expect(w.players[0].tally.dealtBySlot[0] - slot).toBeGreaterThan(20)
+})

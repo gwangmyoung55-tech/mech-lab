@@ -4,6 +4,7 @@ import { becomeTurret, guardOf, mark } from './bodies.ts'
 import { damage } from './damage.ts'
 import { reach, shove, startSway, tryDash } from './legs.ts'
 import { goTo } from './movement.ts'
+import { afflict } from './status.ts'
 import { isVisible, spotted, visibleEnemies } from './vision.ts'
 import {
   BASE_ARMOR, BASE_ATTACK, BASE_INTERVAL, BASE_RADIUS, BASE_RANGE, baseId, hasBase, other, TICK,
@@ -56,7 +57,7 @@ export function heatOf(w: World, u: Unit): number {
 }
 
 /** 쏜 뒤 닿기까지 걸리는 시간(초). 없으면 바로 맞는다. */
-export const FLIGHT: Record<string, number> = { mortar: 0.4, flak: 0.4, burst: 0.3 }
+export const FLIGHT: Record<string, number> = { mortar: 0.4, flak: 0.4, burst: 0.3, frost: 0.4 }
 /** 방어를 뺀 피해가 공격력의 이 비율 이하면 튕긴 것으로 본다. */
 const BOUNCE = 0.4
 /** 한 틱에 이보다 멀리 움직인 표적은 순간이동(소환)한 것이라 탄이 쫓지 않는다. */
@@ -66,7 +67,7 @@ type Shot = Pick<Shell, 'from' | 'slot' | 'weapon' | 'stats' | 'origin' | 'mark'
 /** 날아가 터지는 무기인지. 맞은 자리의 효과와 소리는 터질 때 한 번만 낸다. */
 export const explodes = (weapon: string): boolean => Object.hasOwn(FLIGHT, weapon)
 /** 포물선과 주먹은 방패가 못 막는다. */
-const PASSES_SHIELD = new Set(['mortar', 'drill'])
+const PASSES_SHIELD = new Set(['mortar', 'drill', 'hammer', 'flame', 'frost'])
 /** 산탄은 멀수록 흩어져 약해진다. */
 const closeness = (d: number): number => 1 - (1 - TRAITS.shotLeast) * Math.min(1, Math.max(0, (d - TRAITS.shotNear) / (TRAITS.shotFar - TRAITS.shotNear)))
 
@@ -110,6 +111,13 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
   const split = u.weapon === 'twin' && targets.length > 1, count = split ? 2 : salvo
   const stats = split ? { ...u.stats, attack: u.stats.attack * TRAITS.split } : u.dug ? { ...u.stats, range: reach(u) } : u.stats
   const shot: Shot = { from: u.side, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos }, mark: u.body === 'herald', by: u.id }
+  if (u.weapon === 'flame') { // 표적 쪽 부채꼴 안의 적이 모두 맞는다
+    const dx = t.pos.x - u.pos.x, dy = t.pos.y - u.pos.y, d = Math.hypot(dx, dy) || 1, cos = Math.cos((TRAITS.flameArc / 2) * (Math.PI / 180))
+    for (const x of seen) {
+      const far = between(u.pos, x.pos)
+      if (x.id !== t.id && canHit(u.stats, x.air) && inRange(u, x) && ((x.pos.x - u.pos.x) * dx + (x.pos.y - u.pos.y) * dy) / (d * (far || 1)) >= cos) strike(w, shot, x.pos, x.unit ?? 'base', hits)
+    }
+  }
   const aims = Array.from({ length: count }, (_, i): Aim => {
     const x = targets[i % targets.length], base = FLIGHT[u.weapon] ?? 0, flight = base && base + i * TRAITS.stagger, shell = flight ? w.nextId++ : 0
     if (flight) w.shells.push({ ...shot, id: shell, at: w.time + flight, target: x.id, pos: { ...x.pos } })
@@ -231,6 +239,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
     if (h.mark && h.target) mark(w, h.target)
     if (h.shove && h.target) shove(h.target, h.shove)
     if (h.weapon === 'drill' && h.target && !h.target.boss) h.target.heldUntil = w.time + TRAITS.hold
+    afflict(w, h)
     w.events.push({
       t: 'hit', target: h.target ? h.target.id : baseId(other(h.from)), side: other(h.from), weapon: h.weapon, from: { ...h.origin },
       to: { ...(h.target ? h.target.pos : w.map.bases[other(h.from)]) }, air: !!h.target?.stats.air, amount: h.amount, bounced: h.bounced,
@@ -258,6 +267,10 @@ const COUNTER: Record<string, string> = {
   lance: '방어보다 체력이 높은 유닛이나 값싼 유닛 여럿이 좋아요.',
   leech: '한 기씩 몰아 쏘아 회복할 틈을 주지 마세요.',
   burst: '유닛을 흩어 놓거나 3칸 안으로 파고드세요.',
+  flame: '3칸 반 밖에서 쏘거나 서로 떨어져 서세요.',
+  hammer: '다가오기 전에 멀리서 쏘거나 공중 유닛을 써 보세요.',
+  jammer: '교란포부터 잡거나 값싼 유닛 여럿으로 나눠 덤비세요.',
+  frost: '유닛을 흩어 놓거나 3칸 안으로 파고드세요.',
   track: '돌진은 3칸 안으로 붙거나 공중 유닛으로 피할 수 있어요.',
   beetle: '풍뎅이는 내 부대 위로 오기 전에 격추하세요.',
   mortar: '불이 붙은 자리에서 비키고, 유닛을 흩어 놓거나 공중 유닛을 써 보세요.',

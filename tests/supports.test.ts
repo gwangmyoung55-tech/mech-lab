@@ -77,8 +77,8 @@ test('포탑으로 남은 망루는 수리통으로 회복하지 않는다', () 
   const w = world(), u = put(w, 0, { leg: 'crab', body: 'watchtower', weapon: 'mortar', support: 'repair' }, { x: 10, y: 16 })
   u.hp = 0; run(w, 1); const left = u.hp; run(w, 40); expect(u.hp).toBe(left)
 })
-test('새 보조 부품은 맨 뒤에 열리고, 모든 부품을 얻을 수 있다', () => {
-  expect(UNLOCK_ORDER.slice(-6).sort()).toEqual([...NEW].sort())
+test('새 보조 부품은 처음 부품들 뒤에 열리고, 모든 부품을 얻을 수 있다', () => {
+  expect(UNLOCK_ORDER.findIndex(id => NEW.includes(id))).toBeGreaterThan(UNLOCK_ORDER.indexOf('beetle'))
   for (const id in SUPPORTS) expect([...STARTING_PARTS, ...UNLOCK_ORDER]).toContain(id)
   expect(new Set([...STARTING_PARTS, ...UNLOCK_ORDER]).size).toBe(Object.values(PARTS).reduce((n, t) => n + Object.keys(t).length, 0))
 })
