@@ -12,7 +12,7 @@ type Particle = {
 type Shell = { from: THREE.Vector3; to: () => THREE.Vector3; weapon: string; age: number; life: number; splash: number; side: number; last: THREE.Vector3; smoke: number; lead: boolean; onLand?: (at: THREE.Vector3) => void }
 type Ring = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; radius: number; age: number; life: number }
 
-const HOT = 0xfff1c9, FIRE = 0xff9a3c, SMOKE = 0x6d756c, DUST = 0xcdbf95, STEEL = 0x3a4541, BRASS = 0xe0a32e
+const HOT = 0xfff1c9, FIRE = 0xff9a3c, SMOKE = 0x6d756c, DUST = 0x98a2aa, STEEL = 0x3a4541, BRASS = 0xe0a32e
 const RING = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2)
 const FORWARD = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0)
 const rand = (a: number, b: number): number => a + Math.random() * (b - a)
@@ -120,8 +120,8 @@ export class Effects {
     if (s.weapon === 'mortar') {
       this.flash(at, 1.2, FIRE, 0.16); this.flash(at, 0.8, HOT, 0.1)
       this.sparks(at, 0, 12, FIRE, 6, Math.PI)
-      for (let i = 0; i < 7; i++) this.add(at, new THREE.Vector3(rand(-2.5, 2.5), rand(3, 5.5), rand(-2.5, 2.5)), 0x8a8060, 0.7, rand(0.07, 0.14), { gravity: 12, spin: 8, floor: true })
-      this.smoke(at, 6, 0.55, 0x7b7a68, 0.9)
+      for (let i = 0; i < 7; i++) this.add(at, new THREE.Vector3(rand(-2.5, 2.5), rand(3, 5.5), rand(-2.5, 2.5)), 0x59636c, 0.7, rand(0.07, 0.14), { gravity: 12, spin: 8, floor: true })
+      this.smoke(at, 6, 0.55, 0x6a747c, 0.9)
       this.pulse(at.clone().setY(0.1), s.splash, 0xe0672e, 0.5)
     } else {
       this.flash(at, 0.55, HOT, 0.11); this.sparks(at, 0, 5, FIRE, 4, Math.PI); this.smoke(at, 2, 0.35, 0xc9cbbd, 0.6)

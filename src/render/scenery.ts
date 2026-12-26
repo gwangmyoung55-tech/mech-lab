@@ -1,0 +1,146 @@
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { GameMap } from '../data/map.ts'
+import type { Side } from '../sim/world.ts'
+import { SIDE_COLOR } from './mech.ts'
+
+/** 전장과 조립실의 배경. 파랑과 빨강은 진영을 나타내므로 배경에는 쓰지 않는다. */
+const FRAME = 0x1b2127, ARMOR = 0x47525c, PANEL = 0x5f6b76, STEEL = 0x333d46, LAMP = 0xffd9a0
+type Vec3 = [number, number, number]
+
+/** 도형을 놓고 한 가지 색을 칠한다. 같은 재질끼리 합칠 수 있게 형식을 맞춘다. */
+function tinted(g: THREE.BufferGeometry, color: number, at: Vec3 = [0, 0, 0], rot: Vec3 = [0, 0, 0]): THREE.BufferGeometry {
+  const o = g.index ? g.toNonIndexed() : g
+  o.deleteAttribute('uv')
+  o.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...at))
+  const c = new THREE.Color(color), n = o.attributes.position.count, a = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) c.toArray(a, i * 3)
+  return o.setAttribute('color', new THREE.BufferAttribute(a, 3))
+}
+/** 위로 갈수록 좁아지는 상자. 바닥은 y=0 */
+function taper(w: number, h: number, d: number, k: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), p = g.attributes.position
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > h / 2) p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k)
+  g.computeVertexNormals()
+  return g
+}
+const metal = (): THREE.Material => new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, specular: 0x2c3238, shininess: 30 })
+const glowing = (): THREE.Material => new THREE.MeshBasicMaterial({ vertexColors: true })
+const oct = (r0: number, r1: number, h: number, n = 8) => new THREE.CylinderGeometry(r0, r1, h, n).rotateY(Math.PI / n)
+
+/** 늘 같은 무늬가 나오는 난수 */
+const random = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647
+
+const LANES = [[[4, 16], [12, 8.5], [15, 5], [33, 5], [38, 11], [44, 16]], [[4, 16], [44, 16]], [[4, 16], [10, 21], [15, 27], [33, 27], [36, 23.5], [44, 16]]]
+
+/** 금속판을 이어 붙인 바닥과 세 갈래 길 */
+export function paintGround(c: HTMLCanvasElement, map: GameMap): void {
+  const k = 32, W = map.width * k, H = map.height * k, rnd = random(7)
+  c.width = W; c.height = H
+  const g = c.getContext('2d')!
+  g.fillStyle = '#5c666f'; g.fillRect(0, 0, W, H)
+  const tiles = (size: number, spread: number, line: string) => {
+    for (let y = 0; y < H; y += size) for (let x = 0; x < W; x += size) {
+      const v = (rnd() - 0.5) * spread
+      g.fillStyle = v > 0 ? `rgba(190,205,218,${v})` : `rgba(8,14,20,${-v})`; g.fillRect(x, y, size, size)
+      g.strokeStyle = line; g.lineWidth = 1.5; g.strokeRect(x, y, size, size)
+    }
+  }
+  tiles(k * 2, 0.26, 'rgba(14,20,26,.5)')
+  const path = (pts: number[][]) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k))); g.stroke() }
+  g.lineCap = g.lineJoin = 'round'
+  for (const [w, style] of [[80, 'rgba(20,27,33,.8)'], [75, '#737e88']] as const) { g.lineWidth = w; g.strokeStyle = style; LANES.forEach(path) }
+  // 길 양쪽의 유도등
+  g.setLineDash([5, 59]); g.lineCap = 'butt'; g.lineWidth = 62; g.strokeStyle = 'rgba(255,217,160,.75)'; LANES.forEach(path); g.setLineDash([])
+  g.lineWidth = 54; g.strokeStyle = '#737e88'; LANES.forEach(path)
+  g.globalAlpha = 0.35; g.lineWidth = 2; g.strokeStyle = '#1b2127'; LANES.forEach(path); g.globalAlpha = 1
+  // 배기구, 점검구, 그을음
+  for (let i = 0; i < 90; i++) {
+    const x = Math.floor(rnd() * map.width) * k + 7, y = Math.floor(rnd() * map.height) * k + 7
+    g.fillStyle = 'rgba(16,22,28,.55)'; g.fillRect(x, y, 18, 18)
+    g.fillStyle = 'rgba(150,164,176,.55)'
+    if (i % 2) for (let j = 0; j < 4; j++) g.fillRect(x + 2, y + 2 + j * 4, 14, 1.5); else g.fillRect(x + 3, y + 3, 12, 12)
+  }
+  for (let i = 0; i < 60; i++) {
+    const x = rnd() * W, y = rnd() * H, r = 14 + rnd() * 34, s = g.createRadialGradient(x, y, 0, x, y, r)
+    s.addColorStop(0, 'rgba(10,14,18,.2)'); s.addColorStop(1, 'rgba(10,14,18,0)')
+    g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+}
+
+/** 막힌 칸에 서는 산업 구조물. 두 칸씩 높이를 맞춰 큰 건물처럼 보이게 한다. */
+export function blocks(cells: [number, number][], map: GameMap): THREE.Group {
+  const wall = mergeGeometries([
+    tinted(taper(1, 0.82, 1, 0.9), ARMOR), tinted(new THREE.BoxGeometry(0.94, 0.07, 0.94), FRAME, [0, 0.845, 0]), tinted(taper(0.84, 0.12, 0.84, 0.8), PANEL, [0, 0.88, 0]),
+    ...[0, 1, 2, 3].map(i => tinted(new THREE.BoxGeometry(0.5, 0.34, 0.02), FRAME, [Math.sin(i * Math.PI / 2) * 0.478, 0.42, Math.cos(i * Math.PI / 2) * 0.478], [0, i * Math.PI / 2, 0])),
+    ...[-0.12, 0, 0.12].map(z => tinted(new THREE.BoxGeometry(0.4, 0.02, 0.05), FRAME, [0, 1, z])),
+  ])
+  const lamp = mergeGeometries([1, -1].map(s => tinted(new THREE.BoxGeometry(0.34, 0.035, 0.02), LAMP, [0, 0.55, s * 0.482])))
+  const group = new THREE.Group(), rnd = random(11), m = new THREE.Matrix4(), color = new THREE.Color()
+  const heights = Array.from({ length: Math.ceil(map.width / 2) * Math.ceil(map.height / 2) }, () => [0.85, 1.1, 1.1, 1.45][Math.floor(rnd() * 4)])
+  const put = (name: string, g: THREE.BufferGeometry, mat: THREE.Material, list: [number, number][]) => {
+    const o = new THREE.InstancedMesh(g, mat, list.length)
+    list.forEach(([x, y], i) => {
+      const h = heights[(y >> 1) * Math.ceil(map.width / 2) + (x >> 1)]
+      o.setMatrixAt(i, m.makeScale(1, h, 1).setPosition(x + 0.5, 0, y + 0.5))
+      if (name === 'walls') o.setColorAt(i, color.setScalar(0.86 + ((x * 7 + y * 13) % 5) * 0.06))
+    })
+    o.name = name; o.castShadow = o.receiveShadow = name === 'walls'
+    group.add(o)
+  }
+  put('walls', wall, metal(), cells)
+  put('lamps', lamp, glowing(), cells.filter(([x, y]) => (x + y * 2) % 4 === 0))
+  return group
+}
+
+/** 진영의 기지. 가운데가 원점, 문은 상대 쪽(+x 또는 -x)을 본다. */
+export function baseModel(side: Side): THREE.Group {
+  const team = SIDE_COLOR[side], solid: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = [], P = Math.PI
+  const s = (g: THREE.BufferGeometry, c: number, at?: Vec3, rot?: Vec3) => solid.push(tinted(g, c, at, rot)), l = (g: THREE.BufferGeometry, at?: Vec3, rot?: Vec3, c: number = team) => light.push(tinted(g, c, at, rot))
+  s(oct(1.95, 2.15, 0.3), FRAME, [0, 0.15, 0]); l(oct(1.965, 1.965, 0.04), [0, 0.31, 0]); s(oct(1.8, 1.92, 0.12), STEEL, [0, 0.36, 0])
+  s(oct(1.3, 1.6, 0.85), ARMOR, [0, 0.84, 0]); s(oct(1.36, 1.36, 0.1), FRAME, [0, 1.3, 0]); s(oct(1.0, 1.25, 0.28), PANEL, [0, 1.48, 0])
+  // 네 귀퉁이의 버팀 탑
+  for (let i = 0; i < 4; i++) {
+    const a = P / 4 + i * P / 2, x = Math.sin(a), z = Math.cos(a), rot: Vec3 = [0, a, 0]
+    s(taper(0.62, 1.55, 0.7, 0.62), team, [x * 1.42, 0.3, z * 1.42], rot); s(taper(0.4, 1.3, 0.2, 0.7), FRAME, [x * 1.72, 0.3, z * 1.72], rot)
+    s(new THREE.BoxGeometry(0.44, 0.1, 0.5), STEEL, [x * 1.42, 1.88, z * 1.42], rot)
+    l(new THREE.BoxGeometry(0.07, 0.75, 0.03), [x * 1.79, 0.95, z * 1.79], [0, a, 0])
+    s(new THREE.CylinderGeometry(0.02, 0.035, 0.7, 5), STEEL, [x * 1.42, 2.25, z * 1.42]); l(new THREE.BoxGeometry(0.06, 0.06, 0.06), [x * 1.42, 2.6, z * 1.42])
+  }
+  // 빛나는 동력로
+  l(oct(0.5, 0.5, 0.62), [0, 1.9, 0])
+  for (let i = 0; i < 6; i++) { const a = i * P / 3; s(new THREE.BoxGeometry(0.16, 0.7, 0.14), FRAME, [Math.sin(a) * 0.54, 1.92, Math.cos(a) * 0.54], [0, a, 0]) }
+  s(oct(0.42, 0.72, 0.2), ARMOR, [0, 2.32, 0]); s(oct(0.3, 0.4, 0.14), team, [0, 2.48, 0]); s(new THREE.CylinderGeometry(0.05, 0.12, 0.3, 6), STEEL, [0, 2.68, 0])
+  // 격납고 문
+  const d = side === 0 ? 1 : -1
+  s(new THREE.BoxGeometry(0.5, 0.95, 1.25), STEEL, [d * 1.42, 0.8, 0]); s(new THREE.BoxGeometry(0.05, 0.72, 0.9), FRAME, [d * 1.68, 0.74, 0])
+  for (const y of [0.52, 0.7, 0.88]) s(new THREE.BoxGeometry(0.03, 0.04, 0.84), PANEL, [d * 1.71, y, 0])
+  for (const z of [1, -1]) { l(new THREE.BoxGeometry(0.04, 0.78, 0.05), [d * 1.7, 0.74, z * 0.52]); l(new THREE.BoxGeometry(0.42, 0.02, 0.05), [d * 1.82, 0.43, z * 0.4], undefined, LAMP) }
+  l(new THREE.BoxGeometry(0.04, 0.05, 1.0), [d * 1.7, 1.16, 0])
+  // 뒤쪽 배기탑과 옆면 배기구
+  for (const z of [0.42, -0.42]) s(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 8), STEEL, [-d * 1.22, 1.6, z])
+  for (const z of [1, -1]) for (const y of [0.7, 0.85, 1.0]) s(new THREE.BoxGeometry(0.8, 0.05, 0.08), FRAME, [0, y, z * (1.53 - y * 0.12)])
+  const group = new THREE.Group()
+  for (const [g, m] of [[solid, metal()], [light, glowing()]] as const) {
+    const o = new THREE.Mesh(mergeGeometries(g), m)
+    o.castShadow = o.receiveShadow = g === solid
+    group.add(o)
+  }
+  return group
+}
+
+/** 조립실과 시험 사격장의 받침. 윗면이 y=0.06 */
+export function platform(r: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
+  const parts = [
+    tinted(new THREE.CylinderGeometry(r, r * 1.06, 0.12, 48), STEEL), tinted(new THREE.CylinderGeometry(r * 0.95, r * 0.95, 0.002, 48), 0x9fd8e2, [0, 0.0605, 0]),
+    tinted(new THREE.CylinderGeometry(r * 0.925, r * 0.925, 0.002, 48), ARMOR, [0, 0.0615, 0]), tinted(new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.002, 48), FRAME, [0, 0.0625, 0]),
+    tinted(new THREE.CylinderGeometry(r * 0.585, r * 0.585, 0.002, 48), 0x3d4852, [0, 0.0635, 0]),
+  ]
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6
+    parts.push(tinted(new THREE.BoxGeometry(i % 3 ? 0.012 : 0.05, 0.002, r * 0.2), i % 3 ? FRAME : LAMP, [Math.sin(a) * r * 0.77, 0.064, Math.cos(a) * r * 0.77], [0, a, 0]))
+  }
+  const o = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }))
+  o.receiveShadow = true
+  return o
+}

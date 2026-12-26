@@ -8,30 +8,226 @@ if (!wanted.length) { console.log('만들 부품 id를 적어 주세요. 예: mo
 globalThis.FileReader ??= class { readAsArrayBuffer(b) { b.arrayBuffer().then(r => { this.result = r; this.onloadend?.() }) } }
 // 금속끼리 거칠기가 같아야 게임에서 한 번에 그릴 수 있다
 const mat = (name, color, metalness = 0, roughness = 1, glow = 0) => new T.MeshStandardMaterial({ name, color, metalness, roughness, emissive: glow, emissiveIntensity: 1 })
-const TEAM = mat('team', 0xffffff, 1, 0.5), GLOW = mat('team_glow', 0xffffff, 0, 1, 0xffffff), ARMOR = mat('armor', 0x8b96a0, 1, 0.5), FRAME = mat('frame', 0x262c33, 1, 0.5), STEEL = mat('steel', 0x59636d, 1, 0.5), VISOR = mat('visor', 0x9ff4ff, 0, 1, 0x35c8e0)
+const TEAM = mat('team', 0xc4c4c4, 1, 0.5), GLOW = mat('team_glow', 0xffffff, 0, 1, 0xffffff), ARMOR = mat('armor', 0x505a64, 1, 0.5), PANEL = mat('panel', 0x6a7580, 1, 0.5), FRAME = mat('frame', 0x171b20, 1, 0.5), STEEL = mat('steel', 0x3b444d, 1, 0.5), VISOR = mat('visor', 0x9ff4ff, 0, 1, 0x35c8e0)
 const { PI } = Math, H = PI / 2
-const put = (to, name, g, m, x = 0, y = 0, z = 0, r = [0, 0, 0]) => {
+const AMBER = mat('amber', 0xffb066, 0, 1, 0xd9641e), LIME = mat('lime', 0xc8ffd8, 0, 1, 0x35b868)
+const raw = (to, name, g, m, x = 0, y = 0, z = 0, r = [0, 0, 0]) => {
   g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); g.computeVertexNormals()
   const o = new T.Mesh(g, m); o.name = name; o.position.set(x, y, z); o.rotation.set(...r); to.add(o); return o
+}
+const faced = (pts, w, axis, g) => { g.userData = { pts, w, axis }; return g }
+const inside = ([x, y], pts) => pts.reduce((on, [x1, y1], i) => { const [x2, y2] = pts[(i + 1) % pts.length]; return (y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 ? !on : on }, false)
+/** 판의 바깥 면에 얹는 얇은 다각형. sign은 면이 보는 쪽 */
+function face(pts, sign, d, axis) {
+  const g = new T.ShapeGeometry(new T.Shape(pts.map(p => new T.Vector2(...p)))).toNonIndexed(), p = g.attributes.position
+  if (sign < 0) for (let i = 0; i < p.count; i += 3) { const [x, y] = [p.getX(i + 1), p.getY(i + 1)]; p.setXY(i + 1, p.getX(i + 2), p.getY(i + 2)); p.setXY(i + 2, x, y) }
+  g.translate(0, 0, sign * d)
+  return axis === 'x' ? g.rotateY(-H) : axis === 'y' ? g.rotateX(-H) : g
+}
+/** 부품을 붙인다. 넓은 장갑판에는 패널 선, 안쪽 판, 볼트를 자동으로 새긴다. */
+const put = (to, name, g, m, x = 0, y = 0, z = 0, r = [0, 0, 0]) => {
+  const { pts, w, axis } = g.userData, o = raw(to, name, g, m, x, y, z, r)
+  if (!pts || (m !== TEAM && m !== ARMOR)) return o
+  let area = 0, cx = 0, cy = 0
+  pts.forEach(([x1, y1], i) => { const [x2, y2] = pts[(i + 1) % pts.length], k = x1 * y2 - x2 * y1; area += k / 2; cx += (x1 + x2) * k / 6; cy += (y1 + y2) * k / 6 })
+  cx /= area; cy /= area
+  const at = k => pts.map(([px, py]) => [cx + (px - cx) * k, cy + (py - cy) * k])
+  if (Math.abs(area) < 0.007 || !at(0.8).every(p => inside(p, pts))) return o
+  // 몸 안쪽을 보는 면은 보이지 않으니 건너뛴다
+  const signs = axis === 'x' ? (Math.abs(x) > 0.02 ? [-Math.sign(x)] : [1, -1]) : [1]
+  for (const s of signs) {
+    raw(o, 'seam', face(at(0.79), s, w / 2 + 0.0015, axis), FRAME)
+    raw(o, 'inlay', face(at(0.71), s, w / 2 + 0.003, axis), m === TEAM ? ARMOR : PANEL)
+    const corners = at(0.87).filter((_, i) => i % 2 === 0)
+    for (const [bx, by] of corners) raw(o, 'bolt', face([0, 1, 2, 3, 4].map(i => [bx + Math.cos(i * 1.257) * 0.0065, by + Math.sin(i * 1.257) * 0.0065]), s, w / 2 + 0.002, axis), FRAME)
+  }
+  return o
 }
 /** 옆모습 [z, y]를 폭 w로 밀어내고 모서리를 깎은 장갑판 */
 const plate = (pts, w, b = 0.012) => {
   const s = new T.Shape(pts.map(p => new T.Vector2(...p)))
-  return new T.ExtrudeGeometry(s, { depth: w - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(w - 2 * b) / 2).rotateY(-H)
+  return faced(pts, w, 'x', new T.ExtrudeGeometry(s, { depth: w - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(w - 2 * b) / 2).rotateY(-H))
 }
 /** 위에서 본 모습 [x, z]를 두께 h로 세운 판 */
-const top = (pts, h, b = 0.01) => new T.ExtrudeGeometry(new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z))), { depth: h - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(h - 2 * b) / 2).rotateX(-H)
+const top = (pts, h, b = 0.01) => faced(pts.map(([x, z]) => [x, -z]), h, 'y', new T.ExtrudeGeometry(new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z))), { depth: h - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(h - 2 * b) / 2).rotateX(-H))
 /** 앞에서 본 모습 [x, y]를 두께 d로 세운 판 */
-const front = (pts, d, b = 0.012) => new T.ExtrudeGeometry(new T.Shape(pts.map(p => new T.Vector2(...p))), { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(d - 2 * b) / 2)
+const front = (pts, d, b = 0.012) => faced(pts, d, 'z', new T.ExtrudeGeometry(new T.Shape(pts.map(p => new T.Vector2(...p))), { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(d - 2 * b) / 2))
 /** 모서리를 깎은 상자 */
 const cbox = (w, h, d, b = 0.012) => plate([[-d / 2, -h / 2], [d / 2, -h / 2], [d / 2, h / 2], [-d / 2, h / 2]], w, b)
 const cyl = (a, b, h, n = 8) => new T.CylinderGeometry(a, b, h, n), axle = [0, 0, H], FWD = [H, 0, 0], OCT = [0, PI / 8, 0]
 const group = (to, name, x = 0, y = 0, z = 0, rx = 0) => { const g = new T.Group(); g.name = name; g.position.set(x, y, z); g.rotation.x = rx; to.add(g); return g }
 const both = f => { f(1); f(-1) }
+const mirror = (pts, s) => pts.map(([x, y]) => [x * s, y])
 const made = []
+/** 가장 뾰족한 꼭짓점을 잘라 항공기 날개 끝처럼 만든다. */
+const clip = pts => {
+  const n = pts.length, sharp = pts.map((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], u = [a[0] - p[0], a[1] - p[1]], v = [b[0] - p[0], b[1] - p[1]]; return (u[0] * v[0] + u[1] * v[1]) / Math.hypot(...u) / Math.hypot(...v) })
+  const i = sharp.indexOf(Math.max(...sharp)), p = pts[i], to = (q, k) => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]
+  return pts.flatMap((q, j) => (j === i ? [to(pts[(i + n - 1) % n], 0.42), to(pts[(i + 1) % n], 0.56)] : [q]))
+}
+/** 뒤로 뻗은 날개판. 실루엣을 날렵하게 만든다. */
+const fin = (to, pts, x, m = ARMOR, w = 0.026, r) => raw(to, 'fin', plate(clip(pts), w, 0.006), m, x, 0, 0, r)
+/** 검은 틈 위에 놓인 가로 살 n개 */
+const vent = (to, x, y, z, w, h, r = [0, 0, 0], n = 3) => {
+  const g = group(to, 'vent', x, y, z); g.rotation.set(...r)
+  raw(g, 'slot', new T.BoxGeometry(w, h, 0.012), FRAME)
+  for (let i = 0; i < n; i++) raw(g, 'slat', new T.BoxGeometry(w * 0.9, h / n * 0.45, 0.012), PANEL, 0, ((i + 0.5) / n - 0.5) * h, 0.007, [0.5, 0, 0])
+}
+const cable = (to, pts, radius = 0.011) => raw(to, 'cable', new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p))), 7, radius, 5), FRAME)
+const DETAIL = {
+  biped(root) {
+    vent(root, 0, 0.57, -0.172, 0.14, 0.06, [0, PI, 0])
+    both(s => {
+      const g = root.getObjectByName(s > 0 ? 'legA' : 'legB'), up = pts => pts.map(([z, y]) => [z, y - 0.56])
+      fin(g, up([[0.13, 0.4], [0.16, 0.5], [0.2, 0.63], [0.205, 0.47], [0.2, 0.36]]), 0, STEEL)
+      fin(g, up([[-0.09, 0.34], [-0.27, 0.4], [-0.2, 0.26], [-0.15, 0.2]]), 0, ARMOR, 0.03)
+      fin(g, up([[-0.07, 0.62], [-0.27, 0.66], [-0.09, 0.51]]), s * 0.08, TEAM)
+      cable(g, [[-s * 0.03, 0, -0.09], [-s * 0.05, -0.1, -0.14], [-s * 0.04, -0.24, -0.09], [-s * 0.03, -0.32, -0.12]])
+    })
+  },
+  hopper(root) {
+    vent(root, 0, 0.71, -0.172, 0.15, 0.05, [0, PI, 0])
+    const g = root.getObjectByName('legA'), up = pts => pts.map(([z, y]) => [z, y - 0.72])
+    both(s => {
+      fin(g, up([[-0.2, 0.66], [-0.45, 0.78], [-0.31, 0.5]]), s * 0.29, TEAM)
+      fin(g, up([[-0.03, 0.15], [-0.16, 0.28], [-0.07, 0.08]]), s * 0.24, STEEL)
+      fin(g, up([[0.04, 0.74], [0.16, 0.8], [0.09, 0.67]]), s * 0.29, ARMOR)
+      cable(g, [[s * 0.2, 0, -0.04], [s * 0.17, -0.09, -0.16], [s * 0.2, -0.28, -0.25]])
+    })
+  },
+  crab(root) {
+    vent(root, 0, 0.36, -0.322, 0.2, 0.07, [0, PI, 0])
+    both(s => {
+      fin(root, [[-0.14, 0.44], [-0.4, 0.55], [-0.27, 0.38]], s * 0.15, ARMOR)
+      fin(root, [[0.28, 0.33], [0.5, 0.27], [0.32, 0.28]], s * 0.1, STEEL)
+      vent(root, s * 0.2, 0.463, 0.1, 0.08, 0.1, [-H, 0, 0])
+    })
+    root.traverse(g => { if (g.name === 'leg') { const s = Math.sign(g.children[0].position.x); raw(g, 'spike', front(mirror([[0.53, 0.55], [0.68, 0.7], [0.59, 0.49]], s), 0.03, 0.006), STEEL) } })
+  },
+  track(root) {
+    vent(root, 0, 0.462, -0.05, 0.28, 0.18, [-H, 0, 0], 5)
+    both(s => {
+      fin(root, [[0.38, 0.24], [0.64, 0.1], [0.42, 0.08]], s * 0.36, STEEL, 0.05)
+      fin(root, [[-0.3, 0.4], [-0.58, 0.48], [-0.42, 0.26]], s * 0.455, TEAM, 0.03)
+      raw(root, 'stack', cyl(0.03, 0.036, 0.16, 6), STEEL, s * 0.2, 0.45, -0.33, [-0.5, 0, 0])
+      raw(root, 'lamp', cbox(0.05, 0.03, 0.02, 0.005), AMBER, s * 0.36, 0.235, 0.45)
+    })
+  },
+  dragonfly(root) {
+    fin(root, [[-0.08, 0.41], [-0.38, 0.58], [-0.24, 0.36]], 0, TEAM)
+    raw(root, 'probe', cyl(0.004, 0.012, 0.3, 5), STEEL, 0, 0.27, 0.54, FWD)
+    both(s => {
+      fin(root, [[0.28, 0.28], [0.52, 0.2], [0.34, 0.2]], s * 0.06, STEEL)
+      fin(root, [[-0.12, 0.38], [-0.4, 0.46], [-0.22, 0.27]], s * 0.13, ARMOR)
+      vent(root, s * 0.148, 0.33, 0.0, 0.12, 0.05, [0, s * H, 0])
+    })
+  },
+  beetle(root) {
+    vent(root, 0, 0.38, -0.39, 0.26, 0.07, [0.3, PI, 0])
+    both(s => {
+      fin(root, [[-0.32, 0.48], [-0.72, 0.56], [-0.48, 0.28]], s * 0.45, TEAM, 0.035)
+      fin(root, [[0.34, 0.24], [0.56, 0.2], [0.38, 0.16]], s * 0.12, STEEL)
+      cable(root, [[s * 0.2, 0.44, 0.1], [s * 0.27, 0.5, -0.05], [s * 0.24, 0.45, -0.22]])
+    })
+  },
+  sentry(root) {
+    vent(root, 0, 0.1, 0.172, 0.15, 0.055, [0.75, 0, 0])
+    both(s => {
+      fin(root, [[-0.1, 0.41], [-0.36, 0.55], [-0.18, 0.29]], s * 0.21, TEAM)
+      fin(root, [[0.13, 0.38], [0.02, 0.5], [-0.12, 0.52], [0.02, 0.38]], s * 0.1, ARMOR)
+      cable(root, [[s * 0.1, 0.04, 0.06], [s * 0.15, 0.08, 0.14], [s * 0.14, 0.17, 0.13]])
+      vent(root, s * 0.06, 0.29, -0.188, 0.06, 0.05, [0, PI, 0])
+    })
+  },
+  shield(root) {
+    both(s => {
+      raw(root, 'spike', front(mirror([[0.27, 0.58], [0.36, 0.78], [0.42, 0.52]], s), 0.04, 0.008), ARMOR, 0, 0, 0.24)
+      raw(root, 'spike', front(mirror([[0.2, -0.03], [0.34, -0.14], [0.36, 0.02]], s), 0.04, 0.008), STEEL, 0, 0, 0.24)
+      fin(root, [[-0.12, 0.52], [-0.4, 0.66], [-0.2, 0.36]], s * 0.31, TEAM, 0.035)
+      raw(root, 'mark', cbox(0.05, 0.014, 0.01, 0.003), AMBER, s * 0.36, 0.47, 0.284)
+      raw(root, 'tank', cyl(0.045, 0.045, 0.2, 8), STEEL, s * 0.22, 0.27, -0.2)
+      vent(root, s * 0.09, 0.4, -0.215, 0.1, 0.05, [0, PI, 0])
+    })
+  },
+  herald(root) {
+    both(s => {
+      fin(root, [[-0.1, 0.35], [-0.42, 0.5], [-0.2, 0.17]], s * 0.14, TEAM)
+      fin(root, [[0.07, 0.42], [-0.08, 0.5], [-0.24, 0.52], [-0.06, 0.4]], s * 0.05, ARMOR)
+      cable(root, [[s * 0.06, 0.03, 0.03], [s * 0.1, 0.07, 0.1], [s * 0.08, 0.14, 0.11]], 0.009)
+    })
+    vent(root, 0, 0.17, -0.122, 0.12, 0.09, [0, PI, 0])
+  },
+  porter(root) {
+    vent(root, 0, 0.13, 0.245, 0.18, 0.06, [0.6, 0, 0])
+    both(s => {
+      fin(root, [[-0.17, 0.4], [-0.48, 0.5], [-0.2, 0.2]], s * 0.33, TEAM, 0.035)
+      fin(root, [[0.13, 0.3], [0.34, 0.24], [0.13, 0.17]], s * 0.33, ARMOR, 0.035)
+      cable(root, [[s * 0.14, 0.05, 0.08], [s * 0.21, 0.1, 0.18], [s * 0.17, 0.19, 0.22]], 0.014)
+      raw(root, 'mark', cbox(0.05, 0.014, 0.01, 0.003), AMBER, s * 0.24, 0.39, 0.186)
+    })
+  },
+  watchtower(root) {
+    vent(root, 0, 0.13, 0.186, 0.13, 0.06, [0.6, 0, 0])
+    both(s => {
+      fin(root, [[-0.1, 0.46], [-0.42, 0.62], [-0.18, 0.27]], s * 0.175, TEAM)
+      fin(root, [[0.14, 0.42], [0.02, 0.5], [-0.02, 0.44]], s * 0.13, ARMOR)
+      cable(root, [[s * 0.07, 0.04, 0.05], [s * 0.13, 0.08, 0.12], [s * 0.11, 0.17, 0.14]])
+    })
+  },
+  granary(root) {
+    root.traverse(g => { if (g.name === 'segment') { fin(g, [[0.31, 0.45], [0.45, 0.66], [0.39, 0.36]], 0, ARMOR, 0.035); vent(g, 0, 0.13, 0.372, 0.13, 0.04, [0.3, 0, 0], 2) } })
+    both(s => {
+      for (const z of [-0.1, 0.1]) raw(root, 'pipe', cyl(0.018, 0.018, 0.34, 6), STEEL, s * 0.315, 0.27, z)
+      raw(root, 'mark', cbox(0.03, 0.05, 0.01, 0.003), AMBER, s * 0.08, 0.22, 0.39)
+    })
+  },
+  drill(root) {
+    fin(root, [[-0.1, 0.115], [-0.42, 0.22], [-0.16, 0.0]], 0.13, TEAM)
+    cable(root, [[0.07, 0.05, -0.05], [0.04, 0.1, 0.05], [0.07, 0.06, 0.17]])
+    vent(root, 0.195, 0.035, -0.04, 0.09, 0.04, [0, H, 0])
+  },
+  rapid(root) {
+    fin(root, [[-0.1, 0.11], [-0.38, 0.19], [-0.16, 0.0]], 0.11, TEAM)
+    vent(root.getObjectByName('gun'), 0, 0.048, 0.2, 0.06, 0.12, [-H, 0, 0], 4)
+    cable(root, [[0.06, -0.06, -0.08], [0.02, -0.12, -0.02], [0.06, -0.07, 0.1]])
+  },
+  twin(root) {
+    fin(root, [[-0.12, 0.2], [-0.44, 0.29], [-0.2, 0.08]], 0.03, TEAM)
+    fin(root.getObjectByName('gun'), [[0.34, 0.05], [0.5, 0.1], [0.5, 0.04]], 0, STEEL, 0.02)
+    cable(root, [[0.02, 0.04, -0.18], [0.02, -0.03, -0.14], [0.0, 0.0, -0.03]])
+  },
+  flak(root) {
+    const pod = root.getObjectByName('pod')
+    both(s => fin(pod, [[-0.1, 0.12], [-0.36, 0.24], [-0.18, 0]], s * 0.13, TEAM))
+    vent(pod, 0, 0, -0.182, 0.12, 0.12, [0, PI, 0], 4)
+    raw(pod, 'mark', cbox(0.09, 0.012, 0.012, 0.003), AMBER, 0, 0, 0.164)
+  },
+  sniper(root) {
+    both(s => fin(root, [[-0.16, 0.22], [-0.48, 0.36], [-0.28, 0.1]], s * 0.092, TEAM))
+    const gun = root.getObjectByName('gun')
+    for (const y of [1, -1]) fin(gun, [[0.98, y * 0.05], [1.2, y * 0.12], [1.19, y * 0.05]], 0, STEEL, 0.022)
+    vent(root, 0, 0.245, -0.18, 0.08, 0.09, [-H, 0, 0], 4)
+  },
+  mortar(root) {
+    both(s => {
+      cable(root, [[s * 0.1, 0.08, -0.13], [s * 0.13, 0.17, -0.2], [s * 0.07, 0.19, -0.1]], 0.013)
+    })
+    const barrel = root.getObjectByName('barrel')
+    for (const a of [0, 1, 2, 3]) { const g = group(barrel, 'cooler'); g.rotation.y = PI / 4 + a * H; for (const y of [0.29, 0.34, 0.39]) raw(g, 'cooling', cbox(0.1, 0.012, 0.02, 0.003), STEEL, 0, y, 0.105) }
+  },
+  saver(root) { both(s => fin(root, [[-0.03, 0.13], [-0.22, 0.24], [-0.12, 0.03]], s * 0.115, ARMOR)); vent(root, 0, -0.105, -0.115, 0.14, 0.03, [0.5, PI, 0], 2) },
+  plate(root) { fin(root, [[-0.02, 0.185], [-0.34, 0.33], [-0.21, 0.08]], 0.035, TEAM); fin(root, [[0.1, 0.1], [0.32, 0.06], [0.17, -0.04]], 0.035, STEEL) },
+  amp(root) { both(s => raw(root, 'prong', front(mirror([[0.03, 0.22], [0.13, 0.27], [0.1, 0.42], [0.09, 0.3], [0.03, 0.27]], s), 0.025, 0.005), STEEL, 0, 0, -0.11)); cable(root, [[0.04, 0, -0.03], [0.12, 0.04, -0.06], [0.05, 0.12, -0.05]]) },
+  scope(root) {
+    fin(root, [[-0.16, 0.47], [-0.4, 0.58], [-0.25, 0.4]], -0.14, TEAM)
+    raw(root, 'needle', cyl(0.003, 0.006, 0.2, 5), STEEL, -0.19, 0.56, -0.12, [-0.2, 0, 0])
+    raw(root, 'side_lens', cyl(0.018, 0.018, 0.05, 6), VISOR, -0.215, 0.41, -0.02, FWD)
+    cable(root, [[-0.14, 0.03, -0.2], [-0.11, 0.18, -0.26], [-0.13, 0.35, -0.21]], 0.007)
+  },
+}
 const save = async (root, id) => {
   if (!wanted.includes(id) && !wanted.includes('all')) return
-  made.push(id)
+  made.push(id); DETAIL[id](root)
   const n = []; root.traverse(o => o.isMesh && n.push(o.geometry.attributes.position.count / 3))
   fs.writeFileSync(new URL(id + '.glb', OUT), Buffer.from(await new GLTFExporter().parseAsync(root, { binary: true })))
   console.log(id, 'triangles', n.reduce((a, b) => a + b), 'bytes', fs.statSync(new URL(id + '.glb', OUT)).size)
@@ -113,8 +309,6 @@ const save = async (root, id) => {
   await save(root, 'mortar')
 }
 const part = async (id, f) => { const root = new T.Group(); root.name = id; f(root, (name, g, m, x, y, z, r) => put(root, name, g, m, x, y, z, r)); await save(root, id) }
-const mirror = (pts, s) => pts.map(([x, y]) => [x * s, y])
-const AMBER = mat('amber', 0xffb066, 0, 1, 0xd9641e), LIME = mat('lime', 0xc8ffd8, 0, 1, 0x35b868)
 
 // ── 다리
 await part('hopper', (root, at) => {

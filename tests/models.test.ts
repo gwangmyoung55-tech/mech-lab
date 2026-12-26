@@ -207,3 +207,8 @@ test('뒤집어 붙인 쪽도 면이 바깥을 본다', () => {
     expect(face.dot(v(n, i))).toBeGreaterThan(0)
   }
 })
+test('team 재질을 어둡게 칠하면 진영색도 그만큼 어두워진다', () => {
+  setPartModel('biped', block('team', 0x808080))
+  const want = new THREE.Color(SIDE_COLOR[1]).multiply(new THREE.Color(0x808080)).getHex()
+  expect(colorsOf(buildMech({ leg: 'biped' }, 1))).toEqual([want])
+})

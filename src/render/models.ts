@@ -74,7 +74,7 @@ export function setPartModel(id: string, root: THREE.Object3D): void {
 export const modelPieces = (id: string): [string, THREE.Vector3][] => [...(pivots.get(id) ?? [])]
 
 const materials = new Map<string, THREE.Material>(), groups = new Map<string, [THREE.BufferGeometry, THREE.Material][]>()
-const colorFor = (c: Chunk, sideColor: number): THREE.Color => new THREE.Color(c.team ? sideColor : c.source.color)
+const colorFor = (c: Chunk, sideColor: number): THREE.Color => (c.team ? new THREE.Color(sideColor).multiply(c.source.color) : c.source.color.clone())
 /** 그림이나 투명이 없으면 색을 정점에 칠해 다른 재질과 합칠 수 있다. */
 const plain = (s: THREE.MeshStandardMaterial): boolean => !s.map && !s.emissiveMap && !s.transparent && !s.alphaTest
 
