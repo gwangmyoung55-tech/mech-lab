@@ -104,3 +104,15 @@ test('디딘 발은 땅에서 미끄러지지 않고 뒤로, 든 발은 앞으�
     }
   }
 })
+test('쉬지 않고 맞아도 편 색이 보이는 시간이 더 길다', () => {
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0, { x: 10, y: 10 })
+  let white = 0
+  for (let i = 0; i < 200; i++) {
+    v.hit({ x: 5, y: 10 }, i * 0.02, true); v.update(0.02, 0, i * 0.02)
+    let flashed = false
+    v.mech.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial) flashed = true })
+    if (flashed) white++
+  }
+  expect(white).toBeGreaterThan(0)
+  expect(white / 200).toBeLessThan(0.4)
+})

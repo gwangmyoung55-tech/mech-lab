@@ -1,0 +1,15 @@
+import { isVisible } from '../sim/vision.ts'
+import type { Side, Vec, World } from '../sim/world.ts'
+import { hear, type Sound } from '../sound.ts'
+
+/** 한 틱에 일어난 일을 들려준다. 안개 속에서 난 소리는 들리지 않는다. */
+export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distance: number): void {
+  const at = (name: string, p: Vec, mine: boolean) => { if (mine || isVisible(w, me, p)) sound.play(name, hear(p, focus, distance)) }
+  for (const e of w.events) {
+    if (e.t === 'shot') at(e.weapon === 'base' ? 'shot-twin' : `shot-${e.weapon}`, e.from, e.side === me)
+    else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me); else if (e.weapon !== 'mortar' && e.weapon !== 'flak') at('hit', e.to, e.side === me) }
+    else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me)
+    else if (e.side === me && e.skill !== 'root' && e.skill !== 'recall') sound.play(`skill-${e.skill}`)
+    else at(`skill-${e.skill}`, e.at, e.side === me)
+  }
+}

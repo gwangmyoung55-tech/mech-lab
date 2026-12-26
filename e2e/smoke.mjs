@@ -32,7 +32,9 @@ const flows = {
     await page.click('[data-part=rapid]')
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
     await page.click('[data-act=fire]')
-    assert.match(await page.textContent('.stats'), /초당 \d+/)
+    await page.waitForSelector('.dmg', { state: 'attached' })
+    await page.waitForFunction(() => /초당 \d+/.test(document.querySelector('.stats').textContent), null, { timeout: 40000 })
+    assert.equal(await page.locator('.dmg').count(), 0)
     await page.screenshot({ path: 'shots/lab.png' })
     await page.click('[data-foe=air]'); await page.click('.start .go')
     await page.waitForSelector('.veil'); await page.screenshot({ path: 'shots/start.png' })
@@ -45,7 +47,7 @@ const flows = {
     await until(page, '(w, s, sel) => sel.size >= 4')
     const m = await page.locator('.map canvas').boundingBox()
     await page.mouse.click(m.x + m.width * 0.9, m.y + m.height / 2)
-    const base = await page.waitForFunction(() => { const s = window.__battle.scene; return s.focus.x > 40 && s.project(44, 1, 16) }).then(h => h.jsonValue())
+    const base = await page.waitForFunction(() => { const s = window.__battle.scene; return s.focus.x > 40 && Math.abs(s.camera.position.x - s.focus.x) < 1 && s.project(44, 1, 16) }).then(h => h.jsonValue())
     await page.waitForTimeout(200)
     await page.mouse.click(base.x, base.y + 20, { button: 'right' })
     await until(page, 'w => w.units.some(u => u.side === 0 && u.order.t === "attack")')
@@ -61,6 +63,31 @@ const flows = {
     await page.reload(); await page.waitForSelector('.lab')
     assert.match(await page.textContent('header'), /14 \/ 22/)
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
+    assert.deepEqual(errors, [])
+  },
+  async '능력치 비교와 시험 사격 멈춤'() {
+    const { page, errors } = await open()
+    await page.click('[data-slot="1"]'); await page.click('[data-kind=leg]')
+    await page.hover('[data-part=crab]')
+    assert.match(await page.textContent('.stats'), /꽃게로 바꾸면/)
+    assert.match(await page.textContent('[data-stat=hp]'), /460 → 500.*\+40 ▲/)
+    assert.equal(await page.locator('[data-stat=watt] em.down').count(), 1)
+    await page.hover('h1')
+    assert.equal(await page.locator('.stats em').count(), 0)
+    await page.click('[data-act=fire]'); await page.waitForSelector('.dmg', { state: 'attached' })
+    await page.click('[data-part=crab]') // 쏘는 중에 부품을 바꾸면 바로 멈춘다
+    assert.equal(await page.locator('.dmg').count(), 0)
+    assert.doesNotMatch(await page.textContent('.stats'), /쏘고 있어요|초당/)
+    await page.click('[data-act=fire]'); await page.waitForSelector('.dmg', { state: 'attached' })
+    await page.click('[data-slot="4"]') // 빈 칸: 덜 고른 조합에 마우스를 올려도 괜찮다
+    assert.equal(await page.locator('.dmg').count(), 0)
+    await page.hover('[data-part=hopper]')
+    assert.match(await page.textContent('.stats'), /골라 주세요/)
+    await page.click('[data-slot="0"]'); await page.click('[data-act=fire]'); await page.click('.start .go') // 쏘는 중에 전투로
+    await page.waitForSelector('.battle'); await page.click('[data-act=quit]'); await page.waitForSelector('.lab')
+    await page.click('.volume button')
+    await page.reload(); await page.waitForSelector('.lab')
+    assert.equal(await page.textContent('.volume button'), '소리 꺼짐')
     assert.deepEqual(errors, [])
   },
   async '저장이 깨져도 시작'() {
@@ -97,7 +124,8 @@ const flows = {
   },
 }
 let failed = 0
-await Promise.all(Object.entries(flows).map(async ([name, f]) => {
+const only = process.argv[2] // 이름 일부를 주면 그 흐름만 돌린다
+await Promise.all(Object.entries(flows).filter(([name]) => !only || name.includes(only)).map(async ([name, f]) => {
   const t = performance.now()
   try { await f(); console.log(`통과 ${name} (${((performance.now() - t) / 1000).toFixed(1)}초)`) } catch (e) { failed++; console.log(`실패 ${name}\n${e.stack}`) }
 }))

@@ -6,7 +6,7 @@ import { buildMech, MECH_MATERIAL } from './mech.ts'
 import { follow, kick, MAX_LAG, poseMech, PUSH, RECOIL, type Follow, type Motion } from './motion.ts'
 
 export const AIR_Y = 1.7
-const SCALE = 0.9, FLASH = 0.1, NUDGE = 0.12, NUDGE_TIME = 0.22
+const SCALE = 0.9, FLASH = 0.1, /** 집중 공격을 받아도 편 색이 보이도록 번쩍임 사이를 띄운다. */ FLASH_GAP = 0.32, NUDGE = 0.12, NUDGE_TIME = 0.22
 const FLASH_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffffff })
 /** 유닛 모양에 함께 쓰는 재질인지. 화면을 닫을 때 지우면 안 된다. */
 export const isShared = (m: THREE.Material | THREE.Material[]): boolean => m === MECH_MATERIAL || m === FLASH_MATERIAL
@@ -59,7 +59,7 @@ export class UnitView {
     const dx = this.cur.x - from.x, dy = this.cur.y - from.y, d = Math.hypot(dx, dy) || 1
     this.push = { x: dx / d, y: dy / d }
     this.hitAt = clock
-    if (flash) this.flashAt = clock
+    if (flash && clock - this.flashAt > FLASH_GAP) this.flashAt = clock
   }
 
   /** alpha는 이전 틱과 이번 틱 사이의 진행 정도 0–1 */

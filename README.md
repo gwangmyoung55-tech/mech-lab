@@ -24,6 +24,7 @@ npm run dev
 | Esc | 일시정지 |
 
 ## 고치기
+- 걸음과 공격 동작: `src/render/motion.ts` · 불꽃과 폭발: `src/render/effects.ts` · 소리 크기: `src/sound.ts`, 파일은 `public/sounds/`
 - 부품 수치: `src/data/parts.ts` · AI 덱과 성향: `src/data/enemies.ts` · 맵: `src/data/map.ts`
 - 규칙은 `src/sim/`에 있고 화면 코드와 분리되어 있습니다.
 
@@ -33,4 +34,5 @@ npm test                      # 규칙 테스트
 npm run balance               # AI끼리 자동 대전
 npm run balance -- --decks    # 시작 덱과 AI의 자동 대전
 npm run e2e                   # 실제 브라우저로 끝까지 조작 (Playwright 필요)
+npm run e2e -- 시험           # 이름에 '시험'이 들어간 흐름만
 ```

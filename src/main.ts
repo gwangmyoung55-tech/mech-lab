@@ -2,6 +2,7 @@ import './style.css'
 import type { EnemyId } from './data/enemies.ts'
 import { applyWin, loadSave, writeSave, type Save } from './progress.ts'
 import { BASE_HP } from './sim/world.ts'
+import { Sound } from './sound.ts'
 import { mountBattle, type BattleOptions } from './ui/battle.ts'
 import { mountLab } from './ui/lab.ts'
 import { mountResult } from './ui/result.ts'
@@ -15,6 +16,8 @@ function storage(): Storage {
 }
 const app = document.querySelector<HTMLElement>('#app')!, store = storage()
 let save: Save = loadSave(store)
+const sound = new Sound(store)
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => sound.unlock())
 let close = (): void => {}
 
 /** 자동 검사용 옵션. 개발 서버에서만 읽는다. */
@@ -24,8 +27,9 @@ function options(): BattleOptions {
 }
 function show(next: () => () => void): void { close(); close = next() }
 
-const lab = (): void => show(() => mountLab(app, save, battle, s => { save = s; writeSave(store, s) }))
-const battle = (enemy: EnemyId): void => show(() => mountBattle(app, save.deck, enemy, w => {
+const lab = (): void => show(() => mountLab(app, save, sound, battle, s => { save = s; writeSave(store, s) }))
+const battle = (enemy: EnemyId): void => show(() => mountBattle(app, save.deck, enemy, sound, w => {
+  sound.play(w.winner === 0 ? 'win' : 'lose')
   let unlocked: string[] = []
   if (w.winner === 0) { const r = applyWin(save, enemy); save = r.save; unlocked = r.unlocked; writeSave(store, save) }
   show(() => mountResult(app, w, enemy, unlocked, lab, () => battle(enemy)))

@@ -17,6 +17,8 @@ export class BattleScene {
   readonly canvas: HTMLCanvasElement
   readonly focus = new THREE.Vector3(10, 0, 16)
   distance = 21
+  /** 포탄이 터질 때 알린다(소리용). */
+  onBlast: (weapon: string, at: Vec) => void = () => {}
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(38, 1, 0.5, 200)
@@ -196,7 +198,7 @@ export class BattleScene {
       if (now && !lost) end.copy(now)
       return end
     }
-    this.fx.shell(points[0], target, e.weapon, e.flight, e.splash, at => { if (e.weapon === 'mortar') this.shake(at, 0.35) })
+    this.fx.shell(points[0], target, e.weapon, e.flight, e.splash, at => { this.onBlast(e.weapon, { x: at.x, y: at.z }); if (e.weapon === 'mortar') this.shake(at, 0.35) })
   }
 
   /** 기지의 떨림과 연기, 무너지는 연출 */

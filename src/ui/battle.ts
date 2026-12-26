@@ -9,8 +9,11 @@ import {
   BASE_HP, baseId, createWorld, SP_LIMIT, step, UNIT_CAP, WATT_MAX,
   type Command, type Order, type SkillId, type Unit, type Vec, type World,
 } from '../sim/world.ts'
+import { hear, type Sound } from '../sound.ts'
+import { playEvents } from './battleSound.ts'
 import { roleOf } from './labels.ts'
 import { advance } from './loop.ts'
+import { mountVolume } from './volume.ts'
 
 const SKILL_KEYS: [string, SkillId][] = [['Q', 'charge'], ['W', 'refund'], ['E', 'recall'], ['R', 'root']]
 type Aim = 'attackMove' | 'recall' | 'root'
@@ -19,14 +22,14 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(
 
 export type BattleOptions = { speed: number; foeHp: number }
 
-export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: EnemyId, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1, foeHp: BASE_HP }): () => void {
+export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: EnemyId, sound: Sound, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1, foeHp: BASE_HP }): () => void {
   const foe = ENEMIES[enemy], decks = [deck.map(b => b && { ...b }), foe.deck]
   const w = createWorld([decks[0], decks[1]], (Math.random() * 2 ** 31) | 0), ai = createAi(enemy, FOE)
   w.players[FOE].baseHp = opt.foeHp
   root.innerHTML = `<div class="battle"><canvas class="overlay"></canvas>
     <div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div><div class="time"></div>
       <div class="foehp"><div class="hp"><b class="foehpn"></b><span>${foe.name} 기지</span></div><div class="bar"><i class="foehpi"></i></div></div></div>
-    <button class="pausebtn" data-act="pause">일시정지</button><div class="toast" role="status"></div>
+    <button class="pausebtn" data-act="pause">일시정지</button><div class="vol"></div><div class="toast" role="status"></div>
     <div class="hud num"><div class="map"><canvas width="384" height="256" aria-label="미니맵"></canvas></div>
       <div class="build"><div class="watt"><b>와트</b><div class="bar"><i></i></div><span></span></div><div class="deck"></div></div>
       <div class="skills"><div class="sp"><span></span><span class="sel"></span></div><div class="grid"></div></div></div></div>`
@@ -37,6 +40,8 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
     $('.go').onclick = onQuit
     return () => { root.innerHTML = '' }
   }
+  mountVolume($('.vol'), sound)
+  scene.onBlast = (_, p) => { if (isVisible(w, ME, p)) sound.play('blast-small', hear(p, { x: scene.focus.x, y: scene.focus.z }, scene.distance)) }
   const overlay = $<HTMLCanvasElement>('.overlay'), og = overlay.getContext('2d')!, mini = $<HTMLCanvasElement>('.map canvas'), mg = mini.getContext('2d')!
   const costs = decks[0].map(b => { const r = b && assemble(b); return r?.ok ? r.stats.watt : 0 })
   $('.build .deck').innerHTML = decks[0].map((b, i) => b
@@ -55,6 +60,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
     const t = $('.toast'); t.textContent = s; t.classList.add('on')
     clearTimeout(toastTimer); toastTimer = window.setTimeout(() => t.classList.remove('on'), 1800)
   }
+  const deny = (s: string) => { toast(s); sound.play('denied') }
   const setAim = (a: Aim | null) => {
     aim = a; el.classList.toggle('aiming', !!a)
     for (const b of el.querySelectorAll<HTMLElement>('.skill')) b.setAttribute('aria-pressed', String(b.dataset.skill === a))
@@ -64,14 +70,14 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
 
   const produce = (slot: number) => {
     if (!decks[0][slot]) return
-    if (mine().length >= UNIT_CAP) return toast(`유닛은 ${UNIT_CAP}기까지 만들 수 있어요.`)
-    if (w.players[ME].watt < costs[slot]) return toast('와트가 모자라요.')
-    queue.push({ t: 'produce', slot })
+    if (mine().length >= UNIT_CAP) return deny(`유닛은 ${UNIT_CAP}기까지 만들 수 있어요.`)
+    if (w.players[ME].watt < costs[slot]) return deny('와트가 모자라요.')
+    queue.push({ t: 'produce', slot }); sound.play('produce')
   }
   const skill = (id: SkillId) => {
     const p = w.players[ME], s = SKILLS[id]
-    if (p.sp + s.sp > SP_LIMIT) return toast('이번 판에 쓸 수 있는 SP가 모자라요.')
-    if (p.watt < s.watt) return toast('와트가 모자라요.')
+    if (p.sp + s.sp > SP_LIMIT) return deny('이번 판에 쓸 수 있는 SP가 모자라요.')
+    if (p.watt < s.watt) return deny('와트가 모자라요.')
     if (id === 'charge') { if (w.time < p.wattPausedUntil) toast('충전이 멈춘 동안에는 다시 쓸 수 없어요.'); else if (p.watt >= WATT_MAX) toast('와트가 이미 가득해요.'); else queue.push({ t: 'skill', skill: id }) }
     else if (id === 'refund') {
       const us = chosen()
@@ -255,15 +261,16 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
       acc = r.acc
       for (let i = 0; i < r.ticks && w.winner === null; i++) {
         step(w, [queue, ai(w)]); queue = []; scene.afterTick(decks)
+        playEvents(sound, w, ME, { x: scene.focus.x, y: scene.focus.z }, scene.distance)
       }
       scroll(dt)
       const alive = new Set(w.units.map(u => u.id))
       for (const id of selected) if (!alive.has(id)) selected.delete(id)
       const hp = w.players[ME].baseHp
-      if (hp < baseHpSeen && w.time - warnedAt > 10) { warnedAt = w.time; toast('기지가 공격받고 있어요!') }
+      if (hp < baseHpSeen && w.time - warnedAt > 10) { warnedAt = w.time; toast('기지가 공격받고 있어요!'); sound.play('alarm') }
       baseHpSeen = hp
       if (w.winner !== null) {
-        over = true; setAim(null); drag = null
+        over = true; sound.play('blast-big'); setAim(null); drag = null
         toast(w.winner === ME ? '상대 기지를 부쉈어요!' : '기지가 부서졌어요.')
         endTimer = window.setTimeout(() => onEnd(w), 1600)
       }
