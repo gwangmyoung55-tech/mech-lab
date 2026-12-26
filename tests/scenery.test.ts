@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { MAP } from '../src/data/map.ts'
 import { BASE_RADIUS } from '../src/sim/world.ts'
 import { SIDE_COLOR } from '../src/render/mech.ts'
-import { baseModel, blocks } from '../src/render/scenery.ts'
+import { baseModel, blocks, hangar } from '../src/render/scenery.ts'
 
 const size = (o: THREE.Object3D) => { o.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(o) }
 const tints = (o: THREE.Object3D) => {
@@ -36,4 +36,15 @@ test('막힌 칸마다 장애물이 하나씩 서고 칸을 벗어나지 않는�
     expect([at.x, at.z]).toEqual([x + 0.5, y + 0.5])
     expect(walls.geometry.boundingBox!.max.x * s.x).toBeLessThanOrEqual(0.5)
   })
+})
+test('격납고는 두 번에 그리고 바닥이 받침 밑면에 닿으며 카메라 앞을 막지 않는다', () => {
+  const g = hangar(), solid = g.children[0] as THREE.Mesh
+  expect(g.children.length).toBe(2)
+  const p = solid.geometry.attributes.position
+  let blocked = 0, floor = -Infinity
+  for (let i = 0; i < p.count; i++) {
+    if (Math.abs(p.getX(i)) < 2 && p.getZ(i) > -4 && p.getY(i) > -0.1) blocked++
+    if (p.getZ(i) > 0 && Math.abs(p.getX(i)) < 5) floor = Math.max(floor, p.getY(i))
+  }
+  expect(blocked).toBe(0); expect(floor).toBeCloseTo(-0.12)
 })
