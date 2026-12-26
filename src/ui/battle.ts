@@ -1,6 +1,6 @@
 import { ENEMIES } from '../data/enemies.ts'
 import { LEVELS, MODES, RULES, type Match } from '../data/modes.ts'
-import { WEAPONS } from '../data/parts.ts'
+import { TRAITS, WEAPONS } from '../data/parts.ts'
 import { BattleScene } from '../render/battleScene.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { createMatch } from '../sim/match.ts'
@@ -47,7 +47,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     return () => { root.innerHTML = '' }
   }
   mountVolume($('.vol'), sound); mountFullscreen($('.vol'))
-  scene.onBlast = (_, p) => { if (isVisible(w, ME, p)) sound.play('blast-small', hear(p, { x: scene.focus.x, y: scene.focus.z }, scene.distance)) }
+  scene.onBlast = (weapon, p) => { if (isVisible(w, ME, p)) sound.play(weapon === 'frost' ? 'freeze' : weapon === 'siege' ? 'blast-big' : 'blast-small', hear(p, { x: scene.focus.x, y: scene.focus.z }, scene.distance)) }
   const overlay = $<HTMLCanvasElement>('.overlay'), og = overlay.getContext('2d')!, mini = $<HTMLCanvasElement>('.map canvas'), mg = mini.getContext('2d')!
   const costs = decks[0].map(b => { const r = b && assemble(b); return r?.ok ? r.stats.watt : 0 })
   $('.build .deck').innerHTML = decks[0].map((b, i) => b
@@ -223,12 +223,13 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     og.clearRect(0, 0, el.clientWidth, el.clientHeight)
     for (const u of w.units) {
       if (u.side === FOE && !spotted(w, ME, u)) continue
-      if (!u.boss && u.hp >= u.stats.hp && !selected.has(u.id)) continue
+      if (!u.boss && u.hp >= u.stats.hp && !u.ward && !selected.has(u.id)) continue
       const s = scene.screenOf(u, u.boss ? 2.2 : 1)
       if (s.behind) continue
       const width = u.boss ? 78 : 34, k = Math.max(0, u.hp / u.stats.hp)
       og.fillStyle = 'rgba(34,48,43,.75)'; og.fillRect(s.x - width / 2 - 1, s.y - 1, width + 2, 6)
       og.fillStyle = u.side === ME ? '#6fb0f2' : '#f0836d'; og.fillRect(s.x - width / 2, s.y, width * k, 4)
+      if (u.ward) { og.fillStyle = '#a9f0ff'; og.fillRect(s.x - width / 2, s.y - 4, width * (u.ward / TRAITS.ward), 3) }
     }
     if (drag) {
       og.strokeStyle = '#fff'; og.lineWidth = 1.5; og.fillStyle = 'rgba(255,255,255,.14)'

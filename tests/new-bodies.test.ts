@@ -4,7 +4,7 @@ import { applyResult, defaultSave } from '../src/progress.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { createWorld, step, type SimEvent, type Unit, type World } from '../src/sim/world.ts'
 import { UnitView } from '../src/render/unitView.ts'
-import { bodyNote, matching } from '../src/ui/compare.ts'
+import { bodyNote } from '../src/ui/compare.ts'
 import { deck, put } from './helpers.ts'
 
 const FOE: Build = { leg: 'biped', body: 'porter', weapon: 'twin' }
@@ -60,8 +60,8 @@ test('촛불은 사거리와 공격이 높고, 체력이 10%까지만 닳는다'
   u.hp = 5; run(w, 20); expect(u.hp).toBe(5)
 })
 test('새 몸통은 해금 순서 뒤에 이어지고, 다 모은 옛 저장도 이기면 열린다', () => {
-  expect(UNLOCK_ORDER.slice(16)).toEqual(['brawler', 'turtle', 'candle'])
-  const s = applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.slice(0, 16)] }, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 } as World)
+  expect(UNLOCK_ORDER.slice(-3)).toEqual(['brawler', 'turtle', 'candle'])
+  const s = applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.slice(0, -3)] }, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 } as World)
   expect(s.unlocked[0]).toBe('brawler')
 })
 test('모든 몸통은 달 수 있는 다리와 무기가 있다', () => {
@@ -78,10 +78,7 @@ test('화면: 화난 눈, 닫힌 등딱지, 체력만큼 큰 불꽃이 보인다
   const big = look(CANDLE, 'flame', () => {}).scale.x, small = look(CANDLE, 'flame', u => { u.hp *= 0.1 }).scale.x
   expect(small).toBeLessThan(big * 0.6); expect(small).toBeGreaterThan(0.2)
 })
-test('조립실: 형태가 맞는 부품이 위로 오고, 몸통의 행동을 숫자로 풀어 준다', () => {
-  const ids = matching(Object.entries(BODIES), 'arm').map(([id]) => id)
-  expect(ids.slice(0, 4)).toEqual(['sentry', 'shield', 'brawler', 'turtle']); expect(ids).toHaveLength(Object.keys(BODIES).length)
-  expect(matching(Object.entries(BODIES), undefined).map(([id]) => id)).toEqual(Object.keys(BODIES))
+test('조립실: 몸통의 행동을 숫자로 풀어 준다', () => {
   expect(bodyNote('brawler', stats(BRAWLER))).toContain('14에서 21로'); expect(bodyNote('porter', stats(FOE))).toBe('')
   expect(bodyNote('turtle', stats(TURTLE))).toContain('80%'); expect(bodyNote('candle', stats(CANDLE))).toContain('닳고')
 })

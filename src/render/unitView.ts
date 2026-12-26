@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { LEGS, TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side, Unit, Vec } from '../sim/world.ts'
+import type { Ail, Effects } from './effects.ts'
 import { buildMech, LIT_MATERIAL, MECH_MATERIAL, releaseMechs, TWIN } from './mech.ts'
 import { drive, follow, kick, MAX_LAG, poseMech, PUSH, type Follow, type Motion } from './motion.ts'
 
@@ -14,12 +15,15 @@ const HOT_MATERIALS = [0.3, 0.65, 1].map(k => new THREE.MeshLambertMaterial({ ve
 const GUARD_MATERIALS = [0.16, 0.62].map(opacity => new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }))
 const GUARD = new THREE.CylinderGeometry(0.85, 0.85, 1.05, 14, 1, true, -Math.PI / 3, (Math.PI * 2) / 3)
 const GUARD_TIME = 0.3, FALL = AIR_Y - 0.3
-const SHARED = new Set<unknown>([MECH_MATERIAL, LIT_MATERIAL, FLASH_MATERIAL, ...HOT_MATERIALS, ...GUARD_MATERIALS])
+/** 방벽탑이 씌운 보호막 */
+const WARD_MATERIAL = new THREE.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity: 0.2, depthWrite: false }), WARD_EDGE = new THREE.MeshBasicMaterial({ color: 0xc9f6ff, transparent: true, opacity: 0.18, wireframe: true, depthWrite: false })
+const WARD = new THREE.IcosahedronGeometry(0.86, 1)
+const SHARED = new Set<unknown>([WARD_MATERIAL, WARD_EDGE, MECH_MATERIAL, LIT_MATERIAL, FLASH_MATERIAL, ...HOT_MATERIALS, ...GUARD_MATERIALS])
 /** 유닛 모양에 함께 쓰는 재질인지. 화면을 닫을 때 지우면 안 된다. */
 export const isShared = (m: THREE.Material | THREE.Material[]): boolean => SHARED.has(m)
 
 /** 화면을 닫을 때 공용 자원을 놓아준다. 다시 그리면 알아서 올라간다. */
-export const releaseUnits = (): void => { releaseMechs(); FLASH_MATERIAL.dispose(); GUARD.dispose(); for (const m of [...HOT_MATERIALS, ...GUARD_MATERIALS]) m.dispose() }
+export const releaseUnits = (): void => { releaseMechs(); FLASH_MATERIAL.dispose(); GUARD.dispose(); WARD.dispose(); for (const m of [WARD_MATERIAL, WARD_EDGE, ...HOT_MATERIALS, ...GUARD_MATERIALS]) m.dispose() }
 
 const between = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 export const turn = (from: number, to: number, max: number): number => {
@@ -71,6 +75,11 @@ export class UnitView {
   private turret = -1
   /** 전령의 표식이 붙어 있는지 */
   marked = false
+  /** 무기에 맞아 걸린 상태 */
+  ails: Ail[] = []
+  /** 남은 보호막 0–1 */
+  ward = 0
+  private bubble: THREE.Group | null = null
   private readonly scale: number
 
   /** 보통 유닛의 몇 배 크기인지. 버티기의 큰 유닛에 쓴다. */
@@ -106,6 +115,8 @@ export class UnitView {
     this.tick(u.pos)
     this.turret = u.turretUntil ? TRAITS.turretTime - (u.turretUntil - time) : -1
     this.marked = time < u.markedUntil
+    this.ward = u.ward / TRAITS.ward
+    this.ails = ([['stun', u.stunnedUntil], ['chill', u.chilledUntil], ['jam', u.jammedUntil], ['scorch', u.scorch?.until ?? 0]] as const).flatMap(([k, until]) => (time < until ? [k] : []))
     this.hop = [this.hop[1], u.hop ? Math.min(1, Math.max(0, (time - u.hop.at) / TRAITS.hopTime)) : this.hop[1] > 0 && this.hop[1] < 1 ? 1 : 0]
     if (this.hop[0] === 1 && this.hop[1] === 0) this.hop[0] = 0
     this.mood = { shut: time < u.shutUntil - 1e-9 ? 1 : 0, rage: u.raging ? 1 : 0, fuel: Math.max(0, Math.min(1, u.hp / u.stats.hp)) }
@@ -121,8 +132,12 @@ export class UnitView {
     this.spread = d > 0 ? [d, 0] : [0, d]
     this.aim = aim; this.firedAt = clock; this.motion.shots++
   }
+  /** 걸린 상태를 그린다. */
+  showAils(fx: Effects, dt: number, clock: number): void {
+    if (this.ails.length && this.root.visible) for (const k of this.ails) fx.ail(k, this.root.position.clone().setY(this.air ? AIR_Y - 0.3 : this.lift), this.size, dt, clock)
+  }
   /** 떨어지기 시작하면 방패를 끈다. */
-  fall(): void { if (this.guard) this.guard.visible = false }
+  fall(): void { this.ward = 0; if (this.bubble) this.bubble.visible = false; if (this.guard) this.guard.visible = false }
   /** 방패로 막은 순간. 막은 쪽으로 방패를 돌린다. */
   block(from: Vec, clock: number): void { this.guardAim = Math.atan2(from.x - this.cur.x, from.y - this.cur.y); this.guardAt = clock }
   /** 드릴에 붙잡혀 떤다. */
@@ -182,6 +197,16 @@ export class UnitView {
       this.guard.scale.setScalar(this.size * (1 + (blocking ? 0.14 * (1 - (clock - this.guardAt) / GUARD_TIME) : 0)))
     }
 
+    if (this.ward > 0 && !this.bubble) {
+      this.bubble = new THREE.Group()
+      for (const m of [WARD_MATERIAL, WARD_EDGE]) { const o = new THREE.Mesh(WARD, m); o.name = 'model'; o.renderOrder = 3; this.bubble.add(o) }
+      this.root.add(this.bubble)
+    }
+    if (this.bubble) {
+      this.bubble.visible = this.ward > 0
+      this.bubble.position.y = (this.air ? AIR_Y : this.lift) + 0.72 * this.size
+      this.bubble.scale.setScalar(this.size * (0.86 + 0.14 * this.ward)); this.bubble.rotation.y = clock * 0.5
+    }
     const blink = this.turret >= 0 && this.turret % (this.turret > TRAITS.turretTime - 2 ? 0.25 : 0.7) < 0.08
     const look = blink || clock - this.flashAt < FLASH ? -1 : Math.ceil(Math.min(1, this.heat) * HOT_MATERIALS.length)
     if (look !== this.look) { this.look = look; this.paint() }

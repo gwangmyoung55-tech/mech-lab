@@ -9,10 +9,17 @@ const BOSSES: Build[] = [
   { leg: 'crab', body: 'granary', weapon: 'mortar', support: 'amp' }, // 처음 만나는 큰 유닛은 시작 부품으로도 뚫려야 한다.
   { leg: 'beetle', body: 'porter', weapon: 'twin', support: 'amp' },
   { leg: 'track', body: 'shield', weapon: 'drill', support: 'plate' },
+  { leg: 'crab', body: 'granary', weapon: 'siege', support: 'saver' },
 ]
+/** 뒤쪽 공격에만 섞여 나오는 유닛 */
+const LATE: Record<EnemyId, Build[]> = {
+  swarm: [{ leg: 'biped', body: 'sentry', weapon: 'shotgun', support: 'saver' }, { leg: 'biped', body: 'sentry', weapon: 'hammer', support: 'saver' }],
+  air: [{ leg: 'dragonfly', body: 'herald', weapon: 'jammer', support: 'saver' }],
+  sniper: [{ leg: 'hopper', body: 'watchtower', weapon: 'burst', support: 'saver' }, { leg: 'track', body: 'shield', weapon: 'lance', support: 'saver' }, { leg: 'biped', body: 'watchtower', weapon: 'frost', support: 'saver' }, { leg: 'biped', body: 'porter', weapon: 'rockets', support: 'saver' }, { leg: 'biped', body: 'watchtower', weapon: 'aegis', support: 'saver' }],
+}
 const IDS: EnemyId[] = ['swarm', 'air', 'sniper']
 const kinds = IDS.map(id => {
-  const all = ENEMIES[id].hard.deck.filter((b): b is Build => b !== null)
+  const all = [...ENEMIES[id].hard.deck.filter((b): b is Build => b !== null), ...LATE[id]]
   return { name: ENEMIES[id].name, all, early: ENEMIES[id].deck.filter(b => b !== null).length }
 })
 /** 공격에 나오는 모든 유닛. 상대 진영의 덱으로 넣어 두고 칸 번호로 부른다. */

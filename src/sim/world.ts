@@ -4,9 +4,11 @@ import { assemble, type Build, type UnitStats } from './assembly.ts'
 import { change, expire, heal, isTurret } from './bodies.ts'
 import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
+import { spotted } from './vision.ts'
 import { useSkill } from './skills.ts'
 import { busy, crash, move, settle } from './legs.ts'
 import { goTo, separate, spreadOffset } from './movement.ts'
+import { healthy, reload, wear, stunned, type Ailments } from './status.ts'
 
 export type Side = 0 | 1
 export type Vec = { x: number; y: number }
@@ -15,13 +17,15 @@ export type Order =
   | { t: 'move' | 'attackMove'; to: Vec }
   /** target은 유닛 id 또는 baseId(side) */
   | { t: 'attack'; target: number }
-export type Unit = {
+export type Unit = Ailments & {
   id: number; side: Side; slot: number; leg: string; body: string; weapon: string; pos: Vec; hp: number; stats: UnitStats
   order: Order; path: Vec[]; cooldown: number; rootedUntil: number
   /** 드릴주먹에 붙잡혀 있는 시각 */
   heldUntil: number
   /** 속사포가 쉬지 않고 쏜 발수와 마지막으로 쏜 시각 */
   heat: number; firedAt: number
+  /** 광선포가 겨눈 적과 겨누기 시작한 시각 */
+  focus: { id: number; since: number } | null
   /** 이 시각까지 쏘지 못한다 */
   quietUntil: number
   /** 메뚜기: 길에서 뛰어넘어 내릴 곳, 지금 뛰는 중, 다시 뛸 수 있는 시각 */
@@ -71,6 +75,10 @@ export type SimEvent =
   | { t: 'shot'; by: number | null; side: Side; weapon: string; from: Vec; to: Vec; fromAir: boolean; toAir: boolean; splash: number; target: number; flight: number; aims: Aim[] }
   /** 박격포탄이 떨어진 자리에 불이 붙음. side는 쏜 쪽 */
   | { t: 'fire'; side: Side; pos: Vec; radius: number; time: number }
+  /** 공성포탄이 떨어질 자리. side는 쏜 쪽 */
+  | { t: 'warn'; side: Side; pos: Vec; radius: number; time: number }
+  /** 방벽탑이 둘레에 보호막을 씌움 */
+  | { t: 'ward'; id: number; side: Side; pos: Vec; radius: number }
   /** side는 맞은 쪽. bounced는 방어에 막혀 거의 피해를 못 준 경우 */
   | { t: 'hit'; target: number; side: Side; weapon: string; from: Vec; to: Vec; air: boolean; amount: number; bounced: boolean }
   | { t: 'death'; id: number; side: Side; pos: Vec; air: boolean; watt: number; leg: string; /** 표식이 붙어 있었는지 */ marked: boolean }
@@ -80,7 +88,7 @@ export type SimEvent =
   | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open'; id: number; side: Side; pos: Vec; from: Vec }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
-export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec }
+export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean }
 export type Fire = { until: number; from: Side; slot: number; pos: Vec }
 /** 떨어지는 중인 풍뎅이 */
 export type Wreck = { id: number; at: number; from: Side; slot: number; pos: Vec }
@@ -141,8 +149,9 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
   const r = assemble(build)
   if (!r.ok) return null
   const u: Unit = {
+    ...healthy(),
     id: w.nextId++, side, slot, leg: build.leg, body: build.body, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight, watt: r.stats.watt / r.stats.count },
-    order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity,
+    order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity, focus: null,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0,
     share: 1 / r.stats.count, markedUntil: 0, turretUntil: 0, healing: null, raging: false, shutUntil: 0, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
@@ -180,6 +189,11 @@ function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
   let i = 0
   for (const u of w.units) {
     if (u.side !== side || !ids.includes(u.id) || isTurret(u)) continue
+    if (order.t === 'attack' && u.weapon === 'aegis') { // 공격은 못 하니 부대를 따라간다
+      const at = order.target < 0 ? w.map.bases[other(side)] : w.units.find(x => x.id === order.target && spotted(w, side, x))?.pos
+      if (at) giveOrder(w, side, [u.id], { t: 'attackMove', to: at })
+      continue
+    }
     if (order.t === 'attack' && !canOrderAttack(w, u, order.target)) continue
     u.chasing = null
     u.repathAt = 0
@@ -213,8 +227,8 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   for (const c of cmds[1]) apply(w, 1, c)
   const seen = [seenTargets(w, 0), seenTargets(w, 1)], hits: Hit[] = []
   for (const u of w.units) {
-    u.cooldown = Math.max(0, u.cooldown - TICK)
-    if (!busy(w, u, hits)) move(w, u, act(w, u, seen[u.side], hits))
+    u.cooldown = Math.max(0, u.cooldown - TICK * reload(w, u))
+    if (!busy(w, u, hits) && !stunned(w, u)) move(w, u, act(w, u, seen[u.side], hits))
     if (u.chasing === null && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
   baseFire(w, 0, seen[0], hits)
@@ -222,6 +236,7 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   separate(w)
   landShells(w, hits)
   burn(w, hits)
+  wear(w, hits)
   crash(w, hits)
   expire(w)
   resolveHits(w, hits)

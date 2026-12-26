@@ -47,6 +47,18 @@ export const WEAPONS: Record<string, Weapon> = {
   flak: { name: '대공미사일', mount: 'shoulder', weight: 15, attack: 12, salvo: 4, interval: 1.2, minRange: 0, range: 9, splash: 0, hitsGround: false, hitsAir: true, pierce: 10, watt: 100, trait: '네 발이 갈라져 쫓아가요', desc: '공중 전용 유도 미사일' },
   sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },
   mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 60, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, trait: '떨어진 자리가 불타요', desc: '뭉친 지상 유닛을 공격' },
+  shotgun: { name: '산탄포', mount: 'arm', weight: 20, attack: 62, interval: 1.4, minRange: 0, range: 5, splash: 0, hitsGround: true, hitsAir: false, pierce: 0, watt: 130, trait: '가까울수록 아파요', desc: '바짝 붙어 쏘는 근접 무기' },
+  lance: { name: '철갑포', mount: 'arm', weight: 18, attack: 28, interval: 1.2, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 40, watt: 130, trait: '단단할수록 잘 뚫어요', desc: '방어가 높은 적을 잡는 무기' },
+  flame: { name: '화염방사기', mount: 'arm', weight: 18, attack: 13, interval: 0.25, minRange: 0, range: 3.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 5, watt: 120, trait: '앞을 부채꼴로 태워요', desc: '뭉친 적을 가까이서 태우는 무기' },
+  hammer: { name: '충격망치', mount: 'arm', weight: 25, attack: 80, interval: 2, minRange: 0, range: 2, splash: 0, hitsGround: true, hitsAir: false, pierce: 10, watt: 150, trait: '둘레의 적을 멈춰요', desc: '적진 한가운데를 내려치는 무기' },
+  leech: { name: '흡수포', mount: 'shoulder', weight: 18, attack: 36, interval: 1.1, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 130, trait: '준 피해만큼 회복해요', desc: '오래 버티며 싸우는 무기' },
+  jammer: { name: '교란포', mount: 'shoulder', weight: 12, attack: 36, interval: 1.2, minRange: 0, range: 8, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 100, trait: '적의 공격을 늦춰요', desc: '강한 적 하나를 묶어 두는 무기' },
+  beam: { name: '광선포', mount: 'shoulder', weight: 20, attack: 12, interval: 0.25, minRange: 0, range: 8, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 160, trait: '계속 쏠수록 뜨거워져요', desc: '큰 적 하나를 오래 녹이는 무기' },
+  rockets: { name: '로켓다발', mount: 'shoulder', weight: 22, attack: 36, interval: 2.4, salvo: 3, minRange: 3, range: 9, splash: 1.2, hitsGround: true, hitsAir: false, pierce: 0, watt: 140, trait: '세 발이 흩어져 떨어져요', desc: '뭉쳐 선 적에게 쏟아붓는 무기' },
+  burst: { name: '파편포', mount: 'tower', weight: 28, attack: 46, interval: 1.6, minRange: 3, range: 10, splash: 1.5, hitsGround: true, hitsAir: true, pierce: 0, watt: 190, trait: '하늘과 땅을 함께 터뜨려요', desc: '섞여 오는 부대를 상대' },
+  frost: { name: '냉각포', mount: 'tower', weight: 25, attack: 47, interval: 2.4, minRange: 3, range: 10, splash: 1.8, hitsGround: true, hitsAir: true, pierce: 0, watt: 160, trait: '적을 얼려 느리게 해요', desc: '몰려오는 적을 붙들어 두는 무기' },
+  siege: { name: '공성포', mount: 'tower', weight: 40, attack: 200, interval: 5.5, minRange: 6, range: 16, splash: 2.5, hitsGround: true, hitsAir: false, pierce: 10, watt: 320, trait: '느리지만 넓게 부숴요', desc: '기지와 멈춘 부대를 부수는 큰 포' },
+  aegis: { name: '방벽탑', mount: 'tower', weight: 25, attack: 0, interval: 8, minRange: 0, range: 4, splash: 0, hitsGround: false, hitsAir: false, pierce: 0, watt: 150, trait: '아군에게 보호막을 씌워요', desc: '공격하지 않고 아군을 지키는 부품' },
 }
 /** 부품 고유 행동의 수치. 거리는 칸, 시간은 초 */
 export const TRAITS = {
@@ -62,6 +74,26 @@ export const TRAITS = {
   lineHalf: 0.4, lineDamage: 0.6,
   /** 박격포 불의 반지름, 시간, 초당 피해 */
   fireRadius: 1.5, fireTime: 3, fireDps: 10,
+  /** 산탄포가 온전히 아픈 거리와, 사거리 5칸에서의 피해(배) */
+  shotNear: 2, shotFar: 5, shotLeast: 0.4,
+  /** 철갑포가 상대 방어 1마다 더하는 피해 */
+  crack: 0.5,
+  /** 흡수포가 준 피해 가운데 회복하는 비율 */
+  leech: 0.4,
+  /** 충격망치가 멈추는 시간(초), 다시 걸리기까지 쉬는 시간, 표적 둘레의 반경 */
+  stun: 0.6, stunRest: 3, stunRadius: 1.2,
+  /** 교란포에 맞은 유닛의 공격 간격이 늘어나는 비율과 이어지는 시간 */
+  jam: 0.4, jamTime: 2.5,
+  /** 냉각포에 맞은 유닛이 느려지는 비율과 이어지는 시간 */
+  chill: 0.5, chillTime: 2.5,
+  /** 화염방사기의 부채꼴 각도(도)와, 맞은 뒤 더 타는 초당 피해와 시간 */
+  flameArc: 60, scorchDps: 8, scorchTime: 2,
+  /** 광선포가 같은 적을 쏠 때 가장 세지는 정도(배)와 거기까지 걸리는 시간. 이만큼 쉬면 처음부터 */
+  focus: 1.8, focusTime: 3, focusRest: 0.5,
+  /** 로켓다발이 흩어지는 반경, 공성포탄이 떨어지기까지의 시간 */
+  scatter: 1, siegeFall: 1.5,
+  /** 방벽탑의 보호막 양과 이어지는 시간, 적이 이 거리 안에 보일 때만 쓴다, 앞선 아군 뒤로 떨어지는 거리 */
+  ward: 60, wardTime: 6, wardAlert: 16, wardBehind: 1.5, wardFollow: 14,
   /** 메뚜기가 떠 있는 시간, 내린 뒤 못 쏘는 시간, 다음 점프까지, 뛰는 최대 거리, 이만큼 짧아져야 뛴다 */
   hopTime: 0.6, hopRest: 0.5, hopEvery: 4, hopFar: 5, hopSaves: 0.7,
   /** 두발이가 걸으며 쏠 때의 속도(배) */
@@ -107,7 +139,7 @@ export const PARTS = { leg: LEGS, body: BODIES, weapon: WEAPONS, support: SUPPOR
 export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어깨형', tower: '탑형' }
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
-export const UNLOCK_ORDER = ['drill', 'scope', 'dragonfly', 'plate', 'sniper', 'shield', 'track', 'amp', 'granary', 'beetle', 'fin', 'dash', 'repair', 'barrel', 'overheat', 'kit', 'brawler', 'turtle', 'candle']
+export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle']
 
 export const partName = (id: string): string =>
   (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id
