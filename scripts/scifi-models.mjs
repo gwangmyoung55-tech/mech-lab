@@ -1,13 +1,14 @@
-// SF 스타일 부품 모델을 만든다. 사용: npm run models -- mortar biped (적은 부품의 src/models/*.glb를 덮어쓴다)
+// SF 스타일 부품 모델을 만든다. 사용: npm run models -- mortar biped, 전부는 all (적은 부품의 src/models/*.glb를 덮어쓴다)
 import fs from 'node:fs'
 import * as T from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 
 const OUT = new URL('../src/models/', import.meta.url), wanted = process.argv.slice(2)
-if (!wanted.length) { console.log('만들 부품을 적어 주세요: biped watchtower mortar (직접 고친 파일이 있으면 덮어씁니다)'); process.exit(1) }
+if (!wanted.length) { console.log('만들 부품 id를 적어 주세요. 예: mortar biped, 전부는 all (직접 고친 파일이 있으면 덮어씁니다)'); process.exit(1) }
 globalThis.FileReader ??= class { readAsArrayBuffer(b) { b.arrayBuffer().then(r => { this.result = r; this.onloadend?.() }) } }
+// 금속끼리 거칠기가 같아야 게임에서 한 번에 그릴 수 있다
 const mat = (name, color, metalness = 0, roughness = 1, glow = 0) => new T.MeshStandardMaterial({ name, color, metalness, roughness, emissive: glow, emissiveIntensity: 1 })
-const TEAM = mat('team', 0xffffff, 1, 0.6), GLOW = mat('team_glow', 0xffffff, 0, 1, 0xffffff), ARMOR = mat('armor', 0x8b96a0, 1, 0.55), FRAME = mat('frame', 0x262c33, 1, 0.5), STEEL = mat('steel', 0x59636d, 1, 0.4), VISOR = mat('visor', 0x9ff4ff, 0, 1, 0x35c8e0)
+const TEAM = mat('team', 0xffffff, 1, 0.5), GLOW = mat('team_glow', 0xffffff, 0, 1, 0xffffff), ARMOR = mat('armor', 0x8b96a0, 1, 0.5), FRAME = mat('frame', 0x262c33, 1, 0.5), STEEL = mat('steel', 0x59636d, 1, 0.5), VISOR = mat('visor', 0x9ff4ff, 0, 1, 0x35c8e0)
 const { PI } = Math, H = PI / 2
 const put = (to, name, g, m, x = 0, y = 0, z = 0, r = [0, 0, 0]) => {
   g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); g.computeVertexNormals()
@@ -18,13 +19,19 @@ const plate = (pts, w, b = 0.012) => {
   const s = new T.Shape(pts.map(p => new T.Vector2(...p)))
   return new T.ExtrudeGeometry(s, { depth: w - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(w - 2 * b) / 2).rotateY(-H)
 }
+/** 위에서 본 모습 [x, z]를 두께 h로 세운 판 */
+const top = (pts, h, b = 0.01) => new T.ExtrudeGeometry(new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z))), { depth: h - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(h - 2 * b) / 2).rotateX(-H)
+/** 앞에서 본 모습 [x, y]를 두께 d로 세운 판 */
+const front = (pts, d, b = 0.012) => new T.ExtrudeGeometry(new T.Shape(pts.map(p => new T.Vector2(...p))), { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 }).translate(0, 0, -(d - 2 * b) / 2)
 /** 모서리를 깎은 상자 */
 const cbox = (w, h, d, b = 0.012) => plate([[-d / 2, -h / 2], [d / 2, -h / 2], [d / 2, h / 2], [-d / 2, h / 2]], w, b)
-const cyl = (a, b, h, n = 8) => new T.CylinderGeometry(a, b, h, n), axle = [0, 0, H]
+const cyl = (a, b, h, n = 8) => new T.CylinderGeometry(a, b, h, n), axle = [0, 0, H], FWD = [H, 0, 0], OCT = [0, PI / 8, 0]
 const group = (to, name, x = 0, y = 0, z = 0, rx = 0) => { const g = new T.Group(); g.name = name; g.position.set(x, y, z); g.rotation.x = rx; to.add(g); return g }
 const both = f => { f(1); f(-1) }
+const made = []
 const save = async (root, id) => {
-  if (!wanted.includes(id)) return
+  if (!wanted.includes(id) && !wanted.includes('all')) return
+  made.push(id)
   const n = []; root.traverse(o => o.isMesh && n.push(o.geometry.attributes.position.count / 3))
   fs.writeFileSync(new URL(id + '.glb', OUT), Buffer.from(await new GLTFExporter().parseAsync(root, { binary: true })))
   console.log(id, 'triangles', n.reduce((a, b) => a + b), 'bytes', fs.statSync(new URL(id + '.glb', OUT)).size)
@@ -89,7 +96,7 @@ const save = async (root, id) => {
     put(root, 'joint', cyl(0.06, 0.06, 0.05, 8), FRAME, s * 0.21, 0.25, 0.045, axle)
     put(root, 'joint_light', cyl(0.03, 0.03, 0.056, 6), GLOW, s * 0.211, 0.25, 0.045, axle)
   })
-  const b = group(root, 'barrel', 0, 0.106, -0.06, 0.7)
+  const b = group(group(root, 'gun'), 'barrel', 0, 0.106, -0.06, 0.7)
   put(b, 'breech', cyl(0.13, 0.1, 0.14, 8), FRAME, 0, 0.05, 0, [0, PI / 8, 0])
   put(b, 'breech_ring', cyl(0.142, 0.142, 0.035, 8), STEEL, 0, 0.13, 0, [0, PI / 8, 0])
   put(b, 'plasma', cyl(0.082, 0.082, 0.38, 8), GLOW, 0, 0.32, 0, [0, PI / 8, 0])
@@ -105,3 +112,320 @@ const save = async (root, id) => {
   put(root, 'targeting_lens', cbox(0.026, 0.026, 0.012, 0.003), VISOR, 0.19, 0.378, 0.088)
   await save(root, 'mortar')
 }
+const part = async (id, f) => { const root = new T.Group(); root.name = id; f(root, (name, g, m, x, y, z, r) => put(root, name, g, m, x, y, z, r)); await save(root, id) }
+const mirror = (pts, s) => pts.map(([x, y]) => [x * s, y])
+const AMBER = mat('amber', 0xffb066, 0, 1, 0xd9641e), LIME = mat('lime', 0xc8ffd8, 0, 1, 0x35b868)
+
+// ── 다리
+await part('hopper', (root, at) => {
+  at('pelvis', plate([[-0.17, 0.7], [-0.1, 0.78], [0.12, 0.78], [0.18, 0.7], [0.08, 0.63], [-0.1, 0.63]], 0.26), FRAME)
+  at('pelvis_front', plate([[0.1, 0.775], [0.17, 0.76], [0.23, 0.68], [0.12, 0.62]], 0.16), ARMOR)
+  at('pelvis_light', cbox(0.08, 0.016, 0.012, 0.003), GLOW, 0, 0.722, 0.208, [-0.65, 0, 0])
+  at('axle', cyl(0.045, 0.045, 0.5, 8), STEEL, 0, 0.71, 0, axle)
+  const leg = group(root, 'legA', 0, 0.72, 0)
+  both(s => {
+    const a = (name, g, m, x = 0, y = 0, z = 0, r) => put(leg, name, g, m, s * 0.24 + x, y - 0.72, z, r)
+    a('hip', cyl(0.075, 0.075, 0.12, 8), FRAME, 0, 0.71, 0, axle)
+    a('hip_light', cyl(0.035, 0.035, 0.135, 6), GLOW, 0, 0.71, 0, axle)
+    a('thigh_frame', plate([[0.06, 0.74], [-0.02, 0.77], [-0.3, 0.46], [-0.28, 0.38], [0.02, 0.64]], 0.07), FRAME)
+    a('thigh_armor', plate([[0.09, 0.76], [-0.02, 0.82], [-0.2, 0.67], [-0.31, 0.52], [-0.24, 0.51], [0.05, 0.69]], 0.045), TEAM, s * 0.05)
+    a('knee', cyl(0.055, 0.055, 0.12, 8), STEEL, 0, 0.42, -0.28, axle)
+    a('knee_spur', plate([[-0.27, 0.49], [-0.4, 0.5], [-0.34, 0.39]], 0.06), ARMOR)
+    a('shin', plate([[-0.32, 0.4], [-0.22, 0.44], [0.05, 0.13], [0.02, 0.07], [-0.05, 0.09]], 0.05), ARMOR)
+    a('shin_light', plate([[-0.25, 0.36], [-0.22, 0.38], [-0.03, 0.17], [-0.05, 0.14]], 0.058, 0.004), GLOW)
+    a('spring', cyl(0.016, 0.016, 0.34, 6), STEEL, -s * 0.045, 0.36, -0.12, [0.72, 0, 0])
+    a('ankle', cyl(0.04, 0.04, 0.09, 8), STEEL, 0, 0.09, 0, axle)
+    a('foot', plate([[-0.13, 0.03], [-0.04, 0.09], [0.07, 0.085], [0.17, 0.035], [0.17, 0], [-0.13, 0]], 0.1), FRAME)
+    both(t => a('toe', plate([[0.12, 0.055], [0.24, 0.015], [0.24, 0], [0.12, 0]], 0.04), STEEL, t * 0.032))
+  })
+})
+await part('crab', (root, at) => {
+  const hex = (x, z) => [[-x * 0.6, z], [x * 0.6, z], [x, z * 0.4], [x, -z * 0.5], [x * 0.55, -z], [-x * 0.55, -z], [-x, -z * 0.5], [-x, z * 0.4]]
+  at('hull', top(hex(0.34, 0.32), 0.14), FRAME, 0, 0.35, 0)
+  at('shell', top(hex(0.29, 0.29), 0.07), ARMOR, 0, 0.425, 0)
+  at('belly_light', top(hex(0.2, 0.18), 0.03), GLOW, 0, 0.275, 0)
+  at('nose', plate([[0.24, 0.42], [0.36, 0.36], [0.34, 0.3], [0.22, 0.29]], 0.22), ARMOR)
+  both(s => {
+    at('eye', cbox(0.05, 0.022, 0.014, 0.004), VISOR, s * 0.06, 0.365, 0.35)
+    at('side_armor', plate([[-0.2, 0.36], [-0.14, 0.45], [0.12, 0.45], [0.2, 0.36], [0.1, 0.3], [-0.12, 0.3]], 0.05), TEAM, s * 0.33)
+  })
+  const legs = [group(root, 'legA', 0, 0.4, 0), group(root, 'legB', 0, 0.4, 0)]
+  both(s => [1, 0, -1].forEach(z => {
+    const g = group(legs[(s > 0) === (z !== 0) ? 0 : 1], 'leg', 0, -0.4, z * 0.2); g.rotation.y = -s * z * 0.42
+    put(g, 'coxa', cyl(0.05, 0.05, 0.1, 8), STEEL, s * 0.32, 0.38, 0, FWD)
+    put(g, 'upper', front(mirror([[0.28, 0.35], [0.3, 0.42], [0.5, 0.55], [0.57, 0.53], [0.55, 0.45], [0.38, 0.35]], s), 0.075), FRAME)
+    put(g, 'upper_armor', front(mirror([[0.33, 0.45], [0.48, 0.575], [0.58, 0.565], [0.56, 0.52], [0.5, 0.51], [0.38, 0.43]], s), 0.1), TEAM)
+    put(g, 'knee', cyl(0.036, 0.036, 0.1, 8), STEEL, s * 0.545, 0.49, 0, FWD)
+    put(g, 'lower', front(mirror([[0.52, 0.48], [0.59, 0.5], [0.66, 0.3], [0.7, 0], [0.67, 0], [0.56, 0.24]], s), 0.065), ARMOR)
+    put(g, 'lower_light', front(mirror([[0.565, 0.4], [0.59, 0.41], [0.63, 0.27], [0.61, 0.26]], s), 0.072, 0.004), GLOW)
+  }))
+})
+await part('track', (root, at) => {
+  at('hull', plate([[-0.38, 0.18], [-0.36, 0.38], [-0.22, 0.46], [0.22, 0.46], [0.42, 0.34], [0.36, 0.18]], 0.46), FRAME)
+  at('glacis', plate([[0.16, 0.465], [0.24, 0.47], [0.45, 0.34], [0.4, 0.24], [0.34, 0.3]], 0.4), ARMOR)
+  at('front_light', cbox(0.2, 0.018, 0.014, 0.004), VISOR, 0, 0.42, 0.335, [-0.55, 0, 0])
+  at('engine', plate([[-0.3, 0.44], [-0.4, 0.4], [-0.45, 0.28], [-0.36, 0.22]], 0.34), ARMOR)
+  both(s => {
+    at('exhaust', cbox(0.1, 0.05, 0.02, 0.006), GLOW, s * 0.1, 0.31, -0.435)
+    at('pod', plate([[-0.45, 0.2], [-0.35, 0.34], [0.33, 0.34], [0.47, 0.22], [0.36, 0.02], [-0.33, 0.02]], 0.17), FRAME, s * 0.36)
+    for (let i = 0; i < 9; i++) at('tread', cbox(0.2, 0.024, 0.045, 0.006), STEEL, s * 0.36, 0.016, -0.32 + i * 0.08)
+    for (const z of [-0.41, 0.42]) at('tread_end', cbox(0.2, 0.024, 0.13, 0.006), STEEL, s * 0.36, 0.12, z, [z > 0 ? -1.08 : 0.98, 0, 0])
+    at('skirt', plate([[-0.42, 0.27], [-0.32, 0.41], [0.3, 0.41], [0.44, 0.27], [0.3, 0.2], [-0.28, 0.2]], 0.05), TEAM, s * 0.455)
+    at('fender', top(mirror([[0.27, -0.34], [0.47, -0.32], [0.47, 0.3], [0.27, 0.36]], s), 0.035), ARMOR, 0, 0.38, 0)
+    at('skirt_light', cbox(0.012, 0.018, 0.34, 0.004), GLOW, s * 0.482, 0.31, 0)
+    for (const z of [-0.24, 0, 0.24]) at('wheel', cyl(0.075, 0.075, 0.2, 8), STEEL, s * 0.365, 0.11, z, axle)
+  })
+})
+await part('dragonfly', (root, at) => {
+  at('fuselage', plate([[-0.3, 0.3], [-0.2, 0.4], [0.12, 0.42], [0.3, 0.36], [0.26, 0.22], [0.02, 0.18], [-0.2, 0.22]], 0.22), FRAME)
+  at('nose', plate([[0.1, 0.43], [0.28, 0.39], [0.42, 0.27], [0.36, 0.22], [0.2, 0.3]], 0.17), ARMOR)
+  at('boom', plate([[-0.22, 0.38], [-0.88, 0.36], [-0.92, 0.31], [-0.24, 0.25]], 0.07), FRAME)
+  for (const z of [-0.4, -0.58, -0.76]) at('boom_ring', cbox(0.095, 0.105 + (z + 0.76) * 0.12, 0.03, 0.006), GLOW, 0, 0.33, z)
+  at('tail_fin', plate([[-0.68, 0.36], [-0.88, 0.54], [-0.98, 0.54], [-0.9, 0.31]], 0.028, 0.006), TEAM)
+  both(s => {
+    at('eye', cyl(0.05, 0.065, 0.05, 6), VISOR, s * 0.075, 0.31, 0.35, [H - 0.3, 0, -s * 0.5])
+    at('side_armor', plate([[-0.24, 0.3], [-0.14, 0.41], [0.14, 0.42], [0.2, 0.32], [0.06, 0.25]], 0.05), TEAM, s * 0.12)
+    at('tail_plane', top(mirror([[0.02, -0.72], [0.2, -0.86], [0.2, -0.92], [0.02, -0.88]], s), 0.022, 0.005), TEAM, 0, 0.34, 0)
+    at('thruster', cyl(0.045, 0.06, 0.1, 8), STEEL, s * 0.1, 0.17, -0.02)
+    at('thruster_light', cyl(0.042, 0.042, 0.014, 8), GLOW, s * 0.1, 0.117, -0.02)
+    at('strut', plate([[0.06, 0.2], [0.14, 0.2], [0.2, 0.02], [0.17, 0.02]], 0.025, 0.006), STEEL, s * 0.12)
+    at('skid', plate([[-0.1, 0.03], [0.24, 0.03], [0.3, 0.06], [0.27, 0], [-0.1, 0]], 0.035, 0.008), FRAME, s * 0.12)
+    const w = group(root, s > 0 ? 'wingA' : 'wingB', s * 0.12, 0.4, 0), blade = (name, pts, h, m, y) => put(w, name, top(mirror(pts, s), h, 0.004), m, 0, y, 0)
+    put(w, 'wing_joint', cyl(0.05, 0.05, 0.07, 8), STEEL, 0, 0.01, 0)
+    blade('front_spar', [[0, 0.09], [0.76, 0.27], [0.84, 0.23], [0.02, 0.03]], 0.026, FRAME, 0.03)
+    blade('front_blade', [[0.1, 0.07], [0.82, 0.24], [0.8, 0.13], [0.62, 0.06], [0.12, 0.0]], 0.012, GLOW, 0.028)
+    blade('rear_spar', [[0, -0.02], [0.64, -0.21], [0.7, -0.26], [0.02, -0.08]], 0.026, FRAME, 0.01)
+    blade('rear_blade', [[0.1, -0.08], [0.68, -0.25], [0.6, -0.34], [0.42, -0.31], [0.1, -0.17]], 0.012, GLOW, 0.008)
+  })
+})
+await part('beetle', (root, at) => {
+  at('hull', plate([[-0.4, 0.24], [-0.34, 0.42], [-0.2, 0.46], [0.22, 0.46], [0.36, 0.36], [0.34, 0.2], [0.1, 0.15], [-0.26, 0.15]], 0.46), FRAME)
+  at('head', plate([[0.2, 0.45], [0.36, 0.4], [0.48, 0.28], [0.4, 0.18], [0.24, 0.2]], 0.3), ARMOR)
+  at('horn', plate([[0.38, 0.32], [0.56, 0.46], [0.64, 0.6], [0.52, 0.36], [0.44, 0.22]], 0.05), ARMOR)
+  at('rear_light', cbox(0.28, 0.03, 0.014, 0.004), GLOW, 0, 0.3, -0.385, [0.35, 0, 0])
+  both(s => {
+    at('eye', cbox(0.08, 0.035, 0.016, 0.005), VISOR, s * 0.09, 0.33, 0.438, [-0.7, 0, 0])
+    at('shell', plate([[-0.48, 0.26], [-0.42, 0.46], [-0.16, 0.6], [0.12, 0.54], [0.26, 0.36], [0.16, 0.26]], 0.1), TEAM, s * 0.46, -0.02, 0, [0, 0, s * 0.3])
+    at('shell_inner', plate([[-0.46, 0.28], [-0.36, 0.44], [-0.1, 0.5], [0.16, 0.44], [0.22, 0.32]], 0.16), ARMOR, s * 0.34, -0.02, 0)
+    at('shell_light', plate([[-0.34, 0.4], [-0.32, 0.43], [-0.1, 0.52], [0.06, 0.48], [0.05, 0.45], [-0.1, 0.48]], 0.014, 0.004), GLOW, s * 0.508, -0.02, 0, [0, 0, s * 0.3])
+    for (const z of [-0.18, 0.16]) {
+      at('thruster', cyl(0.07, 0.1, 0.13, 8), STEEL, s * 0.24, 0.11, z)
+      at('thruster_light', cyl(0.075, 0.075, 0.016, 8), GLOW, s * 0.24, 0.043, z)
+    }
+    const w = group(root, s > 0 ? 'wingA' : 'wingB', s * 0.3, 0.24, 0), blade = (name, pts, h, m) => put(w, name, top(mirror(pts, s), h, 0.005), m, 0, 0, 0)
+    blade('spar', [[0, 0.1], [0.6, 0.14], [0.68, 0.08], [0.02, 0.02]], 0.035, FRAME)
+    blade('blade', [[0.12, 0.06], [0.66, 0.1], [0.68, -0.04], [0.52, -0.2], [0.12, -0.2]], 0.014, GLOW)
+    blade('rib', [[0.1, -0.04], [0.5, -0.12], [0.5, -0.15], [0.1, -0.09]], 0.03, FRAME)
+  })
+})
+
+// ── 몸통
+await part('sentry', (root, at) => {
+  at('waist', cyl(0.11, 0.14, 0.08, 8), STEEL, 0, 0.03, 0, OCT)
+  at('core', plate([[-0.15, 0.05], [-0.18, 0.3], [-0.1, 0.385], [0.09, 0.385], [0.15, 0.3], [0.12, 0.05]], 0.34), FRAME)
+  at('chest', plate([[0.06, 0.04], [0.13, 0.04], [0.21, 0.13], [0.18, 0.17], [0.08, 0.17]], 0.26), ARMOR)
+  at('brow', plate([[0.04, 0.4], [0.13, 0.395], [0.22, 0.32], [0.19, 0.3], [0.06, 0.33]], 0.28), ARMOR)
+  at('eye_ring', cyl(0.085, 0.1, 0.07, 8), STEEL, 0, 0.235, 0.165, FWD)
+  at('eye', cyl(0.055, 0.055, 0.085, 8), VISOR, 0, 0.235, 0.167, FWD)
+  at('deck', cyl(0.12, 0.15, 0.03, 8), STEEL, 0, 0.385, -0.02, OCT)
+  at('pack', plate([[-0.14, 0.33], [-0.19, 0.29], [-0.19, 0.12], [-0.13, 0.08]], 0.2), ARMOR)
+  at('pack_light', cbox(0.1, 0.02, 0.012, 0.004), GLOW, 0, 0.21, -0.187)
+  both(s => {
+    at('shoulder', plate([[-0.17, 0.29], [-0.13, 0.42], [0.1, 0.43], [0.17, 0.33], [0.1, 0.27]], 0.1), TEAM, s * 0.195, 0, 0, [0, 0, -s * 0.14])
+    at('shoulder_light', cbox(0.012, 0.018, 0.17, 0.004), GLOW, s * 0.244, 0.32, 0, [0, 0, -s * 0.14])
+    at('hip_plate', plate([[-0.12, 0.03], [-0.13, 0.13], [0.11, 0.13], [0.1, 0.03]], 0.04), TEAM, s * 0.175)
+  })
+})
+await part('shield', (root, at) => {
+  at('waist', cyl(0.13, 0.17, 0.08, 8), STEEL, 0, 0.03, 0, OCT)
+  at('core', plate([[-0.18, 0.05], [-0.21, 0.36], [-0.12, 0.5], [0.12, 0.5], [0.16, 0.05]], 0.56), FRAME)
+  const half = [[0.2, -0.05], [0.36, 0.0], [0.4, 0.12], [0.34, 0.19], [0.34, 0.37], [0.44, 0.42], [0.42, 0.54], [0.3, 0.6]]
+  at('shield_wall', front([...half, ...mirror(half, -1).reverse()], 0.08), TEAM, 0, 0, 0.24)
+  const inner = [[0.13, 0.02], [0.24, 0.08], [0.26, 0.36], [0.16, 0.4]]
+  at('shield_plate', front([...inner, ...mirror(inner, -1).reverse()], 0.05), ARMOR, 0, 0, 0.29)
+  at('visor_frame', front([[-0.26, 0.42], [0.26, 0.42], [0.2, 0.54], [-0.2, 0.54]], 0.05), FRAME, 0, 0, 0.285)
+  at('visor', cbox(0.3, 0.032, 0.014, 0.005), VISOR, 0, 0.475, 0.312)
+  at('emitter', cyl(0.075, 0.085, 0.03, 6), STEEL, 0, 0.22, 0.32, FWD)
+  at('emitter_light', cyl(0.045, 0.045, 0.036, 6), GLOW, 0, 0.22, 0.322, FWD)
+  at('pack', plate([[-0.16, 0.44], [-0.22, 0.38], [-0.22, 0.14], [-0.15, 0.08]], 0.34), ARMOR)
+  both(s => {
+    at('energy_line', front(mirror([[0.1, 0.2], [0.2, 0.3], [0.2, 0.33], [0.1, 0.235]], s), 0.012, 0.003), GLOW, 0, 0, 0.318)
+    at('energy_line', front(mirror([[0.1, 0.225], [0.2, 0.13], [0.2, 0.1], [0.1, 0.195]], s), 0.012, 0.003), GLOW, 0, 0, 0.318)
+    at('shoulder', plate([[-0.18, 0.38], [-0.12, 0.53], [0.12, 0.54], [0.18, 0.4]], 0.12), ARMOR, s * 0.3)
+    at('side', cbox(0.08, 0.2, 0.2), STEEL, s * 0.3, 0.24, 0)
+    at('vent_light', cbox(0.03, 0.12, 0.012, 0.004), GLOW, s * 0.09, 0.26, -0.217)
+  })
+})
+await part('herald', (root, at) => {
+  at('waist', cyl(0.07, 0.1, 0.08, 8), STEEL, 0, 0.03, 0, OCT)
+  at('core', plate([[-0.1, 0.05], [-0.13, 0.28], [-0.07, 0.35], [0.08, 0.35], [0.13, 0.24], [0.07, 0.05]], 0.22), FRAME)
+  at('chest', plate([[0.04, 0.04], [0.1, 0.05], [0.18, 0.18], [0.13, 0.24], [0.06, 0.24]], 0.17), ARMOR)
+  at('head', plate([[-0.1, 0.32], [-0.08, 0.41], [0.08, 0.42], [0.2, 0.34], [0.16, 0.27], [0, 0.29]], 0.15), ARMOR)
+  at('visor', plate([[0.08, 0.385], [0.17, 0.345], [0.155, 0.3], [0.06, 0.32]], 0.165, 0.006), VISOR)
+  at('mast', cyl(0.01, 0.018, 0.56, 6), STEEL, 0, 0.66, -0.1)
+  at('mast_fin', plate([[-0.12, 0.52], [-0.19, 0.74], [-0.17, 0.9], [-0.11, 0.8]], 0.02, 0.005), TEAM)
+  at('beacon', cyl(0.022, 0.022, 0.06, 6), GLOW, 0, 0.95, -0.1)
+  for (const y of [0.6, 0.68]) at('mast_ring', cyl(0.045, 0.045, 0.014, 8), GLOW, 0, y, -0.1)
+  both(s => {
+    at('side_fin', plate([[-0.18, 0.12], [-0.2, 0.33], [-0.06, 0.37], [0.09, 0.28], [0.05, 0.12]], 0.045), TEAM, s * 0.135)
+    at('fin_light', cbox(0.012, 0.016, 0.15, 0.004), GLOW, s * 0.159, 0.24, -0.05)
+    at('ear', plate([[-0.12, 0.38], [-0.2, 0.56], [-0.15, 0.56], [-0.02, 0.4]], 0.022, 0.006), ARMOR, s * 0.085, 0, 0, [0, 0, -s * 0.25])
+  })
+})
+await part('porter', (root, at) => {
+  at('waist', cyl(0.15, 0.19, 0.1, 8), STEEL, 0, 0.04, 0, OCT)
+  at('core', plate([[-0.2, 0.08], [-0.26, 0.28], [-0.16, 0.42], [0.14, 0.42], [0.24, 0.28], [0.16, 0.08]], 0.46), FRAME)
+  at('chest', plate([[0.1, 0.07], [0.19, 0.08], [0.28, 0.2], [0.22, 0.24], [0.1, 0.24]], 0.34), ARMOR)
+  at('yoke', plate([[-0.17, 0.34], [-0.14, 0.44], [0.14, 0.44], [0.2, 0.36], [0.12, 0.32]], 0.68), ARMOR)
+  at('brow', plate([[0.12, 0.42], [0.2, 0.4], [0.29, 0.32], [0.24, 0.3], [0.12, 0.34]], 0.3), ARMOR)
+  at('visor', plate([[0.14, 0.325], [0.255, 0.315], [0.25, 0.24], [0.14, 0.235]], 0.25, 0.006), VISOR)
+  both(s => {
+    at('shoulder', plate([[-0.19, 0.18], [-0.21, 0.36], [-0.12, 0.45], [0.12, 0.45], [0.2, 0.34], [0.13, 0.18]], 0.09), TEAM, s * 0.315)
+    at('shoulder_light', plate([[-0.14, 0.27], [-0.12, 0.3], [0.12, 0.3], [0.13, 0.27]], 0.012, 0.004), GLOW, s * 0.362)
+    at('piston', cyl(0.025, 0.025, 0.2, 6), STEEL, s * 0.23, 0.12, 0.05, [0, 0, -s * 0.5])
+    at('exhaust', cyl(0.05, 0.065, 0.16, 8), STEEL, s * 0.12, 0.3, -0.24, [-0.5, 0, 0])
+    at('exhaust_light', cyl(0.036, 0.036, 0.012, 8), GLOW, s * 0.12, 0.372, -0.279, [-0.5, 0, 0])
+  })
+  at('pack', plate([[-0.22, 0.28], [-0.29, 0.22], [-0.27, 0.1], [-0.18, 0.08]], 0.34), ARMOR)
+})
+await part('granary', (root, at) => {
+  at('base', cyl(0.3, 0.26, 0.08, 8), STEEL, 0, 0.04, 0, OCT)
+  at('tank', cyl(0.31, 0.31, 0.4, 8), FRAME, 0, 0.26, 0, OCT)
+  for (const y of [0.13, 0.4]) at('tank_light', cyl(0.322, 0.322, 0.02, 8), GLOW, 0, y, 0, OCT)
+  at('collar', cyl(0.26, 0.35, 0.07, 8), ARMOR, 0, 0.475, 0, OCT)
+  at('deck', cyl(0.19, 0.23, 0.05, 8), FRAME, 0, 0.535, 0, OCT)
+  for (let i = 0; i < 4; i++) { // 대각선 네 곳의 장갑
+    const g = group(root, 'segment'); g.rotation.y = PI / 4 + i * H
+    put(g, 'segment_armor', plate([[0.28, 0.06], [0.35, 0.1], [0.385, 0.2], [0.385, 0.36], [0.33, 0.47], [0.28, 0.47]], 0.24), TEAM)
+    put(g, 'segment_inset', cbox(0.1, 0.13, 0.014, 0.004), FRAME, 0, 0.28, 0.383)
+    put(g, 'segment_cell', cbox(0.05, 0.09, 0.016, 0.004), GLOW, 0, 0.28, 0.386)
+  }
+  at('face', plate([[0.24, 0.12], [0.33, 0.13], [0.385, 0.22], [0.38, 0.4], [0.3, 0.45], [0.24, 0.45]], 0.24), ARMOR)
+  at('visor', cbox(0.17, 0.05, 0.016, 0.005), VISOR, 0, 0.335, 0.384)
+  at('back', plate([[-0.26, 0.42], [-0.36, 0.36], [-0.37, 0.16], [-0.26, 0.1]], 0.24), ARMOR)
+  both(s => {
+    at('side_joint', cyl(0.09, 0.09, 0.09, 8), STEEL, s * 0.31, 0.27, 0, axle)
+    at('vent', cbox(0.05, 0.14, 0.016, 0.005), STEEL, s * 0.05, 0.26, -0.367)
+  })
+})
+
+// ── 무기: gun 그룹만 쏠 때 움직인다
+await part('drill', (root, at) => {
+  at('joint', cyl(0.07, 0.07, 0.12, 8), STEEL, 0.03, 0, 0, axle)
+  at('forearm', plate([[-0.14, -0.06], [-0.12, 0.08], [0.04, 0.095], [0.2, 0.07], [0.2, -0.07], [-0.04, -0.095]], 0.14), FRAME, 0.12)
+  at('forearm_armor', plate([[-0.17, 0.02], [-0.12, 0.12], [0.08, 0.13], [0.2, 0.09], [0.16, 0.04], [-0.06, 0.04]], 0.17), TEAM, 0.125)
+  at('forearm_light', cbox(0.012, 0.018, 0.18, 0.004), GLOW, 0.194, -0.02, 0.03)
+  at('booster', cyl(0.05, 0.065, 0.06, 8), STEEL, 0.12, 0, -0.16, [-H, 0, 0])
+  const g = group(root, 'gun', 0.12, 0, 0), a = (name, geo, m, z, r = [H, 0, 0]) => put(g, name, geo, m, 0, 0, z, r)
+  a('rod', cyl(0.045, 0.045, 0.3, 8), STEEL, 0.07) // 내지를 때 팔과 드릴을 잇는다
+  a('chuck', cyl(0.115, 0.13, 0.06, 8), STEEL, 0.23)
+  a('chuck_light', cyl(0.095, 0.095, 0.03, 8), GLOW, 0.27)
+  ;[[0.13, 0.31], [0.108, 0.38], [0.084, 0.45], [0.06, 0.52]].forEach(([r, z], i) => { // 비틀린 칼날 사이로 빛이 샌다
+    a('blade', cyl(r * 0.72, r, 0.056, 6), i % 2 ? STEEL : ARMOR, z, [H, i * 0.26, 0])
+    a('blade_glow', cyl(r * 0.6, r * 0.66, 0.03, 6), GLOW, z + 0.036, [H, i * 0.26, 0])
+  })
+  a('tip', cyl(0, 0.042, 0.11, 6), STEEL, 0.6)
+})
+await part('rapid', (root, at) => {
+  at('joint', cyl(0.06, 0.06, 0.1, 8), STEEL, 0.03, 0, 0, axle)
+  at('receiver', plate([[-0.15, -0.05], [-0.13, 0.07], [0.1, 0.08], [0.18, 0.04], [0.18, -0.06], [-0.08, -0.08]], 0.12), FRAME, 0.1)
+  at('receiver_armor', plate([[-0.17, 0.03], [-0.12, 0.11], [0.08, 0.115], [0.2, 0.06], [0.16, 0.02], [-0.08, 0.02]], 0.15), TEAM, 0.105)
+  at('magazine', plate([[-0.08, -0.05], [-0.11, -0.17], [0, -0.19], [0.05, -0.06]], 0.075), ARMOR, 0.1)
+  at('magazine_light', cbox(0.08, 0.05, 0.016, 0.004), GLOW, 0.1, -0.12, -0.03)
+  at('sight', cbox(0.03, 0.03, 0.08), FRAME, 0.1, 0.125, 0.02)
+  at('sight_lens', cbox(0.018, 0.018, 0.01, 0.003), VISOR, 0.1, 0.126, 0.063)
+  const g = group(root, 'gun', 0.1, 0, 0)
+  put(g, 'shroud', plate([[0.12, -0.045], [0.12, 0.05], [0.3, 0.04], [0.34, 0], [0.3, -0.045]], 0.11), ARMOR)
+  put(g, 'shroud_light', cbox(0.118, 0.014, 0.13, 0.004), GLOW, 0, 0, 0.22)
+  both(s => {
+    put(g, 'barrel', cyl(0.019, 0.022, 0.24, 6), STEEL, s * 0.032, 0, 0.37, FWD)
+    put(g, 'muzzle', cyl(0.029, 0.029, 0.05, 6), FRAME, s * 0.032, 0, 0.475, FWD)
+  })
+})
+await part('twin', (root, at) => {
+  at('mount', cyl(0.06, 0.08, 0.05, 8), STEEL, 0.02, 0.005, 0, OCT)
+  at('beam', cbox(0.17, 0.045, 0.1), STEEL, -0.035, -0.025, 0)
+  at('pod', plate([[-0.2, 0.05], [-0.16, 0.17], [0.08, 0.18], [0.16, 0.13], [0.15, 0.02], [-0.12, 0.01]], 0.13), FRAME, 0.02)
+  at('pod_armor', plate([[-0.22, 0.1], [-0.15, 0.2], [0.06, 0.21], [0.18, 0.14], [0.1, 0.1]], 0.17), TEAM, 0.02)
+  at('pod_light', cbox(0.176, 0.016, 0.14, 0.004), GLOW, 0.02, 0.135, -0.03)
+  at('vent', cbox(0.08, 0.05, 0.03, 0.006), STEEL, 0.02, 0.1, -0.19)
+  const g = group(root, 'gun', 0.02, 0.09, 0)
+  put(g, 'core', cyl(0.026, 0.026, 0.38, 6), GLOW, 0, 0, 0.33, FWD)
+  for (const y of [1, -1]) put(g, 'rail', plate([[0.08, y * 0.024], [0.08, y * 0.055], [0.34, y * 0.055], [0.52, y * 0.04], [0.52, y * 0.02]], 0.05, 0.006), ARMOR)
+  for (const z of [0.2, 0.36]) put(g, 'clamp', cbox(0.085, 0.13, 0.03, 0.008), FRAME, 0, 0, z)
+  put(g, 'muzzle', cyl(0.052, 0.06, 0.07, 8), FRAME, 0, 0, 0.535, FWD)
+  put(g, 'muzzle_light', cyl(0.03, 0.03, 0.074, 6), GLOW, 0, 0, 0.537, FWD)
+})
+await part('flak', (root, at) => {
+  at('mount', cyl(0.06, 0.09, 0.06, 8), STEEL, 0.05, 0.02, 0, OCT)
+  at('beam', cbox(0.18, 0.045, 0.1), STEEL, -0.01, -0.025, 0)
+  at('bracket', plate([[-0.08, 0], [-0.05, 0.15], [0.05, 0.15], [0.1, 0]], 0.05), FRAME, 0.05)
+  const g = group(root, 'gun', 0.08, 0.13, 0), pod = group(g, 'pod', 0, 0.04, 0, -0.5)
+  put(pod, 'box', cbox(0.23, 0.23, 0.32, 0.02), FRAME)
+  for (const s of [1, -1]) {
+    put(pod, 'side_armor', plate([[-0.18, -0.08], [-0.15, 0.1], [0.08, 0.13], [0.18, 0.09], [0.14, -0.1], [-0.1, -0.12]], 0.035), TEAM, s * 0.122)
+    put(pod, 'side_light', cbox(0.01, 0.016, 0.16, 0.003), GLOW, s * 0.142, 0, 0)
+    for (const y of [1, -1]) {
+      put(pod, 'tube', cyl(0.05, 0.05, 0.05, 8), STEEL, s * 0.056, y * 0.056, 0.16, FWD)
+      put(pod, 'missile', cyl(0, 0.036, 0.09, 6), ARMOR, s * 0.056, y * 0.056, 0.22, FWD)
+      put(pod, 'missile_light', cyl(0.038, 0.038, 0.012, 6), GLOW, s * 0.056, y * 0.056, 0.184, FWD)
+    }
+  }
+  put(pod, 'roof', plate([[-0.16, 0.11], [-0.12, 0.145], [0.1, 0.145], [0.2, 0.12], [0.16, 0.105]], 0.18), ARMOR)
+  put(pod, 'exhaust', cbox(0.15, 0.15, 0.03, 0.008), STEEL, 0, 0, -0.165)
+})
+await part('sniper', (root, at) => {
+  at('mount', cyl(0.12, 0.15, 0.06, 8), STEEL, 0, 0.02, 0, OCT)
+  at('receiver', plate([[-0.3, 0.09], [-0.26, 0.22], [0.08, 0.25], [0.18, 0.2], [0.16, 0.07], [-0.1, 0.04]], 0.14), FRAME)
+  at('stock', plate([[-0.22, 0.21], [-0.42, 0.2], [-0.46, 0.05], [-0.38, 0.05], [-0.34, 0.12], [-0.22, 0.1]], 0.07), ARMOR)
+  both(s => {
+    at('receiver_armor', plate([[-0.24, 0.1], [-0.2, 0.22], [0.08, 0.24], [0.21, 0.17], [0.1, 0.08]], 0.04), TEAM, s * 0.085)
+    at('receiver_light', cbox(0.01, 0.018, 0.2, 0.003), GLOW, s * 0.108, 0.165, -0.04)
+  })
+  at('scope_mount', cbox(0.04, 0.06, 0.12), STEEL, 0, 0.255, -0.03)
+  at('scope', cyl(0.045, 0.036, 0.26, 8), FRAME, 0, 0.31, -0.02, FWD)
+  at('scope_lens', cyl(0.036, 0.036, 0.012, 8), VISOR, 0, 0.31, 0.113, FWD)
+  const g = group(root, 'gun', 0, 0.17, 0)
+  put(g, 'core', cyl(0.017, 0.017, 0.92, 6), GLOW, 0, 0, 0.66, FWD)
+  for (const y of [1, -1]) put(g, 'rail', plate([[0.1, y * 0.022], [0.1, y * 0.07], [0.5, y * 0.06], [1.12, y * 0.045], [1.18, y * 0.02]], 0.045, 0.007), y > 0 ? ARMOR : FRAME)
+  for (const z of [0.3, 0.55, 0.8]) put(g, 'clamp', cbox(0.075, 0.13 - z * 0.03, 0.035, 0.008), STEEL, 0, 0, z)
+  put(g, 'muzzle', cbox(0.085, 0.12, 0.11, 0.014), FRAME, 0, 0, 1.13)
+  put(g, 'muzzle_light', cbox(0.095, 0.02, 0.06, 0.004), GLOW, 0, 0, 1.13)
+})
+
+// ── 보조장치
+await part('saver', (root, at) => {
+  at('case', plate([[0.01, 0.13], [-0.08, 0.13], [-0.13, 0.08], [-0.13, -0.09], [-0.08, -0.13], [0.01, -0.13]], 0.22), FRAME)
+  at('cap', plate([[0, 0.15], [-0.09, 0.15], [-0.14, 0.1], [-0.1, 0.09], [0, 0.11]], 0.17), ARMOR)
+  both(s => {
+    at('cell', cyl(0.036, 0.036, 0.16, 8), LIME, s * 0.055, -0.01, -0.125)
+    for (const y of [-0.08, 0.07]) at('cell_clamp', cbox(0.09, 0.026, 0.085, 0.006), STEEL, s * 0.055, y, -0.125)
+  })
+})
+await part('plate', (root, at) => {
+  at('bracket', cbox(0.06, 0.1, 0.16), STEEL, 0.005, 0, -0.02)
+  at('armor', plate([[-0.25, -0.1], [-0.2, 0.15], [0, 0.2], [0.17, 0.15], [0.21, -0.08], [0, -0.18]], 0.05), ARMOR, 0.035)
+  at('inset', plate([[-0.18, -0.06], [-0.15, 0.1], [0, 0.14], [0.11, 0.1], [0.14, -0.05], [0, -0.11]], 0.03, 0.008), TEAM, 0.06)
+  at('light', plate([[-0.1, 0], [-0.08, 0.025], [0.06, 0.025], [0.08, 0]], 0.012, 0.004), GLOW, 0.076)
+})
+await part('amp', (root, at) => {
+  at('mount', cbox(0.1, 0.12, 0.08), FRAME, 0, 0.03, -0.03)
+  at('column', cyl(0.045, 0.045, 0.36, 8), STEEL, 0, 0.06, -0.11)
+  for (const y of [-0.05, 0.05, 0.15]) {
+    at('coil', cyl(0.1, 0.1, 0.03, 8), FRAME, 0, y, -0.11, OCT)
+    at('coil_light', cyl(0.082, 0.082, 0.05, 8), AMBER, 0, y + 0.03, -0.11, OCT)
+  }
+  at('tip', cyl(0.02, 0.05, 0.07, 6), ARMOR, 0, 0.265, -0.11)
+  at('foot', cyl(0.06, 0.03, 0.06, 6), ARMOR, 0, -0.13, -0.11)
+})
+await part('scope', (root, at) => {
+  at('foot', cbox(0.07, 0.05, 0.08), FRAME, -0.14, 0.01, -0.16)
+  at('arm', plate([[-0.19, 0], [-0.24, 0.2], [-0.19, 0.38], [-0.15, 0.36], [-0.19, 0.2], [-0.14, 0]], 0.03, 0.007), STEEL, -0.14)
+  at('joint', cyl(0.03, 0.03, 0.06, 8), STEEL, -0.14, 0.36, -0.16, axle)
+  at('head', plate([[-0.26, 0.37], [-0.22, 0.46], [-0.02, 0.47], [0.02, 0.42], [-0.02, 0.35], [-0.2, 0.34]], 0.12), FRAME, -0.14)
+  at('hood', plate([[-0.2, 0.45], [-0.17, 0.49], [0.02, 0.495], [0.05, 0.46]], 0.14), ARMOR, -0.14)
+  at('lens', cyl(0.042, 0.042, 0.03, 8), VISOR, -0.14, 0.408, 0.012, FWD)
+  at('light', cbox(0.126, 0.014, 0.08, 0.004), GLOW, -0.14, 0.4, -0.13)
+})
+const unknown = wanted.filter(w => w !== 'all' && !made.includes(w))
+if (unknown.length) { console.error('모르는 부품:', unknown.join(', ')); process.exit(1) }

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BODIES, LEGS, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side } from '../sim/world.ts'
-import { attachModel, hasModel, modelPieces, releaseModels } from './models.ts'
+import { attachModels, hasModel, modelPieces, type Placed, releaseModels } from './models.ts'
 
 /** 앞은 +z, 바닥은 y=0. 움직임이 다른 곳만 조각으로 나누고 나머지는 합쳐, 유닛 하나가 6덩어리를 넘지 않게 한다. */
 export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
@@ -175,18 +175,17 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
     to.add(m)
   }
   /** 직접 만든 모델도 이름 붙은 조각에 담아, 코드로 그린 조각처럼 움직이게 한다. */
-  const own = (to: THREE.Group, name: string, at: Rot): THREE.Group => {
+  const own = (to: THREE.Group, name: string, at: Rot, items: Placed[]): void => {
     const g = new THREE.Group()
     g.name = name; g.position.set(...at); g.userData.at = at
-    to.add(g)
-    return g
+    attachModels(g, items, main); to.add(g)
   }
   const leg = b.leg && LEGS[b.leg] ? b.leg : undefined
   if (leg) {
     const lower = group('lower', 0)
     if (hasModel(leg)) {
-      attachModel(own(lower, 'hull', [0, 0, 0]), leg, main, 0, 0, 0)
-      for (const [name, axis] of modelPieces(leg)) attachModel(own(lower, name, axis.toArray()), leg, main, 0, 0, 0, false, name)
+      own(lower, 'hull', [0, 0, 0], [{ id: leg, at: [0, 0, 0] }])
+      for (const [name, axis] of modelPieces(leg)) own(lower, name, axis.toArray(), [{ id: leg, at: [0, 0, 0], piece: name }])
     } else for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
   }
   if (!b.body && !b.weapon && !b.support) return root
@@ -201,23 +200,22 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   const key = [body, ...[body, weapon, support].map(id => (drawn(id) ? id : ''))].join('/')
   if (torso.length) add(upper, 'torso', [0, 0, 0], key, () => torso)
   if (gun && drawn(weapon)) for (const p of gun.pieces) add(upper, p.name, p.at, key, () => p.shapes)
-  if (hasModel(body)) attachModel(own(upper, 'torso', [0, 0, 0]), body, main, 0, 0, 0)
+  const still: Placed[] = hasModel(body) ? [{ id: body, at: [0, 0, 0] }] : []
+  /** 양옆에 붙는 부품은 +x쪽 모델을 뒤집어 하나 더 붙인다. */
+  const sides = (id: string, [x, y, z]: Rot, pair = false, piece = ''): Placed[] =>
+    [{ id, at: [x, y, z], piece }, ...(pair ? [{ id, at: [-x, y, z] as Rot, flip: true, piece }] : [])]
   if (hasModel(weapon)) {
-    const mount = WEAPONS[weapon].mount, { at: [x, y, z], pair } = ANCHOR[mount](size)
+    // gun 그룹이 있으면 그 부분만 움직이고 나머지는 몸통에 고정한다
+    const mount = WEAPONS[weapon].mount, { at, pair } = ANCHOR[mount](size), [name, axis] = modelPieces(weapon)[0] ?? ['', new THREE.Vector3()]
+    if (name) still.push(...sides(weapon, at, pair))
+    const [x, y, z] = [at[0] + axis.x, at[1] + axis.y, at[2] + axis.z]
     if (mount === 'arm') { // 양팔은 따로 움직인다
-      attachModel(own(upper, 'gunA', [x, y, z]), weapon, main, 0, 0, 0)
-      attachModel(own(upper, 'gunB', [-x, y, z]), weapon, main, 0, 0, 0, true)
-    } else {
-      const g = own(upper, 'gunA', [0, y, z])
-      attachModel(g, weapon, main, x, 0, 0)
-      if (pair) attachModel(g, weapon, main, -x, 0, 0, true)
-    }
+      own(upper, 'gunA', [x, y, z], [{ id: weapon, at: [0, 0, 0], piece: name }])
+      own(upper, 'gunB', [-x, y, z], [{ id: weapon, at: [0, 0, 0], flip: true, piece: name }])
+    } else own(upper, 'gunA', [0, y, z], sides(weapon, [x, 0, 0], pair, name))
   }
-  if (hasModel(support)) {
-    const { at: [x, y, z], pair } = ANCHOR[support](size), g = own(upper, 'torso', [0, y, z])
-    attachModel(g, support, main, x, 0, 0)
-    if (pair) attachModel(g, support, main, -x, 0, 0, true)
-  }
+  if (hasModel(support)) { const { at, pair } = ANCHOR[support](size); still.push(...sides(support, at, pair)) }
+  if (still.length) own(upper, 'torso', [0, 0, 0], still)
   upper.userData.muzzles = (gun?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))
   return root
 }
