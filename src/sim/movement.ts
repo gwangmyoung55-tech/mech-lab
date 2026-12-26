@@ -16,8 +16,11 @@ export function spreadOffset(i: number): Vec {
   return { x: Math.cos(a) * r, y: Math.sin(a) * r }
 }
 
+/** 봉쇄되거나 붙잡혀 움직일 수 없는지 */
+export const pinned = (w: World, u: Unit): boolean => w.time < u.rootedUntil || w.time < u.heldUntil
+
 export function advance(w: World, u: Unit): void {
-  if (w.time < u.rootedUntil || !u.path.length) return
+  if (pinned(w, u) || !u.path.length) return
   // 경유지를 정확히 밟을 필요는 없다. 다음 지점이 곧게 보이면 넘어간다.
   while (u.path.length > 1 && !u.stats.air && clearLine(w.map, u.pos, u.path[1])) u.path.shift()
   let left = (u.stats.speed / 25) * TICK
@@ -46,7 +49,7 @@ function unjam(w: World, u: Unit): void {
 /** 같은 층(지상끼리, 공중끼리)의 유닛이 겹치지 않게 밀어낸다. */
 export function separate(w: World): void {
   const nudge = (u: Unit, dx: number, dy: number) => {
-    if (w.time < u.rootedUntil) return
+    if (pinned(w, u)) return
     const p = clampToMap(w.map, { x: u.pos.x + dx, y: u.pos.y + dy })
     if (u.stats.air || !isBlocked(w.map, p.x, p.y)) u.pos = p
   }

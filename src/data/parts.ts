@@ -7,6 +7,12 @@ export interface Body extends Base { mount: Mount; weight: number; hp: number; s
 export interface Weapon extends Base {
   mount: Mount; weight: number; attack: number; interval: number; minRange: number; range: number
   splash: number; pierce: number; hitsGround: boolean; hitsAir: boolean
+  /** 싸우는 모습. 부품 카드 첫 줄에 크게 쓴다. */
+  trait: string
+  /** 계속 쏘면 줄어드는 간격의 끝(초) */
+  fastest?: number
+  /** 한 번에 나가는 발수. 적이 여럿이면 나뉘어 날아간다. */
+  salvo?: number
 }
 export interface Support extends Base { weight: number; hp?: number; attackBonus?: number; sight?: number }
 
@@ -27,12 +33,27 @@ export const BODIES: Record<string, Body> = {
   granary: { name: '곳간', mount: 'tower', weight: 35, hp: 620, sight: 7, armor: 8, watt: 200, desc: '체력이 가장 높은 몸통' },
 }
 export const WEAPONS: Record<string, Weapon> = {
-  drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, desc: '붙어서 뚫는 돌격 무기' },
-  rapid: { name: '속사포', mount: 'arm', weight: 12, attack: 14, interval: 0.5, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, desc: '싸고 빠른 연사, 방어에 약함' },
-  twin: { name: '쌍발포', mount: 'shoulder', weight: 15, attack: 26, interval: 1, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 90, desc: '지상과 공중을 모두 상대' },
-  flak: { name: '대공미사일', mount: 'shoulder', weight: 15, attack: 40, interval: 1.2, minRange: 0, range: 9, splash: 1.5, hitsGround: false, hitsAir: true, pierce: 10, watt: 100, desc: '공중 전용 범위 공격' },
-  sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, desc: '시야보다 멀리 쏘는 한 방' },
-  mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 68, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, desc: '뭉친 지상 유닛을 공격' },
+  drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
+  rapid: { name: '속사포', mount: 'arm', weight: 12, attack: 14, interval: 0.7, fastest: 0.3, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, trait: '쏠수록 빨라져요', desc: '싸고 빠른 연사, 방어에 약함' },
+  twin: { name: '쌍발포', mount: 'shoulder', weight: 15, attack: 26, interval: 1, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 90, trait: '두 적을 따로 쏴요', desc: '지상과 공중을 모두 상대' },
+  flak: { name: '대공미사일', mount: 'shoulder', weight: 15, attack: 12, salvo: 4, interval: 1.2, minRange: 0, range: 9, splash: 0, hitsGround: false, hitsAir: true, pierce: 10, watt: 100, trait: '네 발이 갈라져 쫓아가요', desc: '공중 전용 유도 미사일' },
+  sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },
+  mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 60, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, trait: '떨어진 자리가 불타요', desc: '뭉친 지상 유닛을 공격' },
+}
+/** 무기 고유 행동의 수치. 거리는 칸, 시간은 초 */
+export const TRAITS = {
+  /** 드릴주먹이 붙잡는 시간 */
+  hold: 1,
+  /** 속사포가 한 발마다 줄이는 간격과, 이만큼 쉬면 식는 시간 */
+  heatStep: 0.05, heatRest: 1,
+  /** 쌍발포가 나눠 쏠 때 한 발의 공격력(함께 쏠 때의 배) */
+  split: 16 / 26,
+  /** 미사일이 표적을 잃으면 다시 찾는 거리와, 발마다 늦어지는 시간 */
+  seek: 3, stagger: 0.1,
+  /** 저격포가 꿰뚫는 줄의 반폭과 뒤쪽 피해(배) */
+  lineHalf: 0.4, lineDamage: 0.6,
+  /** 박격포 불의 반지름, 시간, 초당 피해 */
+  fireRadius: 1.5, fireTime: 3, fireDps: 10,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },

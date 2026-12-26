@@ -14,9 +14,10 @@ const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** 지금까지 본 적을 상대로 와트당 얼마나 잘 싸울지. 상대 기지도 표적 하나로 친다. */
 function worth(s: UnitStats, foes: UnitStats[]): number {
-  const dps = (armor: number, air: boolean) => ((air ? s.hitsAir : s.hitsGround) ? (damage(s.attack, s.pierce, armor) / s.interval) * (s.splash ? 1.6 : 1) : 0)
+  const rate = (x: UnitStats) => (x.salvo * 3) / (x.interval + x.fastest * 2) // 속사포는 대체로 달아오른 채 싸운다
+  const dps = (armor: number, air: boolean) => ((air ? s.hitsAir : s.hitsGround) ? damage(s.attack, s.pierce, armor) * rate(s) * (s.splash ? 1.6 : 1) : 0)
   const deal = (dps(BASE_ARMOR, false) + foes.reduce((n, f) => n + dps(f.armor, f.air), 0)) / (foes.length + 1)
-  const take = foes.reduce((n, f) => n + ((s.air ? f.hitsAir : f.hitsGround) ? (damage(f.attack, f.pierce, s.armor) / f.interval) * (f.splash ? 1.6 : 1) : 0), 4) / (foes.length + 1)
+  const take = foes.reduce((n, f) => n + ((s.air ? f.hitsAir : f.hitsGround) ? damage(f.attack, f.pierce, s.armor) * rate(f) * (f.splash ? 1.6 : 1) : 0), 4) / (foes.length + 1)
   return Math.sqrt((deal * s.hp) / take) * (1 + s.range / 20) / s.watt
 }
 

@@ -1,7 +1,7 @@
 import { DEFAULT_RULES, type Rules } from '../data/modes.ts'
 import { MAP, type GameMap } from '../data/map.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
-import { act, baseFire, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
+import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
 import { useSkill } from './skills.ts'
 import { advance, goTo, separate, spreadOffset } from './movement.ts'
@@ -16,6 +16,10 @@ export type Order =
 export type Unit = {
   id: number; side: Side; slot: number; weapon: string; pos: Vec; hp: number; stats: UnitStats
   order: Order; path: Vec[]; cooldown: number; rootedUntil: number
+  /** 드릴주먹에 붙잡혀 있는 시각 */
+  heldUntil: number
+  /** 속사포가 쉬지 않고 쏜 발수와 마지막으로 쏜 시각 */
+  heat: number; firedAt: number
   repathAt: number
   /** 버티기의 큰 유닛 */
   boss: boolean
@@ -32,19 +36,25 @@ export type Command =
   | { t: 'produce'; slot: number }
   | { t: 'order'; units: number[]; order: Order }
   | { t: 'skill'; skill: SkillId; at?: Vec; units?: number[] }
+/** 한 발의 표적. flight가 0이면 바로 맞고, 아니면 shell 번호의 탄이 날아간다. */
+export type Aim = { target: number; to: Vec; air: boolean; flight: number; shell: number }
 export type SimEvent =
-  | { t: 'shot'; by: number | null; side: Side; weapon: string; from: Vec; to: Vec; fromAir: boolean; toAir: boolean; splash: number; target: number; flight: number }
+  /** 한 번 쏠 때 하나. 여러 발이면 aims에 나눠 담고, target과 to는 첫 발의 것이다. */
+  | { t: 'shot'; by: number | null; side: Side; weapon: string; from: Vec; to: Vec; fromAir: boolean; toAir: boolean; splash: number; target: number; flight: number; aims: Aim[] }
+  /** 박격포탄이 떨어진 자리에 불이 붙음. side는 쏜 쪽 */
+  | { t: 'fire'; side: Side; pos: Vec; radius: number; time: number }
   /** side는 맞은 쪽. bounced는 방어에 막혀 거의 피해를 못 준 경우 */
   | { t: 'hit'; target: number; side: Side; weapon: string; from: Vec; to: Vec; air: boolean; amount: number; bounced: boolean }
   | { t: 'death'; id: number; side: Side; pos: Vec; air: boolean; watt: number }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
-export type Shell = { at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; target: number; pos: Vec }
+export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; target: number; pos: Vec }
+export type Fire = { until: number; from: Side; slot: number; pos: Vec }
 export type World = {
   time: number; units: Unit[]; players: [Player, Player]; map: GameMap
   /** 두 기지가 같은 순간에 부서지면 'draw' */
   winner: Side | 'draw' | null
-  events: SimEvent[]; shells: Shell[]; rules: Rules
+  events: SimEvent[]; shells: Shell[]; fires: Fire[]; rules: Rules
   /** 버티기 진행 상황. 다른 모드에서는 null */
   survival: Survival | null
   rng: () => number; nextId: number
@@ -88,7 +98,7 @@ export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: n
   })
   return {
     time: 0, units: [], players: [player(decks[0]), player(decks[1])], map: MAP, winner: null,
-    events: [], rules, survival: null, shells: [], rng: mulberry32(seed), nextId: 1,
+    events: [], rules, survival: null, shells: [], fires: [], rng: mulberry32(seed), nextId: 1,
   }
 }
 
@@ -97,7 +107,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
   if (!r.ok) return null
   const u: Unit = {
     id: w.nextId++, side, slot, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight },
-    order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0,
+    order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity,
     repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
@@ -163,5 +173,6 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   if (w.rules.foeBase) baseFire(w, 1, seen[1], hits)
   separate(w)
   landShells(w, hits)
+  burn(w, hits)
   resolveHits(w, hits)
 }

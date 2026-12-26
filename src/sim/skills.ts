@@ -50,7 +50,7 @@ export function useSkill(w: World, side: Side, cmd: SkillCommand): boolean {
     w.units = w.units.filter(u => !mine.includes(u))
   } else if (cmd.skill === 'recall') {
     const mine = w.units.filter(u => u.side === side && near(u.pos, at, s.radius))
-    for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = null }
+    for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = null; u.heldUntil = 0 }
   } else {
     const foes = w.units.filter(u => u.side === other(side) && near(u.pos, at, s.radius))
     for (const u of foes) u.rootedUntil = w.time + ROOT_TIME
