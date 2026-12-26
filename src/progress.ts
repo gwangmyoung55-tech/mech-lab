@@ -1,13 +1,22 @@
 import { ENEMIES, type EnemyId } from './data/enemies.ts'
+import { LEVEL_IDS, type LevelId, type Match } from './data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from './data/parts.ts'
 import { assemble, type Build } from './sim/assembly.ts'
-import { DECK_SIZE } from './sim/world.ts'
+import { DECK_SIZE, type World } from './sim/world.ts'
 
-export type Save = { v: 1; owned: string[]; deck: (Build | null)[]; beaten: EnemyId[] }
+export type Save = {
+  v: 1; owned: string[]; deck: (Build | null)[]
+  /** 상대별로 이긴 난이도 */
+  stars: Record<EnemyId, LevelId[]>
+  /** 마지막에 고른 전투 */
+  last: Match
+}
+const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[]
 const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
-  v: 1, owned: [...STARTING_PARTS], beaten: [],
+  v: 1, owned: [...STARTING_PARTS], stars: { air: [], sniper: [], swarm: [] },
+  last: { mode: 'siege', level: 'normal', enemy: 'air' },
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
     { leg: 'biped', body: 'porter', weapon: 'twin' },
@@ -25,17 +34,27 @@ function cleanBuild(x: unknown, owned: string[]): Build | null {
   return Object.values(b).every(id => owned.includes(id)) && assemble(b).ok ? b : null
 }
 
+const pick = <T extends string>(all: readonly T[], x: unknown): T[] => (Array.isArray(x) ? all.filter(id => x.includes(id)) : [])
+const field = (x: unknown, key: string): unknown => (typeof x === 'object' && x !== null && Object.hasOwn(x, key) ? (x as Record<string, unknown>)[key] : undefined)
+
+function cleanLast(x: unknown): Match {
+  const base = defaultSave().last
+  const one = <T extends string>(all: readonly T[], key: string, or: T): T => all.find(id => id === field(x, key)) ?? or
+  return { mode: one(['siege'] as const, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy) }
+}
+
 export function loadSave(s: Storage): Save {
   try {
-    const x = JSON.parse(s.getItem(KEY) ?? 'null') as Partial<Save> | null
-    if (!x || x.v !== 1 || !Array.isArray(x.owned) || !Array.isArray(x.deck) || !Array.isArray(x.beaten)) return defaultSave()
-    const saved = x.owned, deck = x.deck, beaten = x.beaten
-    const owned = [...STARTING_PARTS, ...UNLOCK_ORDER.filter(id => saved.includes(id))]
-    return {
-      v: 1, owned,
-      deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)),
-      beaten: (Object.keys(ENEMIES) as EnemyId[]).filter(id => beaten.includes(id)),
-    }
+    const x: unknown = JSON.parse(s.getItem(KEY) ?? 'null'), saved = field(x, 'owned'), deck = field(x, 'deck')
+    if (field(x, 'v') !== 1 || !Array.isArray(saved) || !Array.isArray(deck)) return defaultSave()
+    const owned = [...STARTING_PARTS, ...pick(UNLOCK_ORDER, saved)]
+    // 난이도가 없던 때의 저장에는 이긴 상대 이름만 있다. 보통으로 이긴 것으로 옮긴다.
+    const old = pick(ENEMY_IDS, field(x, 'beaten'))
+    const stars = Object.fromEntries(ENEMY_IDS.map(id => {
+      const won = pick(LEVEL_IDS, field(field(x, 'stars'), id))
+      return [id, old.includes(id) ? pick(LEVEL_IDS, [...won, 'normal']) : won]
+    })) as Save['stars']
+    return { v: 1, owned, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }
@@ -55,8 +74,11 @@ export function writeSave(s: Storage, x: Save): boolean {
   try { s.setItem(KEY, JSON.stringify(x)); return true } catch { return false }
 }
 
-export function applyWin(x: Save, enemy: EnemyId): { save: Save; unlocked: string[] } {
-  const first = !x.beaten.includes(enemy)
-  const unlocked = UNLOCK_ORDER.filter(id => !x.owned.includes(id)).slice(0, first ? 2 : 1)
-  return { save: { ...x, owned: [...x.owned, ...unlocked], beaten: first ? [...x.beaten, enemy] : x.beaten }, unlocked }
+/** 전투 결과를 저장에 반영한다. record는 새 기록인지. */
+export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'>): { save: Save; unlocked: string[]; record: boolean } {
+  if (w.winner !== 0) return { save: x, unlocked: [], record: false }
+  const won = x.stars[m.enemy], bonus = m.level === 'hard' || m.level === 'nightmare' ? 1 : 0
+  const unlocked = UNLOCK_ORDER.filter(id => !x.owned.includes(id)).slice(0, (won.length ? 1 : 2) + bonus)
+  const stars = { ...x.stars, [m.enemy]: pick(LEVEL_IDS, [...won, m.level]) }
+  return { save: { ...x, owned: [...x.owned, ...unlocked], stars }, unlocked, record: !won.includes(m.level) }
 }

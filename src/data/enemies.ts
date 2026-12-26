@@ -9,7 +9,11 @@ export type Style = {
   /** 기지로 가기 전에 들르는 곳(진영 0 기준) */
   via?: { x: number; y: number }[]
 }
-export type Enemy = Style & { name: string; intro: string; tip: string; deck: (Build | null)[] }
+export type Enemy = Style & {
+  name: string; intro: string; tip: string; deck: (Build | null)[]
+  /** 어려움부터 쓰는 넓은 덱. 앞 칸은 기본 덱과 같다. */
+  hard: { deck: (Build | null)[]; cycle: number[] }
+}
 
 export const ENEMIES: Record<EnemyId, Enemy> = {
   air: {
@@ -20,6 +24,17 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       null, null, null, null,
     ],
     cycle: [0, 0, 1], wave: 4, via: [{ x: 24, y: 2.5 }, { x: 24, y: 29.5 }],
+    hard: {
+      deck: [
+        { leg: 'dragonfly', body: 'herald', weapon: 'twin', support: 'saver' },
+        { leg: 'dragonfly', body: 'sentry', weapon: 'drill', support: 'saver' },
+        { leg: 'beetle', body: 'porter', weapon: 'twin', support: 'plate' },
+        { leg: 'dragonfly', body: 'herald', weapon: 'flak', support: 'saver' },
+        null,
+        null,
+      ],
+      cycle: [0, 0, 1, 2],
+    },
   },
   sniper: {
     name: '올빼미', intro: '정찰병으로 비추고 아주 멀리서 쏩니다.', tip: '정찰병부터 잡거나, 단단한 유닛으로 파고드세요.',
@@ -30,6 +45,17 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       null, null, null,
     ],
     cycle: [0, 1, 2], wave: 4,
+    hard: {
+      deck: [
+        { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'scope' },
+        { leg: 'hopper', body: 'watchtower', weapon: 'sniper', support: 'saver' },
+        { leg: 'hopper', body: 'watchtower', weapon: 'mortar', support: 'saver' },
+        { leg: 'hopper', body: 'herald', weapon: 'flak', support: 'saver' },
+        { leg: 'track', body: 'shield', weapon: 'rapid', support: 'saver' },
+        null,
+      ],
+      cycle: [0, 1, 2],
+    },
   },
   swarm: {
     name: '개미떼', intro: '값싼 지상 유닛을 쉬지 않고 보냅니다.', tip: '뭉쳐서 오는 적에게는 범위 공격이 좋아요.',
@@ -39,5 +65,16 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       null, null, null, null,
     ],
     cycle: [1, 0, 1], wave: 5,
+    hard: {
+      deck: [
+        { leg: 'hopper', body: 'sentry', weapon: 'rapid', support: 'saver' },
+        { leg: 'hopper', body: 'sentry', weapon: 'drill', support: 'saver' },
+        { leg: 'hopper', body: 'herald', weapon: 'flak', support: 'saver' },
+        { leg: 'hopper', body: 'watchtower', weapon: 'mortar', support: 'saver' },
+        { leg: 'dragonfly', body: 'sentry', weapon: 'rapid', support: 'saver' },
+        null,
+      ],
+      cycle: [1, 0, 1],
+    },
   },
 }

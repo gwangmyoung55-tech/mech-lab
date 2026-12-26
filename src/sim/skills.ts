@@ -1,5 +1,5 @@
 import { isVisible } from './vision.ts'
-import { other, rallyPoint, SP_LIMIT, WATT_MAX, WATT_RATE, type Command, type Side, type SkillId, type Vec, type World } from './world.ts'
+import { other, rallyPoint, SP_LIMIT, WATT_MAX, wattRate, type Command, type Side, type SkillId, type Vec, type World } from './world.ts'
 
 export const SKILLS: Record<SkillId, { name: string; watt: number; sp: number; radius: number; desc: string }> = {
   charge: { name: '즉시 충전', watt: 0, sp: 20, radius: 0, desc: '와트를 가득 채우지만, 채운 만큼 한동안 와트가 차지 않아요.' },
@@ -41,7 +41,7 @@ export function useSkill(w: World, side: Side, cmd: SkillCommand): boolean {
   if (cmd.skill === 'charge') {
     const filled = WATT_MAX - p.watt
     p.watt = WATT_MAX
-    p.wattPausedUntil = w.time + (filled / WATT_RATE) * 1.3
+    p.wattPausedUntil = w.time + (filled / wattRate(w, side)) * 1.3
   } else if (cmd.skill === 'refund') {
     const mine = w.units.filter(u => u.side === side && cmd.units?.includes(u.id))
     at = { ...mine[0].pos }

@@ -1,4 +1,5 @@
 import { ENEMIES, type EnemyId } from '../data/enemies.ts'
+import { LEVEL_IDS, LEVELS, type LevelId, type Match } from '../data/modes.ts'
 import { BODIES, LEGS, MOUNT_NAME, PARTS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS, type PartKind } from '../data/parts.ts'
 import type { Save } from '../progress.ts'
 import { createPreview } from '../render/preview.ts'
@@ -31,16 +32,16 @@ function problem(d: Partial<Build>): string | null {
 const weightOf = (d: Partial<Build>): number =>
   (BODIES[d.body ?? '']?.weight ?? 0) + (WEAPONS[d.weapon ?? '']?.weight ?? 0) + (PARTS.support[d.support ?? '']?.weight ?? 0)
 
-export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart: (e: EnemyId) => void, onChange: (s: Save) => boolean): () => void {
+export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart: (m: Match) => void, onChange: (s: Save) => boolean): () => void {
   let slot = Math.max(0, save.deck.findIndex(b => b !== null)), kind: PartKind = 'leg'
-  let enemy: EnemyId = IDS.find(id => !save.beaten.includes(id)) ?? 'swarm'
+  const match = save.last
   let draft: Partial<Build> = { ...save.deck[slot] }, fired = ''
   root.innerHTML = `<div class="lab">
     <header><h1>메카 조립소</h1><span class="intro"></span><span class="num"></span></header>
     <section class="parts" aria-label="부품"><div class="tabs" role="tablist"></div><div class="plist"></div></section>
     <section class="stage"><div class="title"></div><div class="note" role="status"></div></section>
     <section class="stats num" aria-label="능력치"></section>
-    <footer><div class="deck" aria-label="덱"></div><div class="foes" aria-label="상대"></div><div class="start"></div></footer></div>`
+    <footer><div class="deck" aria-label="덱"></div><div class="match"><div class="pick"></div><div class="foes" aria-label="상대"></div><div class="hint"></div></div><div class="start"></div></footer></div>`
   const $ = (q: string) => root.querySelector<HTMLElement>(q)!
   const preview = createPreview($('.stage'))
   $('header span:last-child').textContent = `부품 ${save.owned.length} / ${TOTAL}`
@@ -69,6 +70,14 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart:
     }
     $('.stats').innerHTML = `${html}${fired ? `<p>${fired}</p>` : ''}<button data-act="fire" ${r?.ok ? '' : 'disabled'}>시험 사격</button><button data-act="clear" style="margin-top:0" ${save.deck[slot] || Object.keys(draft).length ? '' : 'disabled'}>이 칸 비우기</button>`
   }
+  const renderMatch = () => {
+    $('.pick').innerHTML = `<div class="seg" role="group" aria-label="난이도">${LEVEL_IDS.map(id => `<button data-level="${id}" aria-pressed="${id === match.level}">${LEVELS[id].name}</button>`).join('')}</div>`
+    $('.foes').innerHTML = IDS.map(id => {
+      const won = save.stars[id], label = won.length ? `이긴 난이도: ${won.map(l => LEVELS[l].name).join(', ')}` : '아직 이긴 적 없음'
+      return `<button class="foe" data-foe="${id}" aria-pressed="${id === match.enemy}"><b>${ENEMIES[id].name}</b><span class="stars" title="${label}" aria-label="${label}">${LEVEL_IDS.map(l => (won.includes(l) ? '★' : '☆')).join('')}</span><small>${ENEMIES[id].intro}</small></button>`
+    }).join('')
+    $('.hint').textContent = LEVELS[match.level].desc
+  }
   const renderDeck = () => {
     $('.deck').innerHTML = save.deck.map((b, i) => {
       const r = b && assemble(b)
@@ -76,7 +85,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart:
         ? `<span class="num">${i + 1} · ${roleOf(b)}</span><b>${buildName(b)}</b><span>${WEAPONS[b.weapon].name}</span><span class="num">와트 ${r.stats.watt}</span>`
         : `<span>${i + 1}</span><b>빈 칸</b><span>눌러서 조립</span>`}</button>`
     }).join('')
-    $('.foes').innerHTML = IDS.map(id => `<button class="foe" data-foe="${id}" aria-pressed="${id === enemy}"><b>${ENEMIES[id].name}</b>${save.beaten.includes(id) ? ' · 이김' : ''}<br>${ENEMIES[id].intro}</button>`).join('')
+    renderMatch()
     const why = deckProblem(save.deck)
     $('.start').innerHTML = `<button class="go" data-act="start" ${why ? 'disabled' : ''}>전투 시작</button>${why ?? ''}`
   }
@@ -105,12 +114,13 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart:
       fired = ''
       if (problem(draft) === null) { save.deck[slot] = { ...draft } as Build; saved = onChange(save) }
     } else if (d.slot) select(Number(d.slot))
-    else if (d.foe) enemy = d.foe as EnemyId
+    else if (d.foe) { match.enemy = d.foe as EnemyId; saved = onChange(save) }
+    else if (d.level) { match.level = d.level as LevelId; saved = onChange(save) }
     else if (d.act === 'clear') { save.deck[slot] = null; select(slot); saved = onChange(save) }
     else if (d.act === 'fire') {
       const r = testFire(draft as Build), say = (n: number | null) => (n === null ? '공격 불가' : `초당 ${n}`)
       fired = `5초 동안 쏴 봤어요. 지상 표적 <b>${say(r.ground)}</b>, 공중 표적 <b>${say(r.air)}</b>`
-    } else if (d.act === 'start') { onStart(enemy); return }
+    } else if (d.act === 'start') { onStart({ ...match }); return }
     const focus = Object.entries(d)[0]
     render()
     if (focus) root.querySelector<HTMLElement>(`[data-${focus[0]}="${focus[1]}"]`)?.focus()

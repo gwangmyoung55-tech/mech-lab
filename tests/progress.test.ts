@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest'
+import type { Match } from '../src/data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from '../src/data/parts.ts'
-import { applyWin, defaultSave, loadSave, writeSave, type Save } from '../src/progress.ts'
+import { applyResult, defaultSave, loadSave, writeSave, type Save } from '../src/progress.ts'
 import { assemble } from '../src/sim/assembly.ts'
 
+const AIR: Match = { mode: 'siege', level: 'normal', enemy: 'air' }, WIN = { winner: 0 as const }
 const storage = (value: string | null): Storage => {
   let v = value
   return { getItem: () => v, setItem: (_k: string, x: string) => { v = x } } as unknown as Storage
@@ -27,7 +29,7 @@ test.each([
   expect(loadSave(storage(raw))).toEqual(defaultSave())
 })
 test('저장한 내용을 그대로 읽는다', () => {
-  const st = storage(null), s: Save = { ...defaultSave(), owned: [...STARTING_PARTS, 'drill'], beaten: ['air'] }
+  const st = storage(null), s: Save = { ...defaultSave(), owned: [...STARTING_PARTS, 'drill'], stars: { air: ['easy', 'hard'], sniper: [], swarm: ['normal'] }, last: { mode: 'siege', level: 'hard', enemy: 'swarm' } }
   expect(writeSave(st, s)).toBe(true)
   expect(loadSave(st)).toEqual(s)
 })
@@ -40,18 +42,18 @@ test('모르는 부품과 상대 이름은 버린다', () => {
   const s = { ...defaultSave(), owned: [...STARTING_PARTS, 'hacked'], beaten: ['air', 'ghost'] }
   const got = loadSave(storage(JSON.stringify(s)))
   expect(got.owned).toEqual(STARTING_PARTS)
-  expect(got.beaten).toEqual(['air'])
+  expect(got.stars.air).toEqual(['normal'])
 })
 test('처음 이기면 2개, 다시 이기면 1개가 순서대로 열린다', () => {
-  const a = applyWin(defaultSave(), 'air')
+  const a = applyResult(defaultSave(), AIR, WIN)
   expect(a.unlocked).toEqual(UNLOCK_ORDER.slice(0, 2))
-  expect(a.save.beaten).toEqual(['air'])
-  const b = applyWin(a.save, 'air')
+  expect(a.save.stars.air).toEqual(['normal'])
+  const b = applyResult(a.save, AIR, WIN)
   expect(b.unlocked).toEqual([UNLOCK_ORDER[2]])
-  expect(b.save.beaten).toEqual(['air'])
+  expect(b.save.stars.air).toEqual(['normal'])
 })
 test('모두 열렸으면 더 주지 않는다', () => {
-  expect(applyWin({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER] }, 'swarm').unlocked).toEqual([])
+  expect(applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER] }, AIR, WIN).unlocked).toEqual([])
 })
 test('저장소가 막혀 있어도 멈추지 않는다', () => {
   expect(loadSave(broken)).toEqual(defaultSave())

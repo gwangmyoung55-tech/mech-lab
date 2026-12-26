@@ -1,12 +1,13 @@
-import { ENEMIES, type EnemyId } from '../data/enemies.ts'
+import { ENEMIES } from '../data/enemies.ts'
+import { LEVELS, type Match } from '../data/modes.ts'
 import { WEAPONS } from '../data/parts.ts'
 import { BattleScene } from '../render/battleScene.ts'
-import { createAi } from '../sim/ai.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
+import { createMatch } from '../sim/match.ts'
 import { costProblem, SKILLS, skillProblem } from '../sim/skills.ts'
 import { isVisible, visibleEnemies } from '../sim/vision.ts'
 import {
-  BASE_HP, baseId, createWorld, SP_LIMIT, step, UNIT_CAP, WATT_MAX,
+  BASE_HP, baseId, SP_LIMIT, step, WATT_MAX,
   type Command, type Order, type SkillId, type Unit, type Vec, type World,
 } from '../sim/world.ts'
 import { roleOf } from './labels.ts'
@@ -19,12 +20,13 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(
 
 export type BattleOptions = { speed: number; foeHp: number }
 
-export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: EnemyId, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1, foeHp: BASE_HP }): () => void {
-  const foe = ENEMIES[enemy], decks = [deck.map(b => b && { ...b }), foe.deck]
-  const w = createWorld([decks[0], decks[1]], (Math.random() * 2 ** 31) | 0), ai = createAi(enemy, FOE)
+export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Match, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1, foeHp: BASE_HP }): () => void {
+  const foe = ENEMIES[match.enemy], level = LEVELS[match.level]
+  const { w, foe: rival } = createMatch(match, deck.map(b => b && { ...b }), (Math.random() * 2 ** 31) | 0)
+  const decks = w.players.map(p => p.deck), cap = w.rules.unitCap
   w.players[FOE].baseHp = opt.foeHp
   root.innerHTML = `<div class="battle"><canvas class="overlay"></canvas>
-    <div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div><div class="time"></div>
+    <div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div><div class="time"><span class="clock"></span><span class="lv">${level.name}</span></div>
       <div class="foehp"><div class="hp"><b class="foehpn"></b><span>${foe.name} 기지</span></div><div class="bar"><i class="foehpi"></i></div></div></div>
     <button class="pausebtn" data-act="pause">일시정지</button><div class="toast" role="status"></div>
     <div class="hud num"><div class="map"><canvas width="384" height="256" aria-label="미니맵"></canvas></div>
@@ -64,7 +66,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
 
   const produce = (slot: number) => {
     if (!decks[0][slot]) return
-    if (mine().length >= UNIT_CAP) return toast(`유닛은 ${UNIT_CAP}기까지 만들 수 있어요.`)
+    if (mine().length >= cap) return toast(`유닛은 ${cap}기까지 만들 수 있어요.`)
     if (w.players[ME].watt < costs[slot]) return toast('와트가 모자라요.')
     queue.push({ t: 'produce', slot })
   }
@@ -90,7 +92,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
     veil(`<h2>일시정지</h2>${HELP}<div class="actions"><button class="go" data-act="resume">계속하기</button><button data-act="quit">포기하고 조립실로</button></div>`)
   }
   const resume = () => { paused = false; started = true; acc = 0; last = performance.now(); el.querySelector('.veil')?.remove(); (document.activeElement as HTMLElement | null)?.blur() }
-  veil(`<h2>상대: ${foe.name}</h2><p>${foe.intro} ${foe.tip}</p><p>상대 기지는 맵 오른쪽 끝에 있어요. 먼저 부수면 이깁니다.</p>${HELP}<div class="actions"><button class="go" data-act="resume">시작</button><button data-act="quit">조립실로</button></div>`)
+  veil(`<h2>상대: ${foe.name} · ${level.name}</h2><p>${foe.intro} ${foe.tip}</p><p>${level.desc}</p><p>상대 기지는 맵 오른쪽 끝에 있어요. 먼저 부수면 이깁니다.</p>${HELP}<div class="actions"><button class="go" data-act="resume">시작</button><button data-act="quit">조립실로</button></div>`)
 
   // 마우스
   const at = (e: { clientX: number; clientY: number }) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
@@ -221,19 +223,19 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
     const p = w.players[ME], q = w.players[FOE], pct = (n: number) => `${Math.max(0, Math.min(100, n * 100))}%`
     $('.myhp').style.width = pct(p.baseHp / BASE_HP); $('.foehpi').style.width = pct(q.baseHp / opt.foeHp)
     $('.myhpn').textContent = String(Math.max(0, Math.ceil(p.baseHp))); $('.foehpn').textContent = String(Math.max(0, Math.ceil(q.baseHp)))
-    $('.time').textContent = clock(w.time)
+    $('.clock').textContent = clock(w.time)
     $('.watt .bar i').style.width = pct(p.watt / WATT_MAX)
     const rest = p.wattPausedUntil - w.time
     $('.watt span').textContent = rest > 0 ? `${Math.floor(p.watt)} · 충전 멈춤 ${Math.ceil(rest)}초` : `${Math.floor(p.watt)} / ${WATT_MAX}`
     const count = mine().length
     for (const b of el.querySelectorAll<HTMLElement>('.make[data-slot]')) {
       const c = costs[Number(b.dataset.slot)]
-      b.classList.toggle('ready', p.watt >= c && count < UNIT_CAP)
+      b.classList.toggle('ready', p.watt >= c && count < cap)
       b.querySelector<HTMLElement>('.fill')!.style.width = pct(p.watt / c)
     }
     for (const b of el.querySelectorAll<HTMLElement>('.skill')) { const s = SKILLS[b.dataset.skill as SkillId]; b.classList.toggle('no', p.watt < s.watt || p.sp + s.sp > SP_LIMIT) }
     $('.sp span').textContent = `남은 SP ${SP_LIMIT - p.sp}`
-    $('.sel').textContent = selected.size ? `${selected.size}기 선택 · 유닛 ${count}/${UNIT_CAP}` : `유닛 ${count}/${UNIT_CAP}`
+    $('.sel').textContent = selected.size ? `${selected.size}기 선택 · 유닛 ${count}/${cap}` : `유닛 ${count}/${cap}`
 
     const { width: W, blocked, bases } = w.map, k = mini.width / W
     mg.fillStyle = '#c3c8a4'; mg.fillRect(0, 0, mini.width, mini.height)
@@ -259,7 +261,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
       const r = advance(acc, ((now - last) / 1000) * opt.speed)
       acc = r.acc
       for (let i = 0; i < r.ticks && w.winner === null; i++) {
-        scene.beforeTick(); step(w, [queue, ai(w)]); queue = []; scene.afterTick(decks)
+        scene.beforeTick(); step(w, [queue, rival(w)]); queue = []; scene.afterTick(decks)
       }
       scroll(dt)
       const alive = new Set(w.units.map(u => u.id))

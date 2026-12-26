@@ -1,6 +1,6 @@
 import './style.css'
-import type { EnemyId } from './data/enemies.ts'
-import { applyWin, loadSave, openStorage, writeSave, type Save } from './progress.ts'
+import type { Match } from './data/modes.ts'
+import { applyResult, loadSave, openStorage, writeSave, type Save } from './progress.ts'
 import { BASE_HP } from './sim/world.ts'
 import { mountBattle, type BattleOptions } from './ui/battle.ts'
 import { mountLab } from './ui/lab.ts'
@@ -20,9 +20,9 @@ function options(): BattleOptions {
 function show(next: () => () => void): void { close(); close = next() }
 
 const lab = (): void => show(() => mountLab(app, save, saved, battle, keep))
-const battle = (enemy: EnemyId): void => show(() => mountBattle(app, save.deck, enemy, w => {
-  let unlocked: string[] = []
-  if (w.winner === 0) { const r = applyWin(save, enemy); unlocked = r.unlocked; keep(r.save) }
-  show(() => mountResult(app, w, enemy, unlocked, saved, lab, () => battle(enemy)))
+const battle = (m: Match): void => show(() => mountBattle(app, save.deck, m, w => {
+  const r = applyResult(save, m, w)
+  if (r.save !== save) keep(r.save)
+  show(() => mountResult(app, w, m, r.unlocked, r.record, saved, lab, () => battle(m)))
 }, lab, options()))
 lab()

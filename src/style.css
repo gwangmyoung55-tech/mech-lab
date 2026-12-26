@@ -53,9 +53,19 @@ h1, h2, p { margin: 0; }
 .slot b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; letter-spacing: -.03em; }
 .slot span { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot[aria-pressed=true] { border-color: var(--ally); box-shadow: inset 0 0 0 1.5px var(--ally); }
-.foes { display: flex; gap: 6px; flex: 1; min-width: 0; }
-.foe { flex: 1; text-align: left; min-width: 0; font-size: 12.5px; line-height: 1.4; color: var(--soft); display: block; }
-.foe b { color: var(--ink); font-size: 14.5px; }
+.match { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.pick { display: flex; gap: 8px; }
+.seg { display: flex; flex: 1; }
+.seg button { flex: 1; border-radius: 0; margin-left: -1.5px; padding: 4px 6px; font-size: 13.5px; white-space: nowrap; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed=true] { background: var(--dark); color: #fff; border-color: var(--dark); font-weight: 700; }
+.foes { display: flex; gap: 6px; flex: 1; }
+.foe { flex: 1; text-align: left; min-width: 0; line-height: 1.4; display: grid; grid-template-columns: auto 1fr; gap: 0 6px; align-content: center; padding: 6px 9px; }
+.foe b { font-size: 14.5px; }
+.foe small { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); }
+.stars { color: #8a5f0c; font-size: 13px; letter-spacing: 1px; text-align: right; align-self: center; }
+.hint { font-size: 12.5px; color: var(--soft); min-height: 2.8em; line-height: 1.4; }
 .foe[aria-pressed=true] { border-color: var(--foe); box-shadow: inset 0 0 0 1.5px var(--foe); }
 .start { display: flex; flex-direction: column; justify-content: center; gap: 5px; width: 132px; font-size: 12.5px; color: var(--bad); text-align: center; }
 
@@ -64,6 +74,7 @@ h1, h2, p { margin: 0; }
 .battle > .overlay { pointer-events: none; }
 .battle.aiming > canvas { cursor: crosshair; }
 .top { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 270px 84px 270px; gap: 10px; align-items: center; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: 13px; }
+.top .lv { display: block; font-size: 11.5px; font-weight: 400; color: var(--soft); }
 .top .time { text-align: center; font-size: 19px; font-weight: 700; }
 .top .hp { display: flex; justify-content: space-between; margin-bottom: 4px; }
 .top .foehp i { background: var(--foe); margin-left: auto; }
