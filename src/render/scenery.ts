@@ -144,3 +144,42 @@ export function platform(r: number): THREE.Mesh<THREE.BufferGeometry, THREE.Mesh
   o.receiveShadow = true
   return o
 }
+
+/** 조립실을 둘러싼 격납고. 카메라 쪽(+z)은 비어 있고 바닥은 받침 밑면에 맞춘다. */
+export function hangar(): THREE.Group {
+  const solid: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = [], rnd = random(5), Z = -5.4, Y = -0.12
+  const s = (g: THREE.BufferGeometry, c: number, at: Vec3, rot?: Vec3) => solid.push(tinted(g, c, at, rot)), l = (w: number, h: number, d: number, at: Vec3) => light.push(tinted(new THREE.BoxGeometry(w, h, d), LAMP, at))
+  const flat = (w: number, d: number) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)
+  // 바닥: 어두운 틈 위에 금속판을 깔고, 문에서 받침까지 유도등을 놓는다
+  s(flat(48, 24), 0x12171c, [0, Y - 0.012, 4])
+  for (let x = -15; x <= 15; x++) for (let z = -3; z < 9; z++) s(flat(1.47, 1.47), [0x343e47, 0x38434d, 0x303941][Math.floor(rnd() * 3)], [x * 1.5, Y, z * 1.5])
+  for (const x of [-1.95, 1.95]) for (let z = -4.6; z < 6; z += 0.8) l(0.09, 0.012, 0.16, [x, Y + 0.006, z])
+  // 뒷벽: 기둥과 벽판, 가운데 큰 문
+  s(new THREE.BoxGeometry(48, 8, 0.3), 0x1d242b, [0, 3.8, Z - 0.35])
+  for (let i = -5; i <= 5; i++) {
+    const x = i * 3 + (i < 0 ? -0.6 : i > 0 ? 0.6 : 0)
+    if (i) {
+      s(new THREE.BoxGeometry(2.5, 1.5, 0.12), 0x2b353e, [x, 0.75, Z - 0.16]); s(new THREE.BoxGeometry(2.5, 1.9, 0.12), 0x26303a, [x, 2.6, Z - 0.16])
+      for (const y of [0.45, 0.62, 0.79]) s(new THREE.BoxGeometry(1.3, 0.06, 0.05), FRAME, [x, y, Z - 0.08])
+      l(0.7, 0.05, 0.03, [x, 1.28, Z - 0.09])
+    }
+  }
+  for (const side of [1, -1]) for (let i = 0; i < 6; i++) {
+    const x = side * (2.1 + i * 3)
+    s(taper(0.5, 7, 0.7, 0.9), STEEL, [x, Y, Z + 0.05]); s(new THREE.BoxGeometry(0.62, 0.5, 0.85), FRAME, [x, Y + 0.25, Z + 0.05]); l(0.05, 1.1, 0.02, [x, 1.9, Z + 0.39])
+  }
+  for (let i = 0; i < 6; i++) s(new THREE.BoxGeometry(3.6, 0.44, 0.1), i % 2 ? 0x323d47 : 0x2c3640, [0, 0.12 + i * 0.47, Z - 0.12 + (i % 2) * 0.03])
+  l(3.5, 0.05, 0.03, [0, 2.98, Z]); s(new THREE.BoxGeometry(48, 0.34, 0.9), STEEL, [0, 3.3, Z + 0.15])
+  // 양옆에 쌓인 구조물
+  for (const [x, z, w, h] of [[-4.1, -3.5, 1.3, 0.95], [-5.4, -3.2, 1.2, 1.4], [4.3, -3.4, 1.2, 1.3], [5.5, -3.1, 1.2, 0.85], [-7, -1.6, 1.5, 1.1], [7.2, -1.5, 1.5, 1.4]] as const) {
+    s(taper(w, h, w, 0.92), 0x3a454f, [x, Y, z]); s(new THREE.BoxGeometry(w * 0.9, 0.06, w * 0.9), FRAME, [x, Y + h + 0.02, z]); s(taper(w * 0.8, 0.1, w * 0.8, 0.85), 0x4a5661, [x, Y + h + 0.04, z])
+    s(new THREE.BoxGeometry(w * 0.5, h * 0.4, 0.02), FRAME, [x, Y + h * 0.5, z + w * 0.485]); l(w * 0.34, 0.035, 0.02, [x, Y + h * 0.62, z + w * 0.5])
+  }
+  const group = new THREE.Group()
+  for (const [g, m] of [[solid, new THREE.MeshLambertMaterial({ vertexColors: true })], [light, glowing()]] as const) {
+    const o = new THREE.Mesh(mergeGeometries(g), m)
+    o.receiveShadow = g === solid
+    group.add(o)
+  }
+  return group
+}
