@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BODIES, LEGS, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side } from '../sim/world.ts'
+import { attachModel, hasModel, releaseModels } from './models.ts'
 
 /** 앞은 +z, 바닥은 y=0. 움직임이 다른 곳만 조각으로 나누고 나머지는 합쳐, 유닛 하나가 6덩어리를 넘지 않게 한다. */
 export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
@@ -145,6 +146,18 @@ function merged(key: string, at: Rot, make: () => Shape[]): THREE.BufferGeometry
 export function releaseMechs(): void {
   for (const g of cache.values()) g.dispose()
   MECH_MATERIAL.dispose()
+  releaseModels()
+}
+
+/** 직접 만든 무기와 보조장치의 원점. 양옆에 붙는 것은 +x쪽 하나만 만들고 반대쪽은 뒤집어 쓴다. */
+const ANCHOR: Record<string, (size: Size) => { at: Rot; pair?: boolean }> = {
+  arm: ({ h, half }) => ({ at: [half, h * 0.55, 0], pair: true }),
+  shoulder: ({ h, half }) => ({ at: [half, h, 0], pair: true }),
+  tower: ({ h }) => ({ at: [0, h, 0] }),
+  saver: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
+  amp: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
+  plate: ({ h, half }) => ({ at: [half, h * 0.42, 0], pair: true }),
+  scope: ({ h }) => ({ at: [0, h, 0] }),
 }
 
 /** 하체 묶음 lower와 상체 묶음 upper를 가진 로봇. 조각 이름: hull legA legB wingA wingB / torso gunA gunB */
@@ -161,22 +174,48 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
     m.name = name; m.position.set(...at); m.userData.at = at; m.castShadow = true
     to.add(m)
   }
+  /** 직접 만든 모델도 이름 붙은 조각에 담아, 코드로 그린 조각처럼 움직이게 한다. */
+  const own = (to: THREE.Group, name: string, at: Rot): THREE.Group => {
+    const g = new THREE.Group()
+    g.name = name; g.position.set(...at); g.userData.at = at
+    to.add(g)
+    return g
+  }
   const leg = b.leg && LEGS[b.leg] ? b.leg : undefined
   if (leg) {
     const lower = group('lower', 0)
-    for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
+    if (hasModel(leg)) attachModel(own(lower, 'hull', [0, 0, 0]), leg, main, 0, 0, 0)
+    else for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
   }
   if (!b.body && !b.weapon && !b.support) return root
   const size = BODY_SIZE[b.body ?? ''] ?? { h: 0.2, half: 0.2, back: 0.2 }
   const upper = group('upper', leg ? LEG_TOP[leg] : 0.5)
-  const weapon = b.weapon && WEAPONS[b.weapon] ? WEAPON_PIECES[b.weapon](size, main, dark) : null
+  const body = b.body && BODIES[b.body] ? b.body : '', weapon = b.weapon && WEAPONS[b.weapon] ? b.weapon : '', support = b.support && SUPPORTS[b.support] ? b.support : ''
+  const gun = weapon ? WEAPON_PIECES[weapon](size, main, dark) : null, drawn = (id: string) => !!id && !hasModel(id)
   const torso = [
-    ...(b.body && BODIES[b.body] ? BODY_SHAPE[b.body](main, dark) : []), ...(weapon?.fixed ?? []),
-    ...(b.support && SUPPORTS[b.support] ? SUPPORT_SHAPE[b.support](size) : []),
+    ...(drawn(body) ? BODY_SHAPE[body](main, dark) : []), ...(gun && drawn(weapon) ? gun.fixed : []),
+    ...(drawn(support) ? SUPPORT_SHAPE[support](size) : []),
   ]
-  const key = `${b.body}/${b.weapon}/${b.support}`
+  const key = [body, ...[body, weapon, support].map(id => (drawn(id) ? id : ''))].join('/')
   if (torso.length) add(upper, 'torso', [0, 0, 0], key, () => torso)
-  for (const p of weapon?.pieces ?? []) add(upper, p.name, p.at, key, () => p.shapes)
-  upper.userData.muzzles = (weapon?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))
+  if (gun && drawn(weapon)) for (const p of gun.pieces) add(upper, p.name, p.at, key, () => p.shapes)
+  if (hasModel(body)) attachModel(own(upper, 'torso', [0, 0, 0]), body, main, 0, 0, 0)
+  if (hasModel(weapon)) {
+    const mount = WEAPONS[weapon].mount, { at: [x, y, z], pair } = ANCHOR[mount](size)
+    if (mount === 'arm') { // 양팔은 따로 움직인다
+      attachModel(own(upper, 'gunA', [x, y, z]), weapon, main, 0, 0, 0)
+      attachModel(own(upper, 'gunB', [-x, y, z]), weapon, main, 0, 0, 0, true)
+    } else {
+      const g = own(upper, 'gunA', [0, y, z])
+      attachModel(g, weapon, main, x, 0, 0)
+      if (pair) attachModel(g, weapon, main, -x, 0, 0, true)
+    }
+  }
+  if (hasModel(support)) {
+    const { at: [x, y, z], pair } = ANCHOR[support](size), g = own(upper, 'torso', [0, y, z])
+    attachModel(g, support, main, x, 0, 0)
+    if (pair) attachModel(g, support, main, -x, 0, 0, true)
+  }
+  upper.userData.muzzles = (gun?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))
   return root
 }

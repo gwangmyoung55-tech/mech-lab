@@ -100,7 +100,7 @@ export class UnitView {
     const flash = clock - this.flashAt < FLASH
     if (flash !== this.flashing) {
       this.flashing = flash
-      this.mech.traverse(o => { if (o instanceof THREE.Mesh) o.material = flash ? FLASH_MATERIAL : MECH_MATERIAL })
+      this.mech.traverse(o => { if (o instanceof THREE.Mesh) { if (flash) { o.userData.own = o.material; o.material = FLASH_MATERIAL } else o.material = o.userData.own } })
     }
   }
 

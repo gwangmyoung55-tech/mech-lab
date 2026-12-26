@@ -33,6 +33,7 @@ npm run dev
 - 걸음과 공격 동작: `src/render/motion.ts` · 불꽃과 폭발: `src/render/effects.ts` · 소리 크기: `src/sound.ts`, 파일은 `public/sounds/`
 - 난이도와 규칙: `src/data/modes.ts` · 버티기 공격: `src/sim/survival.ts`
 - 부품 수치: `src/data/parts.ts` · AI 덱과 성향: `src/data/enemies.ts` · 맵: `src/data/map.ts`
+- 부품 모양: 직접 만든 GLB를 `src/models/`에 넣습니다. [만드는 법](src/models/README.md)
 - 규칙은 `src/sim/`에 있고 화면 코드와 분리되어 있습니다.
 
 ## 검사
