@@ -1,6 +1,7 @@
 import './style.css'
 import type { Match } from './data/modes.ts'
 import { applyResult, loadSave, openStorage, writeSave, type Save } from './progress.ts'
+import { loadPartModels } from './render/models.ts'
 import { mountBattle, type BattleOptions } from './ui/battle.ts'
 import { mountLab } from './ui/lab.ts'
 import { mountResult } from './ui/result.ts'
@@ -24,4 +25,5 @@ const battle = (m: Match): void => show(() => mountBattle(app, save.deck, m, w =
   if (r.save !== save) keep(r.save)
   show(() => mountResult(app, w, m, save.best[m.level], r.unlocked, r.record, saved, lab, () => battle(m)))
 }, lab, options()))
-lab()
+/** src/models에 넣은 부품 모델을 먼저 읽는다. 없으면 바로 시작한다. */
+void loadPartModels(import.meta.glob<string>('./models/*.glb', { query: '?url', import: 'default', eager: true })).finally(lab)

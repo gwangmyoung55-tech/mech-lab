@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BODIES, LEGS, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side } from '../sim/world.ts'
+import { attachModel, hasModel, releaseModels } from './models.ts'
 
 /** 앞은 +z, 바닥은 y=0. 유닛마다 하체와 상체 두 메시만 쓰도록 부품을 합친다. */
 export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
@@ -94,23 +95,49 @@ function merged(key: string, make: () => Shape[]): THREE.BufferGeometry {
 export function releaseMechs(): void {
   for (const g of cache.values()) g.dispose()
   MECH_MATERIAL.dispose()
+  releaseModels()
+}
+
+/** 직접 만든 무기와 보조장치의 원점. 양옆에 붙는 것은 +x쪽 하나만 만들고 반대쪽은 뒤집어 쓴다. */
+const ANCHOR: Record<string, (size: Size) => { at: Rot; pair?: boolean }> = {
+  arm: ({ h, half }) => ({ at: [half, h * 0.55, 0], pair: true }),
+  shoulder: ({ h, half }) => ({ at: [half, h, 0], pair: true }),
+  tower: ({ h }) => ({ at: [0, h, 0] }),
+  saver: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
+  amp: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
+  plate: ({ h, half }) => ({ at: [half, h * 0.42, 0], pair: true }),
+  scope: ({ h }) => ({ at: [0, h, 0] }),
 }
 
 export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   const root = new THREE.Group(), main = SIDE_COLOR[side], dark = SIDE_DARK[side]
-  const add = (name: string, y: number, g: THREE.BufferGeometry) => {
-    const m = new THREE.Mesh(g, MECH_MATERIAL)
-    m.name = name; m.position.y = y; m.castShadow = true
-    root.add(m)
+  /** 코드로 그린 부품은 한 메시로 합치고, 직접 만든 모델은 그 아래에 매단다. */
+  const add = (name: string, y: number, key: string, shapes: (() => Shape[])[]): THREE.Object3D => {
+    const o = shapes.length ? new THREE.Mesh(merged(key, () => shapes.flatMap(f => f())), MECH_MATERIAL) : new THREE.Group()
+    o.name = name; o.position.y = y; o.castShadow = true
+    root.add(o)
+    return o
   }
   const leg = b.leg && LEGS[b.leg] ? b.leg : undefined
-  if (leg) add('lower', 0, merged(`${side}/${leg}`, () => LEG_SHAPE[leg](main, dark)))
+  if (leg) {
+    const own = hasModel(leg), lower = add('lower', 0, `${side}/${leg}`, own ? [] : [() => LEG_SHAPE[leg](main, dark)])
+    if (own) attachModel(lower, leg, main, 0, 0, 0)
+  }
+  if (!b.body && !b.weapon && !b.support) return root
   const size = BODY_SIZE[b.body ?? ''] ?? { h: 0.2, half: 0.2, back: 0.2 }
-  const make = (): Shape[] => [
-    ...(b.body && BODIES[b.body] ? BODY_SHAPE[b.body](main, dark) : []),
-    ...(b.weapon && WEAPONS[b.weapon] ? WEAPON_SHAPE[b.weapon](size, main, dark) : []),
-    ...(b.support && SUPPORTS[b.support] ? SUPPORT_SHAPE[b.support](size) : []),
-  ]
-  if (b.body || b.weapon || b.support) add('upper', leg ? LEG_TOP[leg] : 0.5, merged(`${side}/${b.body}/${b.weapon}/${b.support}`, make))
+  const body = b.body && BODIES[b.body] ? b.body : '', weapon = b.weapon && WEAPONS[b.weapon] ? b.weapon : '', support = b.support && SUPPORTS[b.support] ? b.support : ''
+  const shapes: (() => Shape[])[] = [], drawn: string[] = []
+  const draw = (id: string, f: () => Shape[]) => { if (id && !hasModel(id)) { shapes.push(f); drawn.push(id) } }
+  draw(body, () => BODY_SHAPE[body](main, dark))
+  draw(weapon, () => WEAPON_SHAPE[weapon](size, main, dark))
+  draw(support, () => SUPPORT_SHAPE[support](size))
+  const upper = add('upper', leg ? LEG_TOP[leg] : 0.5, `${side}/${body}/${drawn.join('/')}`, shapes)
+  if (hasModel(body)) attachModel(upper, body, main, 0, 0, 0)
+  for (const [id, anchor] of [[weapon, weapon && WEAPONS[weapon].mount], [support, support]]) {
+    if (!hasModel(id)) continue
+    const { at: [x, y, z], pair } = ANCHOR[anchor](size)
+    attachModel(upper, id, main, x, y, z)
+    if (pair) attachModel(upper, id, main, -x, y, z, true)
+  }
   return root
 }

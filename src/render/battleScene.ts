@@ -265,7 +265,7 @@ export class BattleScene {
     this.scene.traverse(o => {
       if (o instanceof THREE.DirectionalLight || o instanceof THREE.InstancedMesh) o.dispose()
       const m = o as THREE.Mesh
-      if (!m.isMesh || m.name === 'lower' || m.name === 'upper') return // 로봇 모양은 공용 캐시
+      if (!m.isMesh || m.name === 'lower' || m.name === 'upper' || m.name === 'model') return // 로봇 모양은 공용 캐시
       if (m.geometry !== ringGeo && m.geometry !== unitBox && m.geometry !== ballGeo) m.geometry.dispose()
       const mat = m.material as THREE.MeshLambertMaterial
       mat.map?.dispose(); mat.dispose()
