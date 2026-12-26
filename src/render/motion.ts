@@ -1,0 +1,121 @@
+import type * as THREE from 'three'
+
+export type Motion = {
+  /** 지금까지 걸은 거리. 발놀림을 여기에 맞춰 미끄러져 보이지 않게 한다. */
+  walk: number
+  /** 걷는 정도 0–1 */
+  stride: number
+  /** 앞으로 쏠림(+)과 뒤로 젖혀짐(−), −1–1 */
+  lean: number
+  /** 마지막으로 쏜 뒤 지난 시간(초) */
+  sinceShot: number
+  shots: number
+}
+export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
+
+/** 공격 동작의 길이(초). 무기의 공격 간격보다 짧아야 한다. */
+export const RECOIL: Record<string, number> = { drill: 0.55, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8 }
+/** 쏠 때 몸 전체가 뒤로 밀리는 거리(칸). 음수는 앞으로 내지르기 */
+export const PUSH: Record<string, number> = { drill: -0.32, sniper: 0.2, twin: 0.04, mortar: 0.03 }
+
+/** 순식간에 밀렸다가 천천히 돌아온다. */
+export const kick = (since: number, length: number): number => {
+  const k = since / length
+  return k < 0 || k >= 1 ? 0 : k < 0.12 ? k / 0.12 : (1 - (k - 0.12) / 0.88) ** 2
+}
+
+const { sin, cos, abs, max, PI } = Math
+type Part = THREE.Object3D | undefined
+
+function step(leg: string, m: Motion, time: number, get: (n: string) => Part): { y: number; pitch: number; roll: number } {
+  const a = get('legA'), b = get('legB'), wa = get('wingA'), wb = get('wingB'), s = m.stride
+  const swing = (p: Part, angle: number, lift = 0) => { if (p) { p.rotation.x = angle; p.position.y += lift } }
+  const flap = (angle: number) => { if (wa) wa.rotation.z = angle; if (wb) wb.rotation.z = -angle }
+  if (leg === 'hopper') {
+    const t = m.walk * 3.4, up = abs(sin(t)), y = up * 0.2 * s
+    swing(a, sin(2 * t) * 0.5 * s) // 뛰어오를 때 뒤로 차고 내려올 때 앞으로 내민다
+    if (a) a.scale.y = 1 + (up - 0.5) * 0.24 * s // 땅에서 움츠리고 공중에서 뻗는다
+    return { y, pitch: 0.12 * s, roll: 0 }
+  }
+  if (leg === 'biped') {
+    const t = m.walk * 5.6
+    swing(a, sin(t) * 0.55 * s, max(0, -cos(t)) * 0.08 * s); swing(b, -sin(t) * 0.55 * s, max(0, cos(t)) * 0.08 * s) // 앞으로 나가는 발만 든다
+    return { y: abs(cos(t)) * 0.05 * s, pitch: 0.04 * s + m.lean * 0.08, roll: sin(t) * 0.05 * s }
+  }
+  if (leg === 'crab') {
+    const t = m.walk * 12
+    for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z -= f * sin(t) * 0.13 * s; g.position.y += max(0, -f * cos(t)) * 0.08 * s }
+    return { y: 0, pitch: 0, roll: sin(t) * 0.015 * s }
+  }
+  if (leg === 'track') {
+    return { y: (sin(m.walk * 38) * 0.012 + sin(m.walk * 23) * 0.008) * s, pitch: -m.lean * 0.16, roll: sin(m.walk * 9) * 0.012 * s }
+  }
+  if (leg === 'dragonfly') {
+    flap(sin(time * 62) * 0.55)
+    return { y: sin(time * 2.6) * 0.06, pitch: 0.24 * s + m.lean * 0.12, roll: 0 }
+  }
+  if (leg === 'beetle') {
+    flap(sin(time * 27) * 0.42)
+    return { y: sin(time * 1.9) * 0.11, pitch: 0.12 * s + m.lean * 0.1, roll: sin(time * 1.3) * 0.03 }
+  }
+  return { y: 0, pitch: 0, roll: 0 }
+}
+
+/** 로봇의 조각을 지금 동작에 맞춰 놓는다. 바라보는 방향(rotation.y)은 건드리지 않는다. */
+export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: string | undefined, m: Motion, time: number): void {
+  const lower = mech.getObjectByName('lower'), upper = mech.getObjectByName('upper')
+  for (const g of [lower, upper]) {
+    if (!g) continue
+    g.position.y = g.userData.y; g.rotation.x = g.rotation.z = 0; g.scale.y = 1
+    for (const p of g.children) { const at = p.userData.at as [number, number, number]; p.position.set(...at); p.rotation.set(0, 0, 0); p.scale.set(1, 1, 1) }
+  }
+  if (lower && leg) {
+    const b = step(leg, m, time, n => lower.children.find(c => c.name === n))
+    lower.position.y += b.y; lower.rotation.x = b.pitch; lower.rotation.z = b.roll
+    if (upper) { upper.position.y += b.y + (1 - m.stride) * sin(time * 2.2) * 0.008; upper.rotation.x = b.pitch; upper.rotation.z = b.roll }
+  }
+  if (!upper || !weapon) return
+  const k = kick(m.sinceShot, RECOIL[weapon])
+  if (k === 0) return
+  const a = upper.children.find(c => c.name === 'gunA'), b = upper.children.find(c => c.name === 'gunB')
+  if (weapon === 'drill') {
+    // 여섯 모 드릴이 두 바퀴 돌고 제자리에 선다
+    for (const [g, dir] of [[a, 1], [b, -1]] as const) if (g) { g.position.z += k * 0.26; g.rotation.z = dir * (m.sinceShot / RECOIL.drill) * PI * 4 }
+    upper.rotation.x += k * 0.12
+  } else if (weapon === 'rapid') {
+    const g = m.shots % 2 ? a : b
+    if (g) g.position.z -= k * 0.13
+  } else if (weapon === 'twin') {
+    if (a) a.position.z -= k * 0.2
+    upper.rotation.x -= k * 0.06
+  } else if (weapon === 'flak') {
+    if (a) { a.rotation.x = -k * 0.35; a.position.y += k * 0.05 }
+    upper.rotation.x -= k * 0.08
+  } else if (weapon === 'sniper') {
+    if (a) a.position.z -= k * 0.42
+    upper.rotation.x -= k * 0.17
+    if (lower) lower.rotation.x -= k * 0.06
+  } else if (weapon === 'mortar') {
+    if (a) a.position.y -= k * 0.17
+    upper.position.y -= k * 0.1
+    if (lower) lower.scale.y = 1 - k * 0.16
+  }
+}
+
+export type Follow = { x: number; y: number; vx: number; vy: number }
+/** 화면 위치가 규칙 위치에서 벗어날 수 있는 거리(칸) */
+export const MAX_LAG = 0.4
+const STIFF = 26
+
+/** 목표를 부드럽게 뒤쫓는다(임계 감쇠). 시간 간격이 달라도 결과가 튀지 않는 식을 쓴다. */
+export function follow(s: Follow, to: { x: number; y: number }, dt: number): void {
+  const e = Math.exp(-STIFF * dt)
+  const axis = (p: number, v: number, t: number): [number, number] => {
+    const d = p - t, c = (v + STIFF * d) * dt
+    return [t + (d + c) * e, (v - STIFF * c) * e]
+  }
+  ;[s.x, s.vx] = axis(s.x, s.vx, to.x)
+  ;[s.y, s.vy] = axis(s.y, s.vy, to.y)
+  const dx = s.x - to.x, dy = s.y - to.y, d = Math.hypot(dx, dy)
+  if (d > MAX_LAG) { s.x = to.x + (dx / d) * MAX_LAG; s.y = to.y + (dy / d) * MAX_LAG }
+}

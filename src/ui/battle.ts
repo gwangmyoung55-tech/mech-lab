@@ -254,7 +254,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
       const r = advance(acc, ((now - last) / 1000) * opt.speed)
       acc = r.acc
       for (let i = 0; i < r.ticks && w.winner === null; i++) {
-        scene.beforeTick(); step(w, [queue, ai(w)]); queue = []; scene.afterTick(decks)
+        step(w, [queue, ai(w)]); queue = []; scene.afterTick(decks)
       }
       scroll(dt)
       const alive = new Set(w.units.map(u => u.id))

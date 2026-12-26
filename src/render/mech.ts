@@ -4,7 +4,7 @@ import { BODIES, LEGS, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side } from '../sim/world.ts'
 
-/** 앞은 +z, 바닥은 y=0. 유닛마다 하체와 상체 두 메시만 쓰도록 부품을 합친다. */
+/** 앞은 +z, 바닥은 y=0. 움직임이 다른 곳만 조각으로 나누고 나머지는 합쳐, 유닛 하나가 6덩어리를 넘지 않게 한다. */
 export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
 const SIDE_DARK = [0x1f4a80, 0x8f2d1c] as const
 const STEEL = 0x55605c, DARK = 0x2a3330, PALE = 0xe9e4d0, BRASS = 0xe0a32e, GLASS = 0xbfe6ea
@@ -30,26 +30,41 @@ const both = (f: (s: 1 | -1) => Shape[]): Shape[] => [...f(1), ...f(-1)]
 
 /** 하체 윗면의 높이 */
 const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.66, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46 }
-const LEG_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
-  hopper: (m, k) => [box(0.34, 0.14, 0.3, 0, 0.72, 0, k), ...both(s => [
-    box(0.11, 0.46, 0.14, s * 0.24, 0.6, -0.14, m, [0.75, 0, 0]),
-    box(0.08, 0.5, 0.1, s * 0.24, 0.25, -0.17, STEEL, [-0.5, 0, 0]),
-    box(0.15, 0.07, 0.34, s * 0.24, 0.035, 0, DARK)])],
-  biped: (m, k) => [box(0.46, 0.16, 0.34, 0, 0.58, 0, k), ...both(s => [
-    box(0.2, 0.42, 0.22, s * 0.2, 0.36, 0, m), box(0.25, 0.14, 0.42, s * 0.2, 0.07, 0.04, DARK)])],
-  crab: (m, k) => [box(0.66, 0.2, 0.56, 0, 0.36, 0, m), box(0.4, 0.08, 0.36, 0, 0.44, 0, k), ...both(s => [0.3, 0, -0.3].flatMap(z => [
-    box(0.34, 0.08, 0.1, s * 0.46, 0.44, z, k, [0, 0, s * 0.35]),
-    box(0.08, 0.46, 0.08, s * 0.64, 0.23, z * 1.35, DARK, [0, 0, s * 0.2])]))],
-  track: (m, k) => [box(0.5, 0.24, 0.72, 0, 0.33, 0, m), ...both(s => [
+/** at은 조각이 도는 축의 위치. 모양의 좌표는 하체(또는 상체) 기준 그대로 적는다. */
+type Piece = { name: string; at: Rot; shapes: Shape[] }
+const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
+  hopper: (m, k) => [
+    { name: 'hull', at: [0, 0, 0], shapes: [box(0.34, 0.14, 0.3, 0, 0.72, 0, k)] },
+    { name: 'legA', at: [0, 0.72, 0], shapes: both(s => [
+      box(0.11, 0.46, 0.14, s * 0.24, 0.6, -0.14, m, [0.75, 0, 0]),
+      box(0.08, 0.5, 0.1, s * 0.24, 0.25, -0.17, STEEL, [-0.5, 0, 0]),
+      box(0.15, 0.07, 0.34, s * 0.24, 0.035, 0, DARK)]) }],
+  biped: (m, k) => [
+    { name: 'hull', at: [0, 0, 0], shapes: [box(0.46, 0.16, 0.34, 0, 0.58, 0, k)] },
+    ...([1, -1] as const).map((s): Piece => ({ name: s > 0 ? 'legA' : 'legB', at: [s * 0.2, 0.56, 0], shapes: [
+      box(0.2, 0.42, 0.22, s * 0.2, 0.36, 0, m), box(0.25, 0.14, 0.42, s * 0.2, 0.07, 0.04, DARK)] }))],
+  crab: (m, k) => {
+    // 세 다리씩 묶는다: 한쪽의 앞뒤와 반대쪽의 가운데
+    const leg = (s: number, z: number) => [box(0.34, 0.08, 0.1, s * 0.46, 0.44, z, k, [0, 0, s * 0.35]), box(0.08, 0.46, 0.08, s * 0.64, 0.23, z * 1.35, DARK, [0, 0, s * 0.2])]
+    return [
+      { name: 'hull', at: [0, 0, 0], shapes: [box(0.66, 0.2, 0.56, 0, 0.36, 0, m), box(0.4, 0.08, 0.36, 0, 0.44, 0, k)] },
+      { name: 'legA', at: [0, 0.4, 0], shapes: [...leg(1, 0.3), ...leg(1, -0.3), ...leg(-1, 0)] },
+      { name: 'legB', at: [0, 0.4, 0], shapes: [...leg(-1, 0.3), ...leg(-1, -0.3), ...leg(1, 0)] }]
+  },
+  track: (m, k) => [{ name: 'hull', at: [0, 0, 0], shapes: [box(0.5, 0.24, 0.72, 0, 0.33, 0, m), ...both(s => [
     box(0.22, 0.28, 0.66, s * 0.36, 0.2, 0, DARK),
     cyl(0.14, 0.14, 0.22, s * 0.36, 0.2, 0.33, DARK, [0, 0, Math.PI / 2]), cyl(0.14, 0.14, 0.22, s * 0.36, 0.2, -0.33, DARK, [0, 0, Math.PI / 2]),
-    box(0.24, 0.05, 0.6, s * 0.36, 0.37, 0, k)])],
-  dragonfly: (m, k) => [box(0.26, 0.2, 0.5, 0, 0.3, 0, m), cyl(0.04, 0.09, 0.72, 0, 0.32, -0.55, k, FWD), ...both(s => [
-    box(0.03, 0.28, 0.03, s * 0.13, 0.13, 0.14, DARK, [0, 0, s * 0.3]), box(0.05, 0.03, 0.4, s * 0.17, 0.015, 0.06, DARK),
-    box(0.78, 0.02, 0.16, s * 0.5, 0.42, 0.12, GLASS, [0, s * -0.25, s * 0.12]), box(0.66, 0.02, 0.14, s * 0.44, 0.4, -0.16, GLASS, [0, s * 0.3, s * 0.08])])],
-  beetle: (m, k) => [box(0.5, 0.26, 0.66, 0, 0.3, 0, k), ...both(s => [
-    dome(0.3, s * 0.42, 0.34, -0.12, m, [0, 0, s * -0.7]), box(0.62, 0.03, 0.3, s * 0.62, 0.24, -0.05, GLASS, [0, 0, s * 0.05]),
-    cyl(0.09, 0.12, 0.14, s * 0.3, 0.13, 0.1, DARK)])],
+    box(0.24, 0.05, 0.6, s * 0.36, 0.37, 0, k)])] }],
+  dragonfly: (m, k) => [
+    { name: 'hull', at: [0, 0, 0], shapes: [box(0.26, 0.2, 0.5, 0, 0.3, 0, m), cyl(0.04, 0.09, 0.72, 0, 0.32, -0.55, k, FWD), ...both(s => [
+      box(0.03, 0.28, 0.03, s * 0.13, 0.13, 0.14, DARK, [0, 0, s * 0.3]), box(0.05, 0.03, 0.4, s * 0.17, 0.015, 0.06, DARK)])] },
+    ...([1, -1] as const).map((s): Piece => ({ name: s > 0 ? 'wingA' : 'wingB', at: [s * 0.12, 0.4, 0], shapes: [
+      box(0.78, 0.02, 0.16, s * 0.5, 0.42, 0.12, GLASS, [0, s * -0.25, s * 0.12]), box(0.66, 0.02, 0.14, s * 0.44, 0.4, -0.16, GLASS, [0, s * 0.3, s * 0.08])] }))],
+  beetle: (m, k) => [
+    { name: 'hull', at: [0, 0, 0], shapes: [box(0.5, 0.26, 0.66, 0, 0.3, 0, k), ...both(s => [
+      dome(0.3, s * 0.42, 0.34, -0.12, m, [0, 0, s * -0.7]), cyl(0.09, 0.12, 0.14, s * 0.3, 0.13, 0.1, DARK)])] },
+    ...([1, -1] as const).map((s): Piece => ({ name: s > 0 ? 'wingA' : 'wingB', at: [s * 0.3, 0.24, 0], shapes: [
+      box(0.62, 0.03, 0.3, s * 0.62, 0.24, -0.05, GLASS, [0, 0, s * 0.05])] }))],
 }
 
 /** 몸통의 높이, 반폭, 뒷면까지의 거리. 무기와 보조 부품을 붙일 자리를 정한다. */
@@ -66,14 +81,49 @@ const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
   watchtower: (m, k) => [box(0.24, 0.4, 0.24, 0, 0.2, 0, m), box(0.46, 0.05, 0.46, 0, 0.42, 0, k), ...both(s => [box(0.03, 0.12, 0.46, s * 0.23, 0.5, 0, PALE)]), box(0.14, 0.08, 0.03, 0, 0.28, 0.13, GLASS)],
   granary: (m, k) => [cyl(0.36, 0.38, 0.46, 0, 0.23, 0, m, undefined, 12), cyl(0.38, 0.38, 0.05, 0, 0.14, 0, k, undefined, 12), cyl(0.2, 0.38, 0.12, 0, 0.51, 0, k, undefined, 12), box(0.26, 0.09, 0.04, 0, 0.32, 0.36, GLASS)],
 }
-const WEAPON_SHAPE: Record<string, (size: Size, main: number, dark: number) => Shape[]> = {
-  drill: ({ h, half }, _m, k) => both(s => [box(0.15, 0.17, 0.3, s * (half + 0.12), h * 0.55, 0.06, k), cyl(0.15, 0.15, 0.08, s * (half + 0.12), h * 0.55, 0.24, STEEL, FWD), cyl(0, 0.14, 0.4, s * (half + 0.12), h * 0.55, 0.47, BRASS, FWD, 6)]),
-  rapid: ({ h, half }, _m, k) => both(s => [box(0.13, 0.17, 0.26, s * (half + 0.1), h * 0.55, 0.04, k), ...[-0.035, 0.035].map(d => cyl(0.025, 0.025, 0.36, s * (half + 0.1) + d, h * 0.55, 0.32, DARK, FWD, 6))]),
-  twin: ({ h, half }, _m, k) => both(s => [box(0.17, 0.17, 0.32, s * (half + 0.02), h + 0.08, -0.02, k), cyl(0.05, 0.06, 0.46, s * (half + 0.02), h + 0.09, 0.32, DARK, FWD), cyl(0.07, 0.07, 0.08, s * (half + 0.02), h + 0.09, 0.54, STEEL, FWD)]),
-  flak: ({ h, half }, _m, k) => both(s => [box(0.27, 0.27, 0.34, s * (half + 0.08), h + 0.17, 0, k, [-0.5, 0, 0]), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) =>
-    cyl(0, 0.05, 0.14, s * (half + 0.08) + a * 0.065, h + 0.27 + b * 0.055, 0.2 - b * 0.03, PALE, [Math.PI / 2 - 0.5, 0, 0], 6))]),
-  sniper: ({ h }, _m, k) => [box(0.2, 0.2, 0.42, 0, h + 0.14, -0.08, k), cyl(0.035, 0.05, 1.1, 0, h + 0.17, 0.62, DARK, FWD), box(0.11, 0.1, 0.14, 0, h + 0.17, 1.14, STEEL), cyl(0.05, 0.05, 0.24, 0, h + 0.3, -0.04, GLASS, FWD)],
-  mortar: ({ h }, m, k) => [box(0.38, 0.12, 0.36, 0, h + 0.07, 0, k), cyl(0.18, 0.15, 0.56, 0, h + 0.32, 0.12, m, [0.7, 0, 0], 12), cyl(0.2, 0.2, 0.07, 0, h + 0.53, 0.3, DARK, [0.7, 0, 0], 12)],
+type WeaponShape = { /** 몸통에 붙어 움직이지 않는 부분 */ fixed: Shape[]; pieces: Piece[]; /** 총구 위치(상체 기준) */ muzzles: Rot[] }
+const pair = (f: (s: 1 | -1) => Piece): Piece[] => [f(1), f(-1)]
+const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => WeaponShape> = {
+  drill: ({ h, half }, _m, k) => {
+    const x = half + 0.12, y = h * 0.55
+    return {
+      fixed: both(s => [box(0.15, 0.17, 0.3, s * x, y, 0.06, k)]),
+      pieces: pair(s => ({ name: s > 0 ? 'gunA' : 'gunB', at: [s * x, y, 0], shapes: [cyl(0.15, 0.15, 0.08, s * x, y, 0.24, STEEL, FWD), cyl(0, 0.14, 0.4, s * x, y, 0.47, BRASS, FWD, 6)] })),
+      muzzles: [[x, y, 0.67], [-x, y, 0.67]],
+    }
+  },
+  rapid: ({ h, half }, _m, k) => {
+    const x = half + 0.1, y = h * 0.55
+    return {
+      fixed: both(s => [box(0.13, 0.17, 0.26, s * x, y, 0.04, k)]),
+      pieces: pair(s => ({ name: s > 0 ? 'gunA' : 'gunB', at: [s * x, y, 0], shapes: [-0.035, 0.035].map(d => cyl(0.025, 0.025, 0.36, s * x + d, y, 0.32, DARK, FWD, 6)) })),
+      muzzles: [[x, y, 0.5], [-x, y, 0.5]],
+    }
+  },
+  twin: ({ h, half }, _m, k) => {
+    const x = half + 0.02
+    return {
+      fixed: both(s => [box(0.17, 0.17, 0.32, s * x, h + 0.08, -0.02, k)]),
+      pieces: [{ name: 'gunA', at: [0, h, 0], shapes: both(s => [cyl(0.05, 0.06, 0.46, s * x, h + 0.09, 0.32, DARK, FWD), cyl(0.07, 0.07, 0.08, s * x, h + 0.09, 0.54, STEEL, FWD)]) }],
+      muzzles: [[x, h + 0.09, 0.58], [-x, h + 0.09, 0.58]],
+    }
+  },
+  flak: ({ h, half }, _m, k) => ({
+    fixed: [],
+    pieces: [{ name: 'gunA', at: [0, h, 0], shapes: both(s => [box(0.27, 0.27, 0.34, s * (half + 0.08), h + 0.17, 0, k, [-0.5, 0, 0]), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) =>
+      cyl(0, 0.05, 0.14, s * (half + 0.08) + a * 0.065, h + 0.27 + b * 0.055, 0.2 - b * 0.03, PALE, [Math.PI / 2 - 0.5, 0, 0], 6))]) }],
+    muzzles: [[half + 0.08, h + 0.3, 0.25], [-half - 0.08, h + 0.3, 0.25]],
+  }),
+  sniper: ({ h }, _m, k) => ({
+    fixed: [box(0.2, 0.2, 0.42, 0, h + 0.14, -0.08, k), cyl(0.05, 0.05, 0.24, 0, h + 0.3, -0.04, GLASS, FWD)],
+    pieces: [{ name: 'gunA', at: [0, h + 0.17, 0], shapes: [cyl(0.035, 0.05, 1.1, 0, h + 0.17, 0.62, DARK, FWD), box(0.11, 0.1, 0.14, 0, h + 0.17, 1.14, STEEL)] }],
+    muzzles: [[0, h + 0.17, 1.22]],
+  }),
+  mortar: ({ h }, m, k) => ({
+    fixed: [box(0.38, 0.12, 0.36, 0, h + 0.07, 0, k)],
+    pieces: [{ name: 'gunA', at: [0, h + 0.1, 0], shapes: [cyl(0.18, 0.15, 0.56, 0, h + 0.32, 0.12, m, [0.7, 0, 0], 12), cyl(0.2, 0.2, 0.07, 0, h + 0.53, 0.3, DARK, [0.7, 0, 0], 12)] }],
+    muzzles: [[0, h + 0.58, 0.34]],
+  }),
 }
 const SUPPORT_SHAPE: Record<string, (size: Size) => Shape[]> = {
   saver: ({ h, back }) => [box(0.2, 0.24, 0.12, 0, h * 0.5, -back - 0.06, BRASS), box(0.08, 0.04, 0.06, 0, h * 0.5 + 0.14, -back - 0.06, DARK)],
@@ -84,27 +134,43 @@ const SUPPORT_SHAPE: Record<string, (size: Size) => Shape[]> = {
 
 export const MECH_MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
 const cache = new Map<string, THREE.BufferGeometry>()
-function merged(key: string, make: () => Shape[]): THREE.BufferGeometry {
+/** 조각을 합쳐 축 기준으로 옮긴 모양. 같은 조합끼리는 함께 쓴다. */
+function merged(key: string, at: Rot, make: () => Shape[]): THREE.BufferGeometry {
   let g = cache.get(key)
-  if (!g) { g = mergeGeometries(make()); cache.set(key, g) }
+  if (!g) { g = mergeGeometries(make())!.translate(-at[0], -at[1], -at[2]); cache.set(key, g) }
   return g
 }
 
+/** 하체 묶음 lower와 상체 묶음 upper를 가진 로봇. 조각 이름: hull legA legB wingA wingB / torso gunA gunB */
 export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   const root = new THREE.Group(), main = SIDE_COLOR[side], dark = SIDE_DARK[side]
-  const add = (name: string, y: number, g: THREE.BufferGeometry) => {
-    const m = new THREE.Mesh(g, MECH_MATERIAL)
-    m.name = name; m.position.y = y; m.castShadow = true
-    root.add(m)
+  const group = (name: string, y: number): THREE.Group => {
+    const g = new THREE.Group()
+    g.name = name; g.position.y = y; g.userData.y = y; g.rotation.order = 'YXZ'
+    root.add(g)
+    return g
+  }
+  const add = (to: THREE.Group, name: string, at: Rot, key: string, make: () => Shape[]) => {
+    const m = new THREE.Mesh(merged(`${side}/${key}/${name}`, at, make), MECH_MATERIAL)
+    m.name = name; m.position.set(...at); m.userData.at = at; m.castShadow = true
+    to.add(m)
   }
   const leg = b.leg && LEGS[b.leg] ? b.leg : undefined
-  if (leg) add('lower', 0, merged(`${side}/${leg}`, () => LEG_SHAPE[leg](main, dark)))
+  if (leg) {
+    const lower = group('lower', 0)
+    for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
+  }
+  if (!b.body && !b.weapon && !b.support) return root
   const size = BODY_SIZE[b.body ?? ''] ?? { h: 0.2, half: 0.2, back: 0.2 }
-  const make = (): Shape[] => [
-    ...(b.body && BODIES[b.body] ? BODY_SHAPE[b.body](main, dark) : []),
-    ...(b.weapon && WEAPONS[b.weapon] ? WEAPON_SHAPE[b.weapon](size, main, dark) : []),
+  const upper = group('upper', leg ? LEG_TOP[leg] : 0.5)
+  const weapon = b.weapon && WEAPONS[b.weapon] ? WEAPON_PIECES[b.weapon](size, main, dark) : null
+  const torso = [
+    ...(b.body && BODIES[b.body] ? BODY_SHAPE[b.body](main, dark) : []), ...(weapon?.fixed ?? []),
     ...(b.support && SUPPORTS[b.support] ? SUPPORT_SHAPE[b.support](size) : []),
   ]
-  if (b.body || b.weapon || b.support) add('upper', leg ? LEG_TOP[leg] : 0.5, merged(`${side}/${b.body}/${b.weapon}/${b.support}`, make))
+  const key = `${b.body}/${b.weapon}/${b.support}`
+  if (torso.length) add(upper, 'torso', [0, 0, 0], key, () => torso)
+  for (const p of weapon?.pieces ?? []) add(upper, p.name, p.at, key, () => p.shapes)
+  upper.userData.muzzles = (weapon?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))
   return root
 }
