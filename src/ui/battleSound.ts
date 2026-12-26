@@ -5,10 +5,12 @@ import { hear, type Sound } from '../sound.ts'
 /** 한 틱에 일어난 일을 들려준다. 안개 속에서 난 소리는 들리지 않는다. */
 export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distance: number): void {
   const at = (name: string, p: Vec, mine: boolean) => { if (mine || isVisible(w, me, p)) sound.play(name, hear(p, focus, distance)) }
+  const marked = (id: number | null) => w.units.some(u => u.id === id && u.side !== me && w.time < u.markedUntil)
   for (const e of w.events) {
-    if (e.t === 'shot') at(e.weapon === 'base' ? 'shot-twin' : `shot-${e.weapon}`, e.from, e.side === me)
-    else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me); else if (e.weapon !== 'mortar' && e.weapon !== 'flak') at('hit', e.to, e.side === me) }
-    else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me)
+    if (e.t === 'shot') at(e.weapon === 'base' ? 'shot-twin' : `shot-${e.weapon}`, e.from, e.side === me || marked(e.by))
+    else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me || marked(e.target)); else if (e.weapon !== 'mortar' && e.weapon !== 'flak') at('hit', e.to, e.side === me || marked(e.target)) }
+    else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me || e.marked)
+    else if (e.t === 'body') at(e.act, e.pos, e.side === me || marked(e.id))
     else if (e.t === 'leg') at({ hop: 'hop', land: 'dig', dig: 'dig', dash: 'hop', ram: 'ram', crash: 'blast-big' }[e.act], e.pos, e.side === me)
     else if (e.t === 'fire') at('burn', e.pos, false)
     else if (e.side === me && e.skill !== 'root' && e.skill !== 'recall') sound.play(`skill-${e.skill}`)

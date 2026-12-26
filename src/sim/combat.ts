@@ -1,16 +1,17 @@
 import { partName, TRAITS, WEAPONS } from '../data/parts.ts'
 import type { UnitStats } from './assembly.ts'
+import { becomeTurret, guardOf, mark } from './bodies.ts'
 import { damage } from './damage.ts'
 import { reach, shove, startSway, tryDash } from './legs.ts'
 import { goTo } from './movement.ts'
-import { isVisible, visibleEnemies } from './vision.ts'
+import { isVisible, spotted, visibleEnemies } from './vision.ts'
 import {
   BASE_ARMOR, BASE_ATTACK, BASE_INTERVAL, BASE_RADIUS, BASE_RANGE, baseId, hasBase, other, TICK,
   type Aim, type Shell, type Side, type Unit, type Vec, type World,
 } from './world.ts'
 
 type Target = { id: number; pos: Vec; air: boolean; radius: number; unit: Unit | null }
-export type Hit = { from: Side; slot: number | null; weapon: string; air: boolean; target: Unit | null; amount: number; origin: Vec; bounced: boolean; burn?: boolean; /** 들이받아 미는 방향 */ shove?: Vec }
+export type Hit = { from: Side; slot: number | null; weapon: string; air: boolean; target: Unit | null; amount: number; origin: Vec; bounced: boolean; burn?: boolean; /** 방패가 막을 수 있는, 곧게 쏘아 맞힌 탄 */ direct?: boolean; /** 전령이 쏨 */ mark?: boolean; /** 들이받아 미는 방향 */ shove?: Vec }
 
 const between = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
 export const canHit = (a: UnitStats, targetAir: boolean): boolean => (targetAir ? a.hitsAir : a.hitsGround)
@@ -32,7 +33,7 @@ export function seenTargets(w: World, side: Side): Target[] {
 export function canOrderAttack(w: World, u: Unit, target: number): boolean {
   if (target === baseId(other(u.side))) return hasBase(w, other(u.side)) && canHit(u.stats, false)
   const t = w.units.find(x => x.id === target)
-  return !!t && t.side !== u.side && canHit(u.stats, t.stats.air) && isVisible(w, u.side, t.pos)
+  return !!t && t.side !== u.side && canHit(u.stats, t.stats.air) && spotted(w, u.side, t)
 }
 
 function nearest(u: Unit, list: Target[], ok: (t: Target) => boolean): Target | null {
@@ -61,18 +62,19 @@ const BOUNCE = 0.4
 /** 한 틱에 이보다 멀리 움직인 표적은 순간이동(소환)한 것이라 탄이 쫓지 않는다. */
 const JUMP = 2
 
-type Shot = Pick<Shell, 'from' | 'slot' | 'weapon' | 'stats' | 'origin'>
+type Shot = Pick<Shell, 'from' | 'slot' | 'weapon' | 'stats' | 'origin' | 'mark'>
 
 function strike(w: World, s: Shot, pos: Vec, target: Unit | 'base' | null, hits: Hit[]): void {
   const { attack, pierce, splash, air } = s.stats
-  const hit = (unit: Unit | null, falloff: number) => {
+  const direct = s.weapon !== 'mortar' && s.weapon !== 'drill' // 포물선과 주먹은 방패가 못 막는다
+  const hit = (unit: Unit | null, falloff: number, straight = false) => {
     const armor = unit ? unit.stats.armor : BASE_ARMOR
     hits.push({
-      from: s.from, slot: s.slot, weapon: s.weapon, air, target: unit, origin: s.origin,
+      from: s.from, slot: s.slot, weapon: s.weapon, air, target: unit, origin: s.origin, direct: straight, mark: s.mark,
       amount: damage(attack, pierce, armor, falloff), bounced: damage(attack, pierce, armor) <= attack * BOUNCE,
     })
   }
-  if (target) hit(target === 'base' ? null : target, 1)
+  if (target) hit(target === 'base' ? null : target, 1, direct)
   if (s.weapon === 'sniper' && target && target !== 'base') {
     // 표적 뒤로 최대 사거리까지, 같은 층의 적을 한 줄로 꿰뚫는다
     const dx = pos.x - s.origin.x, dy = pos.y - s.origin.y, d = Math.hypot(dx, dy) || 1
@@ -101,7 +103,7 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
   const targets = wide ? [t, ...seen.filter(x => x.id !== t.id && canHit(u.stats, x.air) && inRange(u, x)).sort((a, b) => distance(u, a) - distance(u, b))] : [t]
   const split = u.weapon === 'twin' && targets.length > 1, count = split ? 2 : salvo
   const stats = split ? { ...u.stats, attack: u.stats.attack * TRAITS.split } : u.dug ? { ...u.stats, range: reach(u) } : u.stats
-  const shot: Shot = { from: u.side, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos } }
+  const shot: Shot = { from: u.side, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos }, mark: u.body === 'herald' }
   const aims = Array.from({ length: count }, (_, i): Aim => {
     const x = targets[i % targets.length], base = FLIGHT[u.weapon] ?? 0, flight = base && base + i * TRAITS.stagger, shell = flight ? w.nextId++ : 0
     if (flight) w.shells.push({ ...shot, id: shell, at: w.time + flight, target: x.id, pos: { ...x.pos } })
@@ -196,13 +198,19 @@ export function baseFire(w: World, side: Side, seen: Target[], hits: Hit[]): voi
   for (const t of seen) if (t.unit && between(t.pos, base) <= bd) { best = t.unit; bd = between(t.pos, base) }
   if (!best) return
   p.baseCooldown = BASE_INTERVAL
-  hits.push({ from: side, slot: null, weapon: 'base', air: false, target: best, amount: damage(BASE_ATTACK, 0, best.stats.armor), origin: { ...base }, bounced: damage(BASE_ATTACK, 0, best.stats.armor) <= BASE_ATTACK * BOUNCE })
+  hits.push({ from: side, slot: null, weapon: 'base', air: false, target: best, direct: true, amount: damage(BASE_ATTACK, 0, best.stats.armor), origin: { ...base }, bounced: damage(BASE_ATTACK, 0, best.stats.armor) <= BASE_ATTACK * BOUNCE })
   w.events.push({ t: 'shot', by: null, side, weapon: 'base', from: { ...base }, to: { ...best.pos }, fromAir: false, toAir: best.stats.air, splash: 0, target: best.id, flight: 0, aims: [{ target: best.id, to: { ...best.pos }, air: best.stats.air, flight: 0, shell: 0 }] })
 }
 
 /** 한 틱의 피해를 한꺼번에 적용해 처리 순서에 따른 유불리를 없앤다. */
 export function resolveHits(w: World, hits: Hit[]): void {
+  const all: Hit[] = []
   for (const h of hits) {
+    const guard = guardOf(w, h)
+    if (!guard) { all.push(h); continue }
+    all.push({ ...h, amount: h.amount * (1 - TRAITS.guardPart) }, { ...h, target: guard, amount: h.amount * TRAITS.guardPart, mark: false })
+  }
+  for (const h of all) {
     const foe = w.players[other(h.from)]
     const hp = h.target ? h.target.hp : foe.baseHp
     const dealt = Math.max(0, Math.min(h.amount, hp))
@@ -212,6 +220,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
     foe.tally.takenFromWeapon[h.weapon] = (foe.tally.takenFromWeapon[h.weapon] ?? 0) + dealt
     if (h.air) foe.tally.lostToAir += dealt
     if (h.burn) continue
+    if (h.mark && h.target) mark(w, h.target)
     if (h.shove && h.target) shove(h.target, h.shove)
     if (h.weapon === 'drill' && h.target && !h.target.boss) h.target.heldUntil = w.time + TRAITS.hold
     w.events.push({
@@ -220,8 +229,9 @@ export function resolveHits(w: World, hits: Hit[]): void {
     })
   }
   for (const u of w.units) if (u.hp <= 0) {
-    w.events.push({ t: 'death', id: u.id, side: u.side, pos: { ...u.pos }, air: u.stats.air, watt: u.stats.watt, leg: u.leg })
     if (u.leg === 'beetle') w.wrecks.push({ id: u.id, at: w.time + TRAITS.crashTime, from: u.side, slot: u.slot, pos: { ...u.pos } })
+    if (becomeTurret(w, u)) continue
+    w.events.push({ t: 'death', id: u.id, side: u.side, pos: { ...u.pos }, air: u.stats.air, watt: u.stats.watt, leg: u.leg, marked: w.time < u.markedUntil })
   }
   w.units = w.units.filter(u => u.hp > 0)
   const [a, b] = w.players

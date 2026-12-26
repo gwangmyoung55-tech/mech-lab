@@ -54,7 +54,7 @@ function unjam(w: World, u: Unit): void {
 /** 같은 층(지상끼리, 공중끼리)의 유닛이 겹치지 않게 밀어낸다. */
 export function separate(w: World): void {
   const nudge = (u: Unit, dx: number, dy: number) => {
-    if (pinned(w, u) || u.hop || u.dug) return
+    if (pinned(w, u) || u.hop || u.dug || u.turretUntil) return
     const p = clampToMap(w.map, { x: u.pos.x + dx, y: u.pos.y + dy })
     if (u.stats.air || !isBlocked(w.map, p.x, p.y)) u.pos = p
   }

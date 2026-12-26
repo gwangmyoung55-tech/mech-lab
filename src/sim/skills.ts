@@ -1,5 +1,6 @@
+import { isTurret } from './bodies.ts'
 import { settle } from './legs.ts'
-import { isVisible } from './vision.ts'
+import { spotted } from './vision.ts'
 import { other, rallyPoint, SP_LIMIT, WATT_MAX, wattRate, type Command, type Side, type SkillId, type Vec, type World } from './world.ts'
 
 export const SKILLS: Record<SkillId, { name: string; watt: number; sp: number; radius: number; desc: string }> = {
@@ -29,9 +30,9 @@ export function skillProblem(w: World, side: Side, cmd: SkillCommand): string | 
     if (w.time < p.wattPausedUntil) return '충전이 멈춘 동안에는 다시 쓸 수 없어요.' // 이어 쓰면 와트가 무한해진다
     return WATT_MAX - p.watt < 1 ? '와트가 이미 가득해요.' : null
   }
-  if (cmd.skill === 'refund') return w.units.some(u => u.side === side && cmd.units?.includes(u.id)) ? null : '환급할 유닛을 먼저 선택하세요.'
-  if (cmd.skill === 'recall') return at && w.units.some(u => u.side === side && near(u.pos, at, r)) ? null : '범위 안에 내 유닛이 없어요.'
-  return at && w.units.some(u => u.side !== side && near(u.pos, at, r) && isVisible(w, side, u.pos)) ? null : '범위 안에 보이는 적이 없어요.'
+  if (cmd.skill === 'refund') return w.units.some(u => u.side === side && !isTurret(u) && cmd.units?.includes(u.id)) ? null : '환급할 유닛을 먼저 선택하세요.'
+  if (cmd.skill === 'recall') return at && w.units.some(u => u.side === side && !isTurret(u) && near(u.pos, at, r)) ? null : '범위 안에 내 유닛이 없어요.'
+  return at && w.units.some(u => u.side !== side && near(u.pos, at, r) && spotted(w, side, u)) ? null : '범위 안에 보이는 적이 없어요.'
 }
 
 /** 쓸 수 없으면 아무것도 바꾸지 않고 false를 돌려준다. */
@@ -45,12 +46,12 @@ export function useSkill(w: World, side: Side, cmd: SkillCommand): boolean {
     p.watt = WATT_MAX
     p.wattPausedUntil = w.time + (filled / wattRate(w, side)) * 1.3
   } else if (cmd.skill === 'refund') {
-    const mine = w.units.filter(u => u.side === side && cmd.units?.includes(u.id))
+    const mine = w.units.filter(u => u.side === side && !isTurret(u) && cmd.units?.includes(u.id))
     at = { ...mine[0].pos }
     p.watt = Math.min(WATT_MAX, p.watt + mine.reduce((n, u) => n + u.stats.watt, 0) * 0.6)
     w.units = w.units.filter(u => !mine.includes(u))
   } else if (cmd.skill === 'recall') {
-    const mine = w.units.filter(u => u.side === side && near(u.pos, at, s.radius))
+    const mine = w.units.filter(u => u.side === side && !isTurret(u) && near(u.pos, at, s.radius))
     for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = null; u.heldUntil = 0; u.hop = u.leap = u.knock = null; u.dug = false; u.still = 0; settle(u) }
   } else {
     const foes = w.units.filter(u => u.side === other(side) && near(u.pos, at, s.radius))

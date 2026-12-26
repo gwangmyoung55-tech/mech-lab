@@ -31,10 +31,11 @@ export const defaultSave = (): Save => ({
 
 function cleanBuild(x: unknown, owned: string[]): Build | null {
   if (typeof x !== 'object' || x === null) return null
-  const { leg, body, weapon, support } = x as Record<string, unknown>
+  const { leg, body, weapon, support, support2 } = x as Record<string, unknown>
   if (typeof leg !== 'string' || typeof body !== 'string' || typeof weapon !== 'string') return null
   const b: Build = { leg, body, weapon }
   if (typeof support === 'string') b.support = support
+  if (typeof support2 === 'string' && owned.includes(support2) && assemble({ ...b, support2 }).ok) b.support2 = support2
   return Object.values(b).every(id => owned.includes(id)) && assemble(b).ok ? b : null
 }
 

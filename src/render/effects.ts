@@ -104,6 +104,11 @@ export class Effects {
   /** 방어에 막혀 튕김. 쏜 쪽으로 되돌아 튀는 차가운 색 불꽃 */
   bounce(at: THREE.Vector3, aim: number): void { this.sparks(at, aim + Math.PI, 7, 0x3f8fe0, 5.5, 0.8, 0.055); this.flash(at, 0.2, 0xffffff, 0.07) }
 
+  /** 방패에 막힌 자리의 물결. aim은 쏜 쪽 방향 */
+  guard(at: THREE.Vector3, aim: number): void { const p = at.clone().add(new THREE.Vector3(Math.sin(aim) * 0.85, 0, Math.cos(aim) * 0.85)); this.flash(p, 0.4, 0xbfeaff, 0.12); this.sparks(p, aim, 6, 0x7fd0ff, 4, 1.2, 0.045) }
+  /** 고치는 동안 떠오르는 초록 반짝임 */
+  mend(at: THREE.Vector3, dt: number): void { if (Math.random() < dt * 14) this.add(at.clone().add(new THREE.Vector3(rand(-0.4, 0.4), rand(-0.4, 0.3), rand(-0.4, 0.4))), new THREE.Vector3(0, rand(0.6, 1.1), 0), 0x57e07a, 0.6, rand(0.07, 0.12), { spin: 4 }) }
+
   /** power 0–1: 싼 유닛의 작은 폭발부터 기지의 큰 폭발까지 */
   explode(at: THREE.Vector3, power: number, color: number): void {
     const size = 0.7 + power * 1.3

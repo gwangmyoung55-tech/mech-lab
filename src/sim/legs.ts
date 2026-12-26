@@ -20,7 +20,7 @@ export function settle(u: Unit): void { u.dash = null; u.sway = null }
 
 const length = (from: Vec, path: Vec[]): number => path.reduce((n, p, i) => n + gap(i ? path[i - 1] : from, p), 0)
 /** 폭 0.6의 유닛이 설 수 있는 자리인지 */
-const free = (w: World, p: Vec): boolean => ![[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([x, y]) => isBlocked(w.map, p.x + x, p.y + y))
+export const free = (w: World, p: Vec): boolean => ![[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([x, y]) => isBlocked(w.map, p.x + x, p.y + y))
 
 /** 바위를 넘는 편이 많이 짧으면 u.path를 뛰어넘는 길로 바꾸고, 내릴 곳을 u.leap에 적는다. */
 export function planLeap(w: World, u: Unit, from: Vec): void {
@@ -97,7 +97,7 @@ function rush(w: World, u: Unit, hits: Hit[]): boolean {
 
 /** 들이받힌 유닛을 민다. 큰 유닛과 박힌 꽃게, 떠 있는 메뚜기는 밀리지 않는다. */
 export function shove(u: Unit, dir: Vec): void {
-  if (!u.boss && !u.dug && !u.hop) u.knock = { x: dir.x, y: dir.y, left: TRAITS.dashPush }
+  if (!u.boss && !u.dug && !u.hop && !u.turretUntil) u.knock = { x: dir.x, y: dir.y, left: TRAITS.dashPush }
 }
 function slide(w: World, u: Unit): void {
   const k = u.knock!, d = Math.min(k.left, 0.375), p = clampToMap(w.map, { x: u.pos.x + k.x * d, y: u.pos.y + k.y * d })
@@ -153,6 +153,7 @@ export function busy(w: World, u: Unit, hits: Hit[]): boolean {
 
 /** go는 이번 틱에 움직이려 하는지. 다리마다 걷고, 멈추고, 물러난다. */
 export function move(w: World, u: Unit, go: boolean): void {
+  if (u.turretUntil) return
   if (go) u.sway = null
   if (u.leg === 'crab') {
     if (!go || !u.path.length) {

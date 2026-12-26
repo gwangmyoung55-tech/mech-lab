@@ -7,7 +7,7 @@ import { assemble, type Build } from '../src/sim/assembly.ts'
 import { createMatch } from '../src/sim/match.ts'
 import { skillProblem } from '../src/sim/skills.ts'
 import { isVisible } from '../src/sim/vision.ts'
-import { BASE_HP, step } from '../src/sim/world.ts'
+import { BASE_HP, step, unitsUsed } from '../src/sim/world.ts'
 import { matchProblem } from '../src/ui/labels.ts'
 import { deck, put, SCOUT } from './helpers.ts'
 
@@ -31,7 +31,7 @@ test('좁은 시야는 유닛과 기지의 시야를 60%로 줄인다', () => {
 test('유닛은 양쪽 모두 8기까지만 만든다', () => {
   const { w } = make('small')
   for (let i = 0; i < 12; i++) { for (const p of w.players) p.watt = 1000; step(w, [[{ t: 'produce', slot: 0 }], [{ t: 'produce', slot: 0 }]]) }
-  for (const side of [0, 1]) expect(w.units.filter(u => u.side === side)).toHaveLength(8)
+  for (const side of [0, 1] as const) expect(unitsUsed(w, side)).toBe(8)
 })
 test('스킬 없음에서는 이유를 알려 주고, 상대도 쓰지 않는다', () => {
   const { w, foe } = make('noskill')

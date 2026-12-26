@@ -133,6 +133,8 @@ const SUPPORT_SHAPE: Record<string, (size: Size) => Shape[]> = {
   scope: ({ h }) => [cyl(0.02, 0.02, 0.4, -0.14, h + 0.18, -0.18, DARK), cyl(0.09, 0.06, 0.24, -0.14, h + 0.4, -0.12, GLASS, FWD)],
 }
 
+/** 보초 쌍둥이 한 기의 크기(배) */
+export const TWIN = 0.8
 export const MECH_MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
 const cache = new Map<string, THREE.BufferGeometry>()
 /** 조각을 합쳐 축 기준으로 옮긴 모양. 같은 조합끼리는 함께 쓴다. */
@@ -190,13 +192,13 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   if (!b.body && !b.weapon && !b.support) return root
   const size = BODY_SIZE[b.body ?? ''] ?? { h: 0.2, half: 0.2, back: 0.2 }
   const upper = group('upper', leg ? LEG_TOP[leg] : 0.5)
-  const body = b.body && BODIES[b.body] ? b.body : '', weapon = b.weapon && WEAPONS[b.weapon] ? b.weapon : '', support = b.support && SUPPORTS[b.support] ? b.support : ''
+  const body = b.body && BODIES[b.body] ? b.body : '', weapon = b.weapon && WEAPONS[b.weapon] ? b.weapon : '', supports = [b.support, b.support2].filter((id): id is string => !!id && !!SUPPORTS[id])
   const gun = weapon ? WEAPON_PIECES[weapon](size, main, dark) : null, drawn = (id: string) => !!id && !hasModel(id)
   const torso = [
     ...(drawn(body) ? BODY_SHAPE[body](main, dark) : []), ...(gun && drawn(weapon) ? gun.fixed : []),
-    ...(drawn(support) ? SUPPORT_SHAPE[support](size) : []),
+    ...supports.filter(drawn).flatMap(id => SUPPORT_SHAPE[id](size)),
   ]
-  const key = [body, ...[body, weapon, support].map(id => (drawn(id) ? id : ''))].join('/')
+  const key = [body, ...[body, weapon, ...supports].map(id => (drawn(id) ? id : ''))].join('/')
   if (torso.length) add(upper, 'torso', [0, 0, 0], key, () => torso)
   if (gun && drawn(weapon)) for (const p of gun.pieces) add(upper, p.name, p.at, key, () => p.shapes)
   if (hasModel(body)) attachModel(own(upper, 'torso', [0, 0, 0]), body, main, 0, 0, 0)
@@ -211,7 +213,7 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
       if (pair) attachModel(g, weapon, main, -x, 0, 0, true)
     }
   }
-  if (hasModel(support)) {
+  for (const support of supports.filter(hasModel)) {
     const { at: [x, y, z], pair } = ANCHOR[support](size), g = own(upper, 'torso', [0, y, z])
     attachModel(g, support, main, x, 0, 0)
     if (pair) attachModel(g, support, main, -x, 0, 0, true)

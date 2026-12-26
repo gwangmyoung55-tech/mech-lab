@@ -28,6 +28,7 @@ const flows = {
     await page.click('[data-slot="3"]')
     assert.match(await page.textContent('.note'), /골라 주세요/)
     assert.match(await page.textContent('[data-part=hopper] strong'), /뛰어넘어요/)
+    await page.click('[data-kind=body]'); assert.match(await page.textContent('[data-part=watchtower] strong'), /포탑/); await page.click('[data-kind=leg]')
     await page.click('[data-part=crab]'); await page.click('[data-kind=body]'); await page.click('[data-part=sentry]')
     await page.click('[data-kind=weapon]')
     assert.match(await page.textContent('[data-part=drill] strong'), /붙잡고/)

@@ -3,7 +3,7 @@ export type PartKind = 'leg' | 'body' | 'weapon' | 'support'
 
 interface Base { name: string; watt: number; desc: string }
 export interface Leg extends Base { load: number; speed: number; hp: number; armor: number; attackBonus?: number; air?: boolean; trait: string }
-export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number }
+export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number; trait: string }
 export interface Weapon extends Base {
   mount: Mount; weight: number; attack: number; interval: number; minRange: number; range: number
   splash: number; pierce: number; hitsGround: boolean; hitsAir: boolean
@@ -25,12 +25,12 @@ export const LEGS: Record<string, Leg> = {
   beetle: { name: '풍뎅이', load: 65, watt: 210, speed: 80, hp: 90, armor: 3, air: true, trait: '격추되면 떨어져 터져요', desc: '많이 싣는 비행체' },
 }
 export const BODIES: Record<string, Body> = {
-  sentry: { name: '보초', mount: 'arm', weight: 15, hp: 220, sight: 9, armor: 2, watt: 70, desc: '값싼 기본 몸통' },
-  shield: { name: '방패', mount: 'arm', weight: 35, hp: 520, sight: 7, armor: 14, watt: 190, desc: '가장 단단한 몸통' },
-  herald: { name: '전령', mount: 'shoulder', weight: 10, hp: 160, sight: 13, armor: 0, watt: 60, desc: '멀리 보는 정찰 몸통' },
-  porter: { name: '장사', mount: 'shoulder', weight: 25, hp: 380, sight: 8, armor: 6, watt: 130, desc: '균형 잡힌 몸통' },
-  watchtower: { name: '망루', mount: 'tower', weight: 10, hp: 180, sight: 10, armor: 0, watt: 80, desc: '포를 얹기 좋은 가벼운 몸통' },
-  granary: { name: '곳간', mount: 'tower', weight: 35, hp: 620, sight: 7, armor: 8, watt: 200, desc: '체력이 가장 높은 몸통' },
+  sentry: { name: '보초', mount: 'arm', weight: 15, hp: 220, sight: 9, armor: 2, watt: 70, trait: '둘이 한 조로 나와요', desc: '값싼 기본 몸통' },
+  shield: { name: '방패', mount: 'arm', weight: 35, hp: 520, sight: 7, armor: 14, watt: 190, trait: '뒤의 아군을 막아 줘요', desc: '가장 단단한 몸통' },
+  herald: { name: '전령', mount: 'shoulder', weight: 10, hp: 160, sight: 13, armor: 0, watt: 60, trait: '맞힌 적을 계속 보여 줘요', desc: '멀리 보는 정찰 몸통' },
+  porter: { name: '장사', mount: 'shoulder', weight: 25, hp: 380, sight: 8, armor: 6, watt: 130, trait: '보조 부품을 둘 달아요', desc: '균형 잡힌 몸통' },
+  watchtower: { name: '망루', mount: 'tower', weight: 10, hp: 180, sight: 10, armor: 0, watt: 80, trait: '부서져도 포탑으로 남아요', desc: '포를 얹기 좋은 가벼운 몸통' },
+  granary: { name: '곳간', mount: 'tower', weight: 35, hp: 620, sight: 7, armor: 8, watt: 200, trait: '다친 아군을 고쳐요', desc: '체력이 가장 높은 몸통' },
 }
 export const WEAPONS: Record<string, Weapon> = {
   drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
@@ -40,7 +40,7 @@ export const WEAPONS: Record<string, Weapon> = {
   sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },
   mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 60, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, trait: '떨어진 자리가 불타요', desc: '뭉친 지상 유닛을 공격' },
 }
-/** 무기와 다리 고유 행동의 수치. 거리는 칸, 시간은 초 */
+/** 부품 고유 행동의 수치. 거리는 칸, 시간은 초 */
 export const TRAITS = {
   /** 드릴주먹이 붙잡는 시간 */
   hold: 1,
@@ -66,6 +66,16 @@ export const TRAITS = {
   sway: 1.2, swayEvery: 1,
   /** 격추된 풍뎅이가 떨어지는 시간, 반지름, 피해 */
   crashTime: 0.6, crashRadius: 1.5, crashDamage: 80,
+  /** 보초 한 기의 체력과 공격(배) */
+  twinPart: 0.6,
+  /** 방패가 지켜 주는 거리, 앞쪽 각도(도), 대신 받는 피해(배) */
+  guardReach: 2, guardArc: 120, guardPart: 0.7,
+  /** 전령의 표식이 남는 시간 */
+  markTime: 6,
+  /** 망루가 포탑으로 버티는 시간과 체력(배) */
+  turretTime: 6, turretHp: 0.3,
+  /** 곳간이 고치는 거리와 초당 회복 */
+  healReach: 4, healRate: 12,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },

@@ -6,7 +6,7 @@ import { createPreview } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { testFire, type Fired } from '../sim/testfire.ts'
 import type { Sound } from '../sound.ts'
-import { compare, problem, targetChange, weightOf, withRo } from './compare.ts'
+import { compare, problem, swap, targetChange, weightOf, withRo } from './compare.ts'
 import { buildName, matchProblem, NOT_SAVED, roleOf } from './labels.ts'
 import { mountVolume } from './volume.ts'
 
@@ -37,6 +37,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
   mountVolume($('.vol'), sound)
   $('header .num').textContent = `부품 ${save.owned.length} / ${TOTAL}`
 
+  const worn = (id: string): boolean => draft[kind] === id || (kind === 'support' && draft.support2 === id)
   const renderParts = () => {
     $('.tabs').innerHTML = KINDS.map(([k, n]) => `<button role="tab" data-kind="${k}" aria-selected="${k === kind}">${n}</button>`).join('')
     $('.plist').innerHTML = Object.entries(PARTS[kind]).map(([id, p]) => {
@@ -44,27 +45,27 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
       const need = kind === 'body' ? WEAPONS[draft.weapon ?? '']?.mount : kind === 'weapon' ? BODIES[draft.body ?? '']?.mount : undefined
       const clash = !!mount && !!need && mount !== need
       const tag = [mount && MOUNT_NAME[mount], `와트 ${p.watt}`].filter(Boolean).join(' · ')
-      return `<button class="part${clash ? ' clash' : ''}" data-part="${id}" aria-pressed="${draft[kind] === id}" ${locked ? 'disabled' : ''}>
+      return `<button class="part${clash ? ' clash' : ''}" data-part="${id}" aria-pressed="${worn(id)}" ${locked ? 'disabled' : ''}>
         <b>${locked ? '🔒 ' : ''}${p.name}</b><i>${tag}</i>${'trait' in p ? `<strong>${p.trait}</strong>` : ''}<small>${'trait' in p ? '' : `${p.desc}<br>`}${locked ? '전투에서 이기면 열려요' : facts(kind, id)}</small></button>`
     }).join('')
   }
   /** hover가 있으면 그 부품으로 바꿨을 때의 모습과 차이를 보여 준다. */
   const renderStats = (hover?: string) => {
-    const next = hover && draft[kind] !== hover ? { ...draft, [kind]: hover } : null, d = next ?? draft
+    const next = hover && !worn(hover) ? swap(draft, kind, hover) : null, d = next ?? draft
     const bad = problem(d), r = bad === null ? assemble(d as Build) : null, load = LEGS[d.leg ?? '']?.load ?? 0, weight = weightOf(d)
     const pct = (v: number, max: number) => Math.min(100, (v / max) * 100), n = (v: number) => String(Math.round(v * 100) / 100)
-    let html = next ? `<p class="trying"><b>${withRo(PARTS[kind][hover!].name)}</b> 바꾸면</p>` : ''
+    let html = next ? `<p class="trying"><b>${withRo(PARTS[kind][hover!].name)}</b> 바꾸면</p>${kind === 'support' && next.support2 ? '<p>장사는 보조 부품을 둘 달아요.</p>' : ''}${draft.support2 && !next.support2 ? `<p class="down">둘째 보조 부품(${PARTS.support[draft.support2].name})이 빠져요.</p>` : ''}` : ''
     html += `<div class="row load"><span>하중</span><div class="bar${weight > load ? ' over' : ''}"><i style="width:${load ? pct(weight, load) : 0}%"></i></div><span>${weight}/${load || '–'}</span></div>`
     if (r?.ok) {
       const s = r.stats, aim = s.hitsGround && s.hitsAir ? '지상과 공중을 모두 공격해요.' : s.hitsAir ? '공중만 공격할 수 있어요.' : '지상만 공격할 수 있어요.'
       for (const x of compare(draft, d)) {
-        const value = x.good !== null && x.from !== null ? `${n(x.from)} → ${n(x.to)}` : x.key === 'interval' ? (s.fastest < s.interval ? `${s.interval} → ${s.fastest}초` : `${x.to}초`) : x.key === 'attack' && s.salvo > 1 ? `${n(s.attack)}×${s.salvo}` : x.key === 'range' && s.minRange ? `${s.minRange}–${s.range}` : n(x.to)
+        const value = x.good !== null && x.from !== null ? `${n(x.from)} → ${n(x.to)}` : x.key === 'interval' ? (s.fastest < s.interval ? `${s.interval} → ${s.fastest}초` : `${x.to}초`) : x.key === 'attack' && s.salvo > 1 && s.count === 1 ? `${n(s.attack)}×${s.salvo}` : x.key === 'range' && s.minRange ? `${s.minRange}–${s.range}` : n(x.to)
         const mark = x.good === null ? '' : `<em class="${x.good ? 'up' : 'down'}" title="${x.good ? '좋아져요' : '나빠져요'}">${x.delta > 0 ? '+' : '−'}${n(Math.abs(x.delta))} ${x.delta > 0 ? '▲' : '▼'}</em>`
         html += `<div class="row" data-stat="${x.key}"><span>${x.label}</span><div class="bar">${x.good !== null && x.from !== null ? `<i class="was" style="width:${pct(Math.max(x.from, x.to), x.max)}%"></i>` : ''}<i style="width:${pct(x.good === null ? x.to : Math.min(x.from!, x.to), x.max)}%"></i></div><span>${value}</span>${next ? `<span>${mark || '–'}</span>` : ''}</div>`
       }
       const change = targetChange(draft, d)
       html += change ? `<p class="${change.good ? 'up' : 'down'}">${change.text}</p>`
-        : `<p>${s.air ? '공중 유닛이에요. ' : ''}${aim}${s.range > s.sight ? ' 시야보다 멀리 쏘니 앞에서 비춰 줄 유닛이 필요해요.' : ''}${s.pierce ? ` 상대 방어를 ${s.pierce}까지 무시해요.` : ''}</p>`
+        : `<p>${s.air ? '공중 유닛이에요. ' : ''}${aim}${s.range > s.sight ? ' 시야보다 멀리 쏘니 앞에서 비춰 줄 유닛이 필요해요.' : ''}${s.count > 1 ? ' 두 기가 함께 나와서 체력과 공격은 둘을 합친 값이에요.' : ''}${s.pierce ? ` 상대 방어를 ${s.pierce}까지 무시해요.` : ''}</p>`
     } else if (next) html += `<p class="down">${bad}</p>`
     const el = $('.stats')
     el.classList.toggle('cmp', !!next)
@@ -123,8 +124,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     if (d.kind || d.slot || d.foe || d.act === 'clear') sound.play('select')
     if (d.kind) kind = d.kind as PartKind
     else if (d.part) {
-      if (kind === 'support' && draft.support === d.part) delete draft.support
-      else draft[kind] = d.part
+      draft = swap(draft, kind, d.part)
       fired = ''
       sound.play('equip')
       if (problem(draft) === null) { save.deck[slot] = { ...draft } as Build; saved = onChange(save) }

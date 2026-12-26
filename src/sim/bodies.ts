@@ -1,0 +1,89 @@
+import { TRAITS } from '../data/parts.ts'
+import type { Hit } from './combat.ts'
+import { free, settle } from './legs.ts'
+import { clampToMap } from './path.ts'
+import { TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
+
+type BodyAct = Extract<SimEvent, { t: 'body' }>['act']
+const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
+const tell = (w: World, u: Unit, act: BodyAct, from: Vec = u.pos): void => { w.events.push({ t: 'body', act, id: u.id, side: u.side, pos: { ...u.pos }, from: { ...from } }) }
+
+/** 다리를 잃고 포만 남은 망루인지. 명령과 스킬, 유닛 수에서 빠진다. */
+export const isTurret = (u: Unit): boolean => u.turretUntil > 0
+
+// ── 방패 ────────────────────────────────────────────
+
+/** 이 탄을 대신 막아 줄 방패. 쏜 자리에서 볼 때 맞는 아군이 방패 뒤에 있어야 한다. */
+export function guardOf(w: World, h: Hit): Unit | null {
+  const t = h.target
+  if (!t || !h.direct || h.air) return null
+  let best: Unit | null = null, near: number = TRAITS.guardReach
+  for (const s of w.units) {
+    if (s.body !== 'shield' || s === t || s.side !== t.side || s.hp <= 0 || s.hop || s.stats.air !== t.stats.air) continue
+    const d = gap(s.pos, t.pos), front = gap(h.origin, s.pos)
+    if (d > near || d < 1e-6 || front < 1e-6) continue
+    const cos = ((h.origin.x - s.pos.x) * (s.pos.x - t.pos.x) + (h.origin.y - s.pos.y) * (s.pos.y - t.pos.y)) / (d * front)
+    if (cos >= Math.cos((TRAITS.guardArc / 2) * (Math.PI / 180)) - 1e-9) { best = s; near = d }
+  }
+  if (best) tell(w, best, 'guard', h.origin)
+  return best
+}
+
+// ── 전령 ────────────────────────────────────────────
+
+/** 맞은 적에게 표식을 붙인다. 이미 붙어 있으면 시간만 늘린다. */
+export function mark(w: World, u: Unit): void {
+  if (u.markedUntil <= w.time) tell(w, u, 'mark')
+  u.markedUntil = w.time + TRAITS.markTime
+}
+
+// ── 망루 ────────────────────────────────────────────
+
+/** 부서진 망루를 포탑으로 바꾼다. 이미 포탑이었으면 false */
+export function becomeTurret(w: World, u: Unit): boolean {
+  if (u.body !== 'watchtower' || isTurret(u)) return false
+  const fell = u.stats.air
+  settle(u)
+  if (u.hop) u.pos = { ...u.hop.to }
+  if (fell) u.pos = landing(w, u.pos)
+  u.hop = u.leap = u.knock = null; u.dug = false; u.riseAt = 0
+  u.leg = '' // 다리가 없으니 다리의 행동도 없다
+  u.order = { t: 'idle' }; u.path = []; u.chasing = null; u.share = 0
+  u.stats = { ...u.stats, air: false, speed: 0 }
+  u.hp = u.stats.hp * TRAITS.turretHp
+  u.turretUntil = w.time + TRAITS.turretTime
+  u.quietUntil = fell ? w.time + TRAITS.crashTime : 0
+  tell(w, u, 'turret')
+  return true
+}
+/** 바위나 기지 위에서 떨어졌으면 가장 가까운 빈 땅 */
+function landing(w: World, at: Vec): Vec {
+  for (let r = 0; r < 12; r += 0.5) for (let i = 0; i < 16; i++) {
+    const a = (i / 8) * Math.PI, p = clampToMap(w.map, { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r })
+    if (free(w, p)) return p
+  }
+  return at
+}
+/** 시간이 다 된 포탑은 부서진다. */
+export function expire(w: World): void { for (const u of w.units) if (isTurret(u) && w.time >= u.turretUntil - 1e-9) u.hp = 0 }
+
+// ── 곳간 ────────────────────────────────────────────
+
+/** 곳간마다 가까이에서 가장 많이 다친 아군 하나를 고친다. 한 유닛은 한 대만 고친다. */
+export function heal(w: World): void {
+  const taken = new Set<Unit>()
+  for (const g of w.units) {
+    if (g.body !== 'granary') continue
+    const before = g.healing
+    let best: Unit | null = null, score = Infinity
+    for (const u of w.units) {
+      if (u === g || u.side !== g.side || u.hp >= u.stats.hp || isTurret(u) || taken.has(u) || gap(u.pos, g.pos) > TRAITS.healReach) continue
+      const s = u.hp / u.stats.hp - (u.id === before ? 0.05 : 0) // 비슷하게 다친 둘 사이를 오가지 않는다
+      if (s < score) { best = u; score = s }
+    }
+    g.healing = best?.id ?? null
+    if (!best) continue
+    taken.add(best)
+    best.hp = Math.min(best.stats.hp, best.hp + TRAITS.healRate * TICK)
+  }
+}

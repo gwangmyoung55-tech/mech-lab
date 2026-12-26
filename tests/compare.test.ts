@@ -4,7 +4,7 @@ import { compare, problem, targetChange, withRo } from '../src/ui/compare.ts'
 const BASE = { leg: 'biped', body: 'sentry', weapon: 'rapid' }
 const row = (a: object, b: object, key: string) => compare(a, b).find(r => r.key === key)!
 test('체력이 늘면 좋아진 것이다', () => {
-  expect(row(BASE, { ...BASE, body: 'shield' }, 'hp')).toMatchObject({ from: 300, to: 600, delta: 300, good: true })
+  expect(row(BASE, { ...BASE, body: 'shield' }, 'hp')).toMatchObject({ from: 360, to: 600, delta: 240, good: true })
 })
 test('와트는 줄어야 좋아진 것이다', () => {
   expect(row(BASE, { ...BASE, body: 'shield' }, 'watt')).toMatchObject({ delta: 120, good: false })
@@ -17,7 +17,7 @@ test('그대로인 능력치는 좋고 나쁨이 없다', () => {
   expect(row(BASE, { ...BASE, body: 'shield' }, 'speed')).toMatchObject({ delta: 0, good: null })
 })
 test('지금 조합이 덜 됐으면 새 값만 보여 준다', () => {
-  expect(row({ leg: 'biped' }, BASE, 'hp')).toMatchObject({ from: null, to: 300, delta: 0, good: null })
+  expect(row({ leg: 'biped' }, BASE, 'hp')).toMatchObject({ from: null, to: 360, delta: 0, good: null })
 })
 test('새 조합을 만들 수 없으면 비교할 것이 없다', () => {
   for (const next of [{}, { leg: 'biped' }, { ...BASE, weapon: 'mortar' }, { leg: 'dragonfly', body: 'shield', weapon: 'drill' }]) {
