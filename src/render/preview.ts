@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
 import { createRange, FIRE_SECONDS, RANGE_TARGET, type Firing } from '../sim/testfire.ts'
-import { heatOf } from '../sim/combat.ts'
+import { explodes, heatOf } from '../sim/combat.ts'
 import { step, TICK } from '../sim/world.ts'
 import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
@@ -110,7 +110,7 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
         if (e.weapon === 'drill') b.hold(r.clock)
         damage(p.clone().setY(p.y + 0.6), e.amount, e.bounced)
         p.x -= 0.25
-        if (e.bounced) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!['mortar', 'flak'].includes(e.weapon)) { r.fx.impact(p, aim, e.weapon); sound.play('hit') }
+        if (e.bounced) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!explodes(e.weapon)) { r.fx.impact(p, aim, e.weapon); sound.play('hit') }
       } else if (e.t === 'fire') { r.fx.burn(new THREE.Vector3(e.pos.x, 0.03, e.pos.y), e.radius, e.time); sound.play('burn') }
     }
   }

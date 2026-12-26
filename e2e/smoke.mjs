@@ -3,6 +3,9 @@ import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { STARTING_PARTS, UNLOCK_ORDER } from '../src/data/parts.ts'
+
+const TOTAL = STARTING_PARTS.length + UNLOCK_ORDER.length
 
 const load = () => { for (const from of [import.meta.url, 'file:///']) try { return createRequire(from)('playwright') } catch { /* 다음 위치 */ } throw new Error('playwright를 찾을 수 없어요. npm i -D playwright') }
 const { chromium } = load()
@@ -96,7 +99,7 @@ const flows = {
     await page.reload(); await page.waitForSelector('.lab')
     assert.match(await page.textContent('[data-foe=air] .stars'), /☆☆★☆/)
     assert.equal(await page.getAttribute('[data-level=hard]', 'aria-pressed'), 'true')
-    assert.match(await page.textContent('header'), /15 \/ 28/)
+    assert.match(await page.textContent('header'), new RegExp(`15 / ${TOTAL}`))
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
     assert.deepEqual(errors, [])
   },
@@ -127,7 +130,7 @@ const flows = {
   },
   async '저장이 깨져도 시작'(open) {
     const { page, errors } = await open('', () => localStorage.setItem('mech-lab', '{broken'))
-    assert.match(await page.textContent('header'), /12 \/ 28/)
+    assert.match(await page.textContent('header'), new RegExp(`12 / ${TOTAL}`))
     for (const i of [0, 1, 2]) { await page.click(`[data-slot="${i}"]`); await page.click('[data-act=clear]') }
     assert.equal(await page.isDisabled('.start .go'), true)
     assert.match(await page.textContent('.start'), /하나 이상/)

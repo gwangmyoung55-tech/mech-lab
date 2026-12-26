@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
-import { heatOf } from '../sim/combat.ts'
+import { explodes, heatOf } from '../sim/combat.ts'
 import { reach } from '../sim/legs.ts'
 import { isVisible, spotted } from '../sim/vision.ts'
 import { BASE_RADIUS, baseSight, hasBase, type Aim, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
@@ -154,7 +154,7 @@ export class BattleScene {
         if (e.weapon === 'drill' && unit?.size === 1) unit.hold(this.clock)
       }
       if (e.bounced) this.fx.bounce(at, aim)
-      else if (e.weapon !== 'mortar' && e.weapon !== 'flak') this.fx.impact(at, aim, e.weapon) // 포탄은 터지는 효과가 따로 있다
+      else if (!explodes(e.weapon)) this.fx.impact(at, aim, e.weapon) // 포탄은 터지는 효과가 따로 있다
     } else if (e.t === 'death') {
       if (e.side !== this.side && !this.seeUnit(e.id, e.pos)) return
       const at = new THREE.Vector3(e.pos.x, e.air ? AIR_Y : 0.5, e.pos.y), boss = (this.views.get(e.id)?.unit.size ?? 1) > 1

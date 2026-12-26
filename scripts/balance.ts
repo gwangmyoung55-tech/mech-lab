@@ -1,6 +1,7 @@
-// 화면 없이 AI끼리 싸우게 해 밸런스를 점검한다. 사용: npm run balance [-- --decks | --levels | --survival | --supports]
+// 화면 없이 AI끼리 싸우게 해 밸런스를 점검한다. 사용: npm run balance [-- --decks | --levels | --survival | --supports | --weapons [무기 id…]]
 // --survival: 시작 덱이 버티기에서 막아 내는 횟수
 // --supports: 같은 유닛에 보조 부품만 바꿔 서로 싸운 승률. 정찰 유닛은 모두 같다
+// --weapons: 무기마다 어울리는 두 유닛으로 서로 싸운 승률. 무기 id를 적으면 그 무기의 판만 한다
 // --levels: 시작 덱이 난이도별로 이기는 비율과, 어려움 AI가 보통 AI를 이기는 비율
 import { availableParallelism } from 'node:os'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
@@ -10,7 +11,7 @@ import { createController } from '../src/sim/ai.ts'
 import type { Build } from '../src/sim/assembly.ts'
 import { createMatch } from '../src/sim/match.ts'
 import { assemble } from '../src/sim/assembly.ts'
-import { SUPPORTS } from '../src/data/parts.ts'
+import { SUPPORTS, WEAPONS, type Mount } from '../src/data/parts.ts'
 import { createWorld, step, type Side } from '../src/sim/world.ts'
 
 type Army = Style & { deck: (Build | null)[] }
@@ -35,7 +36,17 @@ const equipped = (name: string): Army => {
   const [u, support] = name.split('|')
   return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, { ...UNITS[u], support }, null, null, null, null], cycle: [0, 1, 1, 1], wave: 5 }
 }
-const army = (name: string): Army => name.includes('|') ? equipped(name) : STARTERS[name] ?? ENEMIES[name as EnemyId]
+/** 무기를 비교할 유닛. 형태마다 싸고 가벼운 것과 비싸고 튼튼한 것 */
+const FRAMES: Record<Mount, Omit<Build, 'weapon'>[]> = {
+  arm: [{ leg: 'biped', body: 'sentry' }, { leg: 'track', body: 'shield' }],
+  shoulder: [{ leg: 'biped', body: 'herald', support: S }, { leg: 'track', body: 'porter' }],
+  tower: [{ leg: 'biped', body: 'watchtower', support: S }, { leg: 'crab', body: 'granary' }],
+}
+const armed = (name: string): Army => {
+  const [, weapon] = name.split(':'), [a, b] = FRAMES[WEAPONS[weapon].mount].map(f => ({ ...f, weapon }))
+  return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, a, b, null, null, null], cycle: [0, 1, 2, 1, 2], wave: 5 }
+}
+const army = (name: string): Army => name.startsWith('w:') ? armed(name) : name.includes('|') ? equipped(name) : STARTERS[name] ?? ENEMIES[name as EnemyId]
 
 function play(j: Job): { win: number; time: number } {
   if (j.hold) {
@@ -68,9 +79,12 @@ if (!isMainThread) {
 } else {
   const enemies = Object.keys(ENEMIES), decks = process.argv.includes('--decks')
   const levels = process.argv.includes('--levels'), hold = process.argv.includes('--survival')
-  const supports = process.argv.includes('--supports')
+  const supports = process.argv.includes('--supports'), weapons = process.argv.includes('--weapons')
+  const only = process.argv.slice(2).filter(a => WEAPONS[a]), guns = Object.keys(WEAPONS).filter(id => WEAPONS[id].hitsGround)
   const fits = (u: string) => Object.keys(SUPPORTS).filter(s => assemble({ ...UNITS[u], support: s }).ok).map(s => `${u}|${s}`)
-  const pairs: [string, string, LevelId?][] = supports
+  const pairs: [string, string, LevelId?][] = weapons
+    ? guns.flatMap((a, i) => guns.slice(i + 1).filter(b => !only.length || only.includes(a) || only.includes(b)).map((b): [string, string] => [`w:${a}`, `w:${b}`]))
+    : supports
     ? Object.keys(UNITS).flatMap(u => fits(u).flatMap((a, i, all) => all.slice(i + 1).map((b): [string, string] => [a, b])))
     : hold
     ? LEVEL_IDS.flatMap(l => Object.keys(STARTERS).map((d): [string, string, LevelId] => [d, '버티기', l]))
@@ -79,14 +93,22 @@ if (!isMainThread) {
     : decks
     ? Object.keys(STARTERS).flatMap(d => enemies.map((e): [string, string] => [d, e]))
     : enemies.flatMap((a, i) => enemies.slice(i + 1).map((b): [string, string] => [a, b]))
-  const jobs = pairs.flatMap(([a, b, level]) => Array.from({ length: supports ? 6 : 20 }, (_, i): Job => (level ? { a, b, level, hold, seed: 1 + i, swap: false } : { a, b, seed: 1 + (i >> 1), swap: i % 2 === 1 })))
+  const jobs = pairs.flatMap(([a, b, level]) => Array.from({ length: supports ? 6 : weapons ? 8 : 20 }, (_, i): Job => (level ? { a, b, level, hold, seed: 1 + i, swap: false } : { a, b, seed: 1 + (i >> 1), swap: i % 2 === 1 })))
   const n = Math.max(1, Math.min(8, availableParallelism() - 1))
   const parts = Array.from({ length: n }, (_, k) => jobs.filter((_, i) => i % n === k)).filter(p => p.length)
   const t0 = performance.now()
   const done = (await Promise.all(parts.map(p => new Promise<{ j: Job; r: { win: number; time: number } }[]>((ok, no) => {
     new Worker(new URL(import.meta.url), { workerData: p }).once('message', ok).once('error', no)
   })))).flat()
-  if (supports) {
+  if (weapons) {
+    // 줄은 무기, 칸은 맞붙은 무기. 마지막은 평균
+    console.log(`무기\t${guns.map(g => WEAPONS[g].name.slice(0, 3)).join('\t')}\t평균`)
+    for (const a of only.length ? only : guns) {
+      const row = guns.map(b => { const rs = done.flatMap(({ j, r }) => (j.a === `w:${a}` && j.b === `w:${b}` ? [r.win] : j.a === `w:${b}` && j.b === `w:${a}` ? [1 - r.win] : [])); return rs.length ? rs.reduce((x, y) => x + y, 0) / rs.length : null })
+      const known = row.filter(v => v !== null)
+      console.log(`${WEAPONS[a].name}\t${row.map(v => (v === null ? '–' : (v * 100).toFixed(0))).join('\t')}\t${((known.reduce((x, y) => x + y, 0) / known.length) * 100).toFixed(0)}%`)
+    }
+  } else if (supports) {
     // 줄은 유닛, 칸은 보조 부품. 나머지 보조 부품 모두와 싸운 평균 승률
     const ids = Object.keys(SUPPORTS), total: Record<string, number[]> = {}
     console.log(`유닛\t${ids.map(s => SUPPORTS[s].name).join('\t')}`)

@@ -76,7 +76,7 @@ export type SimEvent =
   | { t: 'body'; act: 'guard' | 'mark' | 'turret'; id: number; side: Side; pos: Vec; from: Vec }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
-export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec }
+export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec }
 export type Fire = { until: number; from: Side; slot: number; pos: Vec }
 /** 떨어지는 중인 풍뎅이 */
 export type Wreck = { id: number; at: number; from: Side; slot: number; pos: Vec }

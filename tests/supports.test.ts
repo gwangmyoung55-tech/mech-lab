@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import * as THREE from 'three'
-import { BODIES, LEGS, STARTING_PARTS, SUPPORTS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
+import { BODIES, LEGS, PARTS, STARTING_PARTS, SUPPORTS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
 import { applyResult, defaultSave, loadSave } from '../src/progress.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { buildMech } from '../src/render/mech.ts'
@@ -77,10 +77,10 @@ test('포탑으로 남은 망루는 수리통으로 회복하지 않는다', () 
   const w = world(), u = put(w, 0, { leg: 'crab', body: 'watchtower', weapon: 'mortar', support: 'repair' }, { x: 10, y: 16 })
   u.hp = 0; run(w, 1); const left = u.hp; run(w, 40); expect(u.hp).toBe(left)
 })
-test('새 부품은 지금 순서 뒤에 열리고, 모든 보조 부품을 얻을 수 있다', () => {
+test('새 보조 부품은 맨 뒤에 열리고, 모든 부품을 얻을 수 있다', () => {
   expect(UNLOCK_ORDER.slice(-6).sort()).toEqual([...NEW].sort())
   for (const id in SUPPORTS) expect([...STARTING_PARTS, ...UNLOCK_ORDER]).toContain(id)
-  expect(new Set([...STARTING_PARTS, ...UNLOCK_ORDER]).size).toBe(28)
+  expect(new Set([...STARTING_PARTS, ...UNLOCK_ORDER]).size).toBe(Object.values(PARTS).reduce((n, t) => n + Object.keys(t).length, 0))
 })
 test('부품을 다 모은 옛 저장도 이기면 새 부품이 열린다', () => {
   const old = { ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.slice(0, 10)], stars: { air: ['normal'], sniper: [], swarm: [] } }

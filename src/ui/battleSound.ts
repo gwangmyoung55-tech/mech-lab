@@ -1,3 +1,4 @@
+import { explodes } from '../sim/combat.ts'
 import { isVisible } from '../sim/vision.ts'
 import type { Side, Vec, World } from '../sim/world.ts'
 import { hear, type Sound } from '../sound.ts'
@@ -8,7 +9,7 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
   const marked = (id: number | null) => w.units.some(u => u.id === id && u.side !== me && w.time < u.markedUntil)
   for (const e of w.events) {
     if (e.t === 'shot') at(e.weapon === 'base' ? 'shot-twin' : `shot-${e.weapon}`, e.from, e.side === me || marked(e.by))
-    else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me || marked(e.target)); else if (e.weapon !== 'mortar' && e.weapon !== 'flak') at('hit', e.to, e.side === me || marked(e.target)) }
+    else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me || marked(e.target)); else if (!explodes(e.weapon)) at('hit', e.to, e.side === me || marked(e.target)) }
     else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me || e.marked)
     else if (e.t === 'body') at(e.act, e.pos, e.side === me || marked(e.id))
     else if (e.t === 'leg') at({ hop: 'hop', land: 'dig', dig: 'dig', dash: 'hop', ram: 'ram', crash: 'blast-big' }[e.act], e.pos, e.side === me)

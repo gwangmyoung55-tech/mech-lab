@@ -208,6 +208,21 @@ const DETAIL = {
     for (const y of [1, -1]) fin(gun, [[0.98, y * 0.05], [1.2, y * 0.12], [1.19, y * 0.05]], 0, STEEL, 0.022)
     vent(root, 0, 0.245, -0.18, 0.08, 0.09, [-H, 0, 0], 4)
   },
+  shotgun(root) {
+    fin(root, [[-0.12, 0.13], [-0.4, 0.2], [-0.18, 0.0]], 0.125, TEAM)
+    vent(root, 0.125, 0.142, -0.03, 0.1, 0.08, [-H, 0, 0], 3)
+  },
+  lance(root) {
+    fin(root, [[-0.16, 0.11], [-0.5, 0.17], [-0.22, -0.02]], 0.115, TEAM)
+    cable(root, [[0.06, -0.04, -0.12], [0.03, -0.1, 0], [0.07, -0.08, 0.14]])
+  },
+  leech(root) {
+    fin(root, [[-0.14, 0.24], [-0.42, 0.34], [-0.22, 0.17]], 0.04, TEAM)
+    cable(root, [[0.11, 0.1, -0.2], [0.17, 0.12, -0.05], [0.09, 0.13, 0.09]], 0.013)
+  },
+  burst(root) {
+    both(s => { fin(root, [[0.0, 0.3], [-0.26, 0.42], [-0.04, 0.12]], s * 0.13, TEAM); cable(root, [[s * 0.18, 0.09, -0.1], [s * 0.14, 0.04, -0.17], [s * 0.05, 0.08, -0.15]], 0.013) })
+  },
   mortar(root) {
     both(s => {
       cable(root, [[s * 0.1, 0.08, -0.13], [s * 0.13, 0.17, -0.2], [s * 0.07, 0.19, -0.1]], 0.013)
@@ -591,6 +606,66 @@ await part('sniper', (root, at) => {
   for (const z of [0.3, 0.55, 0.8]) put(g, 'clamp', cbox(0.075, 0.13 - z * 0.03, 0.035, 0.008), STEEL, 0, 0, z)
   put(g, 'muzzle', cbox(0.085, 0.12, 0.11, 0.014), FRAME, 0, 0, 1.13)
   put(g, 'muzzle_light', cbox(0.095, 0.02, 0.06, 0.004), GLOW, 0, 0, 1.13)
+})
+
+await part('shotgun', (root, at) => {
+  at('joint', cyl(0.07, 0.07, 0.1, 8), STEEL, 0.03, 0, 0, axle)
+  at('receiver', plate([[-0.17, -0.07], [-0.15, 0.08], [0.1, 0.1], [0.16, 0.07], [0.16, -0.08], [-0.08, -0.1]], 0.16), FRAME, 0.12)
+  at('receiver_armor', plate([[-0.2, 0.03], [-0.15, 0.125], [0.08, 0.14], [0.19, 0.09], [0.14, 0.03]], 0.2), TEAM, 0.125)
+  for (const z of [-0.09, -0.04, 0.01, 0.06]) at('shell', cyl(0.018, 0.018, 0.07, 6), AMBER, 0.212, -0.02, z)
+  const g = group(root, 'gun', 0.12, 0, 0)
+  both(s => {
+    put(g, 'barrel', cyl(0.052, 0.052, 0.24, 8), STEEL, s * 0.056, 0, 0.27, FWD)
+    put(g, 'mouth', cyl(0.07, 0.054, 0.07, 8), ARMOR, s * 0.056, 0, 0.4, FWD)
+    put(g, 'bore', cyl(0.045, 0.045, 0.012, 8), GLOW, s * 0.056, 0, 0.434, FWD)
+  })
+  put(g, 'pump', cbox(0.2, 0.06, 0.15), FRAME, 0, -0.065, 0.27)
+  put(g, 'pump_light', cbox(0.206, 0.014, 0.09, 0.004), GLOW, 0, -0.06, 0.27)
+})
+await part('lance', (root, at) => {
+  at('joint', cyl(0.06, 0.06, 0.1, 8), STEEL, 0.03, 0, 0, axle)
+  at('breech', plate([[-0.24, -0.04], [-0.2, 0.06], [0.1, 0.08], [0.18, 0.05], [0.18, -0.05], [-0.1, -0.08]], 0.12), FRAME, 0.11)
+  at('breech_armor', plate([[-0.28, 0.02], [-0.2, 0.1], [0.06, 0.125], [0.22, 0.07], [0.14, 0.02]], 0.16), TEAM, 0.115)
+  both(s => at('piston', cyl(0.018, 0.018, 0.3, 6), STEEL, 0.11 + s * 0.05, -0.075, 0.05, FWD))
+  const g = group(root, 'gun', 0.11, 0, 0)
+  put(g, 'shaft', cyl(0.028, 0.034, 0.5, 6), STEEL, 0, 0, 0.36, FWD)
+  put(g, 'shaft_light', cyl(0.038, 0.038, 0.05, 6), GLOW, 0, 0, 0.4, FWD)
+  for (const z of [0.22, 0.32, 0.5]) put(g, 'collar', cyl(0.056, 0.056, 0.035, 8), FRAME, 0, 0, z, FWD)
+  put(g, 'head', cyl(0.05, 0.07, 0.08, 4), ARMOR, 0, 0, 0.58, FWD)
+  put(g, 'point', cyl(0, 0.055, 0.24, 4), STEEL, 0, 0, 0.73, FWD)
+  for (const a of [0, 1]) put(g, 'barb', cbox(a ? 0.17 : 0.016, a ? 0.016 : 0.17, 0.05, 0.005), GLOW, 0, 0, 0.6)
+})
+await part('leech', (root, at) => {
+  at('mount', cyl(0.06, 0.08, 0.06, 8), STEEL, 0.03, 0.01, 0, OCT)
+  at('beam', cbox(0.17, 0.045, 0.1), STEEL, -0.03, -0.025, 0)
+  at('tank', cyl(0.075, 0.075, 0.2, 10), LIME, 0.04, 0.13, -0.13, FWD)
+  for (const z of [-0.24, -0.13, -0.03]) at('band', cyl(0.092, 0.092, 0.03, 10), FRAME, 0.04, 0.13, z, FWD)
+  at('hood', plate([[-0.22, 0.18], [-0.16, 0.25], [0.04, 0.25], [0.12, 0.17]], 0.14), TEAM, 0.04)
+  const g = group(root, 'gun', 0.04, 0.13, 0)
+  put(g, 'neck', cyl(0.05, 0.07, 0.14, 8), FRAME, 0, 0, 0.08, FWD)
+  put(g, 'cup', cyl(0.095, 0.06, 0.05, 8), ARMOR, 0, 0, 0.17, FWD)
+  put(g, 'orb', new T.IcosahedronGeometry(0.055, 1), LIME, 0, 0, 0.27)
+  for (const a of [0, 1, 2]) { // 빛을 움켜쥔 세 갈래 집게
+    const c = group(g, 'claw'); c.rotation.z = a * PI * 2 / 3
+    put(c, 'finger', plate([[0.16, 0.07], [0.2, 0.125], [0.33, 0.115], [0.43, 0.035], [0.34, 0.075], [0.22, 0.08]], 0.036, 0.007), a ? ARMOR : TEAM)
+  }
+})
+await part('burst', (root, at) => {
+  at('ring', cyl(0.17, 0.2, 0.06, 10), STEEL, 0, 0.02, 0)
+  at('cradle', plate([[-0.16, 0.04], [-0.12, 0.2], [0.04, 0.24], [0.12, 0.05]], 0.12), FRAME)
+  both(s => {
+    at('drum', cyl(0.1, 0.1, 0.09, 10), ARMOR, s * 0.2, 0.18, -0.06, axle)
+    at('drum_light', cyl(0.05, 0.05, 0.1, 8), GLOW, s * 0.2, 0.18, -0.06, axle)
+    at('shield', plate([[0.05, 0.04], [0.0, 0.3], [0.05, 0.32], [0.13, 0.06]], 0.11), TEAM, s * 0.12)
+  })
+  const g = group(root, 'gun', 0, 0.2, 0), t = group(g, 'tilt', 0, 0, 0, -0.35)
+  put(t, 'block', cbox(0.17, 0.17, 0.24, 0.016), FRAME)
+  both(s => { for (const y of [-0.045, 0.045]) {
+    put(t, 'barrel', cyl(0.022, 0.028, 0.46, 6), STEEL, s * 0.046, y, 0.33, FWD)
+    put(t, 'cooler', cyl(0.036, 0.036, 0.08, 6), ARMOR, s * 0.046, y, 0.24, FWD)
+    put(t, 'flash', cyl(0.042, 0.026, 0.07, 6), AMBER, s * 0.046, y, 0.58, FWD)
+  } })
+  put(t, 'roof', plate([[-0.14, 0.08], [-0.1, 0.13], [0.08, 0.13], [0.14, 0.085]], 0.15), TEAM)
 })
 
 // ── 보조장치

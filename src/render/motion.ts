@@ -22,9 +22,11 @@ export type Motion = {
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
 /** 공격 동작의 길이(초). 무기의 공격 간격보다 짧아야 한다. */
-export const RECOIL: Record<string, number> = { drill: 0.55, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8 }
+export const RECOIL: Record<string, number> = { drill: 0.55, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8, shotgun: 0.6, lance: 0.6, leech: 0.4, burst: 0.4 }
 /** 쏠 때 몸 전체가 뒤로 밀리는 거리(칸). 음수는 앞으로 내지르기 */
-export const PUSH: Record<string, number> = { drill: -0.32, sniper: 0.2, twin: 0.04, mortar: 0.03 }
+export const PUSH: Record<string, number> = { drill: -0.32, sniper: 0.2, twin: 0.04, mortar: 0.03, shotgun: 0.12, lance: 0.05, burst: 0.04 }
+/** 쏠 때 포신이 물러나는 거리와 상체가 젖혀지는 각도. 음수는 앞으로 내지르기 */
+const SLIDE: Record<string, [number, number]> = { shotgun: [0.15, 0.12], lance: [-0.24, -0.05], leech: [0.08, 0.04], burst: [0.12, 0.05] }
 
 /** 순식간에 밀렸다가 천천히 돌아온다. */
 export const kick = (since: number, length: number): number => {
@@ -123,6 +125,10 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
     if (a) a.position.y -= k * 0.17
     upper.position.y -= k * 0.1
     if (lower) lower.scale.y = 1 - k * 0.16
+  } else if (SLIDE[weapon]) {
+    const [back, tilt] = SLIDE[weapon]
+    for (const g of [a, b]) if (g) g.position.z -= k * back
+    upper.rotation.x -= k * tilt
   }
 }
 

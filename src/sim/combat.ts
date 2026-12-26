@@ -11,7 +11,7 @@ import {
 } from './world.ts'
 
 type Target = { id: number; pos: Vec; air: boolean; radius: number; unit: Unit | null }
-export type Hit = { from: Side; slot: number | null; weapon: string; air: boolean; target: Unit | null; amount: number; origin: Vec; bounced: boolean; burn?: boolean; /** 방패가 막을 수 있는, 곧게 쏘아 맞힌 탄 */ direct?: boolean; /** 전령이 쏨 */ mark?: boolean; /** 들이받아 미는 방향 */ shove?: Vec }
+export type Hit = { from: Side; slot: number | null; weapon: string; air: boolean; target: Unit | null; amount: number; origin: Vec; bounced: boolean; burn?: boolean; /** 쏜 유닛 */ by?: number; /** 방패가 막을 수 있는, 곧게 쏘아 맞힌 탄 */ direct?: boolean; /** 전령이 쏨 */ mark?: boolean; /** 들이받아 미는 방향 */ shove?: Vec }
 
 const between = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
 export const canHit = (a: UnitStats, targetAir: boolean): boolean => (targetAir ? a.hitsAir : a.hitsGround)
@@ -56,25 +56,31 @@ export function heatOf(w: World, u: Unit): number {
 }
 
 /** 쏜 뒤 닿기까지 걸리는 시간(초). 없으면 바로 맞는다. */
-export const FLIGHT: Record<string, number> = { mortar: 0.4, flak: 0.4 }
+export const FLIGHT: Record<string, number> = { mortar: 0.4, flak: 0.4, burst: 0.3 }
 /** 방어를 뺀 피해가 공격력의 이 비율 이하면 튕긴 것으로 본다. */
 const BOUNCE = 0.4
 /** 한 틱에 이보다 멀리 움직인 표적은 순간이동(소환)한 것이라 탄이 쫓지 않는다. */
 const JUMP = 2
 
-type Shot = Pick<Shell, 'from' | 'slot' | 'weapon' | 'stats' | 'origin' | 'mark'>
+type Shot = Pick<Shell, 'from' | 'slot' | 'weapon' | 'stats' | 'origin' | 'mark' | 'by'>
+/** 날아가 터지는 무기인지. 맞은 자리의 효과와 소리는 터질 때 한 번만 낸다. */
+export const explodes = (weapon: string): boolean => Object.hasOwn(FLIGHT, weapon)
+/** 포물선과 주먹은 방패가 못 막는다. */
+const PASSES_SHIELD = new Set(['mortar', 'drill'])
+/** 산탄은 멀수록 흩어져 약해진다. */
+const closeness = (d: number): number => 1 - (1 - TRAITS.shotLeast) * Math.min(1, Math.max(0, (d - TRAITS.shotNear) / (TRAITS.shotFar - TRAITS.shotNear)))
 
 function strike(w: World, s: Shot, pos: Vec, target: Unit | 'base' | null, hits: Hit[]): void {
   const { attack, pierce, splash, air } = s.stats
-  const direct = s.weapon !== 'mortar' && s.weapon !== 'drill' // 포물선과 주먹은 방패가 못 막는다
+  const direct = !PASSES_SHIELD.has(s.weapon)
   const hit = (unit: Unit | null, falloff: number, straight = false) => {
-    const armor = unit ? unit.stats.armor : BASE_ARMOR
+    const armor = unit ? unit.stats.armor : BASE_ARMOR, extra = s.weapon === 'lance' ? armor * TRAITS.crack : 0
     hits.push({
-      from: s.from, slot: s.slot, weapon: s.weapon, air, target: unit, origin: s.origin, direct: straight, mark: s.mark,
-      amount: damage(attack, pierce, armor, falloff), bounced: damage(attack, pierce, armor) <= attack * BOUNCE,
+      from: s.from, slot: s.slot, weapon: s.weapon, air, target: unit, origin: s.origin, direct: straight, mark: s.mark, by: s.by,
+      amount: damage(attack, pierce, armor, falloff) + extra * falloff, bounced: damage(attack, pierce, armor) <= attack * BOUNCE,
     })
   }
-  if (target) hit(target === 'base' ? null : target, 1, direct)
+  if (target) hit(target === 'base' ? null : target, s.weapon === 'shotgun' ? closeness(between(s.origin, pos) - (target === 'base' ? BASE_RADIUS : 0)) : 1, direct)
   if (s.weapon === 'sniper' && target && target !== 'base') {
     // 표적 뒤로 최대 사거리까지, 같은 층의 적을 한 줄로 꿰뚫는다
     const dx = pos.x - s.origin.x, dy = pos.y - s.origin.y, d = Math.hypot(dx, dy) || 1
@@ -103,7 +109,7 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
   const targets = wide ? [t, ...seen.filter(x => x.id !== t.id && canHit(u.stats, x.air) && inRange(u, x)).sort((a, b) => distance(u, a) - distance(u, b))] : [t]
   const split = u.weapon === 'twin' && targets.length > 1, count = split ? 2 : salvo
   const stats = split ? { ...u.stats, attack: u.stats.attack * TRAITS.split } : u.dug ? { ...u.stats, range: reach(u) } : u.stats
-  const shot: Shot = { from: u.side, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos }, mark: u.body === 'herald' }
+  const shot: Shot = { from: u.side, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos }, mark: u.body === 'herald', by: u.id }
   const aims = Array.from({ length: count }, (_, i): Aim => {
     const x = targets[i % targets.length], base = FLIGHT[u.weapon] ?? 0, flight = base && base + i * TRAITS.stagger, shell = flight ? w.nextId++ : 0
     if (flight) w.shells.push({ ...shot, id: shell, at: w.time + flight, target: x.id, pos: { ...x.pos } })
@@ -210,6 +216,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
     if (!guard) { all.push(h); continue }
     all.push({ ...h, amount: h.amount * (1 - TRAITS.guardPart) }, { ...h, target: guard, amount: h.amount * TRAITS.guardPart, mark: false })
   }
+  const drained = new Map<number, number>()
   for (const h of all) {
     const foe = w.players[other(h.from)]
     const hp = h.target ? h.target.hp : foe.baseHp
@@ -220,6 +227,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
     foe.tally.takenFromWeapon[h.weapon] = (foe.tally.takenFromWeapon[h.weapon] ?? 0) + dealt
     if (h.air) foe.tally.lostToAir += dealt
     if (h.burn) continue
+    if (h.weapon === 'leech' && h.target && h.by) drained.set(h.by, (drained.get(h.by) ?? 0) + dealt * TRAITS.leech)
     if (h.mark && h.target) mark(w, h.target)
     if (h.shove && h.target) shove(h.target, h.shove)
     if (h.weapon === 'drill' && h.target && !h.target.boss) h.target.heldUntil = w.time + TRAITS.hold
@@ -228,6 +236,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
       to: { ...(h.target ? h.target.pos : w.map.bases[other(h.from)]) }, air: !!h.target?.stats.air, amount: h.amount, bounced: h.bounced,
     })
   }
+  for (const u of w.units) if (drained.has(u.id) && u.hp > 0) u.hp = Math.max(u.hp, Math.min(u.stats.hp, u.hp + drained.get(u.id)!))
   for (const u of w.units) if (u.hp <= 0) {
     if (u.leg === 'beetle') w.wrecks.push({ id: u.id, at: w.time + TRAITS.crashTime, from: u.side, slot: u.slot, pos: { ...u.pos } })
     if (becomeTurret(w, u)) continue
@@ -245,6 +254,10 @@ const COUNTER: Record<string, string> = {
   twin: '방어가 높은 몸통이나 사거리가 긴 무기가 좋아요.',
   flak: '지상 유닛을 섞으면 대공미사일이 힘을 못 써요.',
   sniper: '한 줄로 서지 말고, 시야를 밝히는 적부터 잡거나 빠른 유닛으로 파고드세요.',
+  shotgun: '5칸 밖에서 쏘거나 공중 유닛을 써 보세요.',
+  lance: '방어보다 체력이 높은 유닛이나 값싼 유닛 여럿이 좋아요.',
+  leech: '한 기씩 몰아 쏘아 회복할 틈을 주지 마세요.',
+  burst: '유닛을 흩어 놓거나 3칸 안으로 파고드세요.',
   track: '돌진은 3칸 안으로 붙거나 공중 유닛으로 피할 수 있어요.',
   beetle: '풍뎅이는 내 부대 위로 오기 전에 격추하세요.',
   mortar: '불이 붙은 자리에서 비키고, 유닛을 흩어 놓거나 공중 유닛을 써 보세요.',

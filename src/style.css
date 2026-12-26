@@ -29,6 +29,9 @@ h1, h2, p { margin: 0; }
 .tabs button { flex: 1; border-radius: 6px 6px 0 0; border-bottom: 0; background: transparent; }
 .tabs button[aria-selected=true] { background: var(--panel); font-weight: 700; border-color: var(--line); }
 .plist { background: var(--panel); border: 1.5px solid var(--line); border-radius: 0 0 8px 8px; padding: 8px; overflow: auto; flex: 1; display: grid; gap: 6px; align-content: start; }
+/* 무기 목록의 형태별 묶음 */
+.plist h3 { margin: 6px 2px 0; font-size: 13.5px; color: var(--soft); display: flex; justify-content: space-between; }
+.plist h3:first-child { margin-top: 0; }
 .part { text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; padding: 7px 10px; }
 .part b { font-size: 15px; }
 .part small { color: var(--soft); font-size: 12.5px; grid-column: 1 / -1; line-height: 1.4; }

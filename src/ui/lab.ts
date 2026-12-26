@@ -1,6 +1,6 @@
 import { ENEMIES, type EnemyId } from '../data/enemies.ts'
 import { LEVEL_IDS, LEVELS, MODE_IDS, MODES, RULE_IDS, RULES, type LevelId, type Match, type ModeId, type RuleId } from '../data/modes.ts'
-import { BODIES, LEGS, MOUNT_NAME, PARTS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS, type PartKind } from '../data/parts.ts'
+import { BODIES, LEGS, MOUNT_NAME, PARTS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS, type Mount, type PartKind } from '../data/parts.ts'
 import type { Save } from '../progress.ts'
 import { createPreview } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
@@ -41,13 +41,20 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
   const worn = (id: string): boolean => draft[kind] === id || (kind === 'support' && draft.support2 === id)
   const renderParts = () => {
     $('.tabs').innerHTML = KINDS.map(([k, n]) => `<button role="tab" data-kind="${k}" aria-selected="${k === kind}">${n}</button>`).join('')
-    $('.plist').innerHTML = Object.entries(PARTS[kind]).map(([id, p]) => {
+    const card = ([id, p]: [string, (typeof PARTS)[PartKind][string]]) => {
       const locked = !save.owned.includes(id), mount = kind === 'body' ? BODIES[id].mount : kind === 'weapon' ? WEAPONS[id].mount : null
       const need = kind === 'body' ? WEAPONS[draft.weapon ?? '']?.mount : kind === 'weapon' ? BODIES[draft.body ?? '']?.mount : undefined
       const clash = !!mount && !!need && mount !== need
       const tag = [mount && MOUNT_NAME[mount], `와트 ${p.watt}`].filter(Boolean).join(' · ')
       return `<button class="part${clash ? ' clash' : ''}" data-part="${id}" aria-pressed="${worn(id)}" ${locked ? 'disabled' : ''}>
         <b>${locked ? '🔒 ' : ''}${p.name}</b><i>${tag}</i>${'trait' in p ? `<strong>${p.trait}</strong>` : ''}<small>${'trait' in p ? '' : `${p.desc}<br>`}${locked ? '전투에서 이기면 열려요' : facts(kind, id)}</small></button>`
+    }
+    const all = Object.entries(PARTS[kind])
+    // 무기는 종류가 많아 형태별로 묶는다. 지금 몸통에 맞는 묶음이 맨 위에 온다.
+    const fit = BODIES[draft.body ?? '']?.mount, mounts = (Object.keys(MOUNT_NAME) as Mount[]).sort((a, b) => Number(b === fit) - Number(a === fit))
+    $('.plist').innerHTML = kind !== 'weapon' ? all.map(card).join('') : mounts.map(m => {
+      const list = all.filter(([id]) => WEAPONS[id].mount === m)
+      return `<h3>${MOUNT_NAME[m]} <span class="num">${list.filter(([id]) => save.owned.includes(id)).length}/${list.length}</span></h3>${list.map(card).join('')}`
     }).join('')
   }
   /** hover가 있으면 그 부품으로 바꿨을 때의 모습과 차이를 보여 준다. */

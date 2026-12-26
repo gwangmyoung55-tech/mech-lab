@@ -44,6 +44,10 @@ export const WEAPONS: Record<string, Weapon> = {
   flak: { name: '대공미사일', mount: 'shoulder', weight: 15, attack: 12, salvo: 4, interval: 1.2, minRange: 0, range: 9, splash: 0, hitsGround: false, hitsAir: true, pierce: 10, watt: 100, trait: '네 발이 갈라져 쫓아가요', desc: '공중 전용 유도 미사일' },
   sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },
   mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 60, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, trait: '떨어진 자리가 불타요', desc: '뭉친 지상 유닛을 공격' },
+  shotgun: { name: '산탄포', mount: 'arm', weight: 20, attack: 62, interval: 1.4, minRange: 0, range: 5, splash: 0, hitsGround: true, hitsAir: false, pierce: 0, watt: 130, trait: '가까울수록 아파요', desc: '바짝 붙어 쏘는 근접 무기' },
+  lance: { name: '철갑포', mount: 'arm', weight: 18, attack: 28, interval: 1.2, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 40, watt: 130, trait: '단단할수록 잘 뚫어요', desc: '방어가 높은 적을 잡는 무기' },
+  leech: { name: '흡수포', mount: 'shoulder', weight: 18, attack: 36, interval: 1.1, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 130, trait: '준 피해만큼 회복해요', desc: '오래 버티며 싸우는 무기' },
+  burst: { name: '파편포', mount: 'tower', weight: 28, attack: 46, interval: 1.6, minRange: 3, range: 10, splash: 1.5, hitsGround: true, hitsAir: true, pierce: 0, watt: 190, trait: '하늘과 땅을 함께 터뜨려요', desc: '섞여 오는 부대를 상대' },
 }
 /** 부품 고유 행동의 수치. 거리는 칸, 시간은 초 */
 export const TRAITS = {
@@ -59,6 +63,12 @@ export const TRAITS = {
   lineHalf: 0.4, lineDamage: 0.6,
   /** 박격포 불의 반지름, 시간, 초당 피해 */
   fireRadius: 1.5, fireTime: 3, fireDps: 10,
+  /** 산탄포가 온전히 아픈 거리와, 사거리 5칸에서의 피해(배) */
+  shotNear: 2, shotFar: 5, shotLeast: 0.4,
+  /** 철갑포가 상대 방어 1마다 더하는 피해 */
+  crack: 0.5,
+  /** 흡수포가 준 피해 가운데 회복하는 비율 */
+  leech: 0.4,
   /** 메뚜기가 떠 있는 시간, 내린 뒤 못 쏘는 시간, 다음 점프까지, 뛰는 최대 거리, 이만큼 짧아져야 뛴다 */
   hopTime: 0.6, hopRest: 0.5, hopEvery: 4, hopFar: 5, hopSaves: 0.7,
   /** 두발이가 걸으며 쏠 때의 속도(배) */
@@ -98,7 +108,7 @@ export const PARTS = { leg: LEGS, body: BODIES, weapon: WEAPONS, support: SUPPOR
 export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어깨형', tower: '탑형' }
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
-export const UNLOCK_ORDER = ['drill', 'scope', 'dragonfly', 'plate', 'sniper', 'shield', 'track', 'amp', 'granary', 'beetle', 'fin', 'dash', 'repair', 'barrel', 'overheat', 'kit']
+export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'amp', 'granary', 'beetle', 'fin', 'dash', 'repair', 'barrel', 'overheat', 'kit']
 
 export const partName = (id: string): string =>
   (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id

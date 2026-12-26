@@ -84,6 +84,14 @@ const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
 }
 type WeaponShape = { /** 몸통에 붙어 움직이지 않는 부분 */ fixed: Shape[]; pieces: Piece[]; /** 총구 위치(상체 기준) */ muzzles: Rot[] }
 const pair = (f: (s: 1 | -1) => Piece): Piece[] => [f(1), f(-1)]
+type Look = Size & { main: number; dark: number }
+/** 양옆에 하나씩 다는 무기. 모양은 총의 축(양옆 x, 높이 y)을 원점으로 적는다. */
+function mirrored(x: number, y: number, fixed: () => Shape[], gun: () => Shape[], tip: number, apart: boolean): WeaponShape {
+  const at = (s: number, list: Shape[]) => list.map(g => g.translate(s * x, y, 0)), piece = (s: 1 | -1): Piece => ({ name: s > 0 ? 'gunA' : 'gunB', at: [s * x, y, 0], shapes: at(s, gun()) })
+  return { fixed: both(s => at(s, fixed())), pieces: apart ? pair(piece) : [{ name: 'gunA', at: [0, y, 0], shapes: both(s => at(s, gun())) }], muzzles: [[x, y, tip], [-x, y, tip]] }
+}
+const arms = (s: Look, out: number, fixed: () => Shape[], gun: () => Shape[], tip: number) => mirrored(s.half + out, s.h * 0.55, fixed, gun, tip, true)
+const shoulders = (s: Look, out: number, up: number, fixed: () => Shape[], gun: () => Shape[], tip: number) => mirrored(s.half + out, s.h + up, fixed, gun, tip, false)
 const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => WeaponShape> = {
   drill: ({ h, half }, _m, k) => {
     const x = half + 0.12, y = h * 0.55
@@ -124,6 +132,16 @@ const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => 
     fixed: [box(0.38, 0.12, 0.36, 0, h + 0.07, 0, k)],
     pieces: [{ name: 'gunA', at: [0, h + 0.1, 0], shapes: [cyl(0.18, 0.15, 0.56, 0, h + 0.32, 0.12, m, [0.7, 0, 0], 12), cyl(0.2, 0.2, 0.07, 0, h + 0.53, 0.3, DARK, [0.7, 0, 0], 12)] }],
     muzzles: [[0, h + 0.58, 0.34]],
+  }),
+}
+const MORE_WEAPONS: Record<string, (look: Look) => WeaponShape> = {
+  shotgun: s => arms(s, 0.12, () => [box(0.18, 0.18, 0.3, 0, 0, 0, s.dark)], () => [-0.05, 0.05].map(x => cyl(0.06, 0.05, 0.28, x, 0, 0.29, STEEL, FWD, 8)), 0.44),
+  lance: s => arms(s, 0.11, () => [box(0.13, 0.14, 0.36, 0, 0, -0.03, s.dark)], () => [cyl(0.03, 0.03, 0.5, 0, 0, 0.36, STEEL, FWD, 6), cyl(0, 0.06, 0.26, 0, 0, 0.72, PALE, FWD, 4)], 0.84),
+  leech: s => shoulders(s, 0.04, 0.13, () => [cyl(0.08, 0.08, 0.24, 0, 0, -0.13, GREEN, FWD)], () => [cyl(0.09, 0.06, 0.2, 0, 0, 0.1, s.dark, FWD), ball(0.055, 0, 0, 0.27, GREEN)], 0.36),
+  burst: ({ h, main, dark }) => ({
+    fixed: [cyl(0.17, 0.2, 0.08, 0, h + 0.03, 0, dark), ...both(s => [cyl(0.1, 0.1, 0.09, s * 0.2, h + 0.18, -0.06, STEEL, [0, 0, Math.PI / 2])])],
+    pieces: [{ name: 'gunA', at: [0, h + 0.2, 0], shapes: [box(0.18, 0.18, 0.24, 0, h + 0.2, 0, main, [-0.35, 0, 0]), ...both(s => [-0.045, 0.045].map(y => cyl(0.03, 0.03, 0.5, s * 0.05, h + 0.32 + y, 0.32, DARK, [Math.PI / 2 - 0.35, 0, 0], 6)))] }],
+    muzzles: [[0.05, h + 0.41, 0.58], [-0.05, h + 0.41, 0.58]],
   }),
 }
 const SUPPORT_SHAPE: Record<string, (size: Size) => Shape[]> = {
@@ -212,7 +230,7 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   const size = BODY_SIZE[b.body ?? ''] ?? { h: 0.2, half: 0.2, back: 0.2 }
   const upper = group('upper', leg ? LEG_TOP[leg] : 0.5)
   const body = b.body && BODIES[b.body] ? b.body : '', weapon = b.weapon && WEAPONS[b.weapon] ? b.weapon : '', supports = [b.support, b.support2].filter((id): id is string => !!id && !!SUPPORTS[id])
-  const gun = weapon ? WEAPON_PIECES[weapon](size, main, dark) : null, drawn = (id: string) => !!id && !hasModel(id)
+  const gun = weapon ? WEAPON_PIECES[weapon]?.(size, main, dark) ?? MORE_WEAPONS[weapon]({ ...size, main, dark }) : null, drawn = (id: string) => !!id && !hasModel(id)
   const torso = [
     ...(drawn(body) ? BODY_SHAPE[body](main, dark) : []), ...(gun && drawn(weapon) ? gun.fixed : []),
     ...supports.flatMap((id, i) => (drawn(id) ? SUPPORT_SHAPE[id](size).map(s => s.translate(shiftOf(supports, i), 0, 0)) : [])),
