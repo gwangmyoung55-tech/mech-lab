@@ -2,8 +2,8 @@ import { expect, test } from 'vitest'
 import { MAP } from '../src/data/map.ts'
 import { deck, put, run, SCOUT, world } from './helpers.ts'
 
-test('와트는 1초에 10씩 찬다', () => {
-  expect(run(world(), 20).players[0].watt).toBeCloseTo(410)
+test('와트는 1초에 20씩 찬다', () => {
+  expect(run(world(), 20).players[0].watt).toBeCloseTo(420)
 })
 test('와트는 1000을 넘지 않는다', () => {
   const w = world(); w.players[0].watt = 999.9
@@ -13,18 +13,18 @@ test('생산하면 와트가 줄고 유닛이 생긴다', () => {
   const w = run(world(), 1, [{ t: 'produce', slot: 0 }])
   expect(w.units).toHaveLength(1)
   expect(w.units[0]).toMatchObject({ side: 0, slot: 0, hp: 200 })
-  expect(w.players[0].watt).toBeCloseTo(400.5 - 210)
+  expect(w.players[0].watt).toBeCloseTo(401 - 210)
 })
 test('와트가 모자라면 생산하지 않는다', () => {
   const w = world(); w.players[0].watt = 100
   run(w, 1, [{ t: 'produce', slot: 0 }])
   expect(w.units).toHaveLength(0)
-  expect(w.players[0].watt).toBeCloseTo(100.5)
+  expect(w.players[0].watt).toBeCloseTo(101)
 })
 test('빈 칸과 범위 밖 칸은 생산하지 않는다', () => {
   const w = run(world(), 1, [{ t: 'produce', slot: 3 }, { t: 'produce', slot: 99 }])
   expect(w.units).toHaveLength(0)
-  expect(w.players[0].watt).toBeCloseTo(400.5)
+  expect(w.players[0].watt).toBeCloseTo(401)
 })
 test('한 진영은 20기까지만 가진다', () => {
   const w = world()

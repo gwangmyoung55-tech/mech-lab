@@ -7,7 +7,7 @@ import { assemble, type Build } from '../src/sim/assembly.ts'
 import { createMatch } from '../src/sim/match.ts'
 import { skillProblem } from '../src/sim/skills.ts'
 import { isVisible } from '../src/sim/vision.ts'
-import { step } from '../src/sim/world.ts'
+import { BASE_HP, step } from '../src/sim/world.ts'
 import { matchProblem } from '../src/ui/labels.ts'
 import { deck, put, SCOUT } from './helpers.ts'
 
@@ -19,7 +19,7 @@ const FLAK: Build = { leg: 'hopper', body: 'herald', weapon: 'flak' }
 test('와트 2배는 양쪽에 똑같이 적용된다', () => {
   const { w } = make('rich'), before = w.players.map(p => p.watt)
   for (let i = 0; i < 200; i++) step(w, [[], []])
-  expect(w.players.map((p, i) => Math.round(p.watt - before[i]))).toEqual([200, 200])
+  expect(w.players.map((p, i) => Math.round(p.watt - before[i]))).toEqual([400, 400])
 })
 test('좁은 시야는 유닛과 기지의 시야를 60%로 줄인다', () => {
   const { w } = make('fog'), u = put(w, 0, SCOUT, { x: 24, y: 17 }), foe = put(w, 1, SCOUT, { x: 24, y: 17 })
@@ -50,9 +50,9 @@ describe.each(Object.keys(ENEMIES) as EnemyId[])('공중전: %s', id => {
 })
 test('공중전은 양쪽 기지 체력을 줄여 판이 늘어지지 않게 한다', () => {
   const { w } = make('sky', deck(FLY))
-  expect(w.players[0].baseHp).toBeLessThan(3000)
+  expect(w.players[0].baseHp).toBeLessThan(BASE_HP)
   expect(w.players[1].baseHp).toBe(w.players[0].baseHp)
-  expect(make('fog').w.players[0].baseHp).toBe(3000)
+  expect(make('fog').w.players[0].baseHp).toBe(BASE_HP)
 })
 test('공중전에서는 지상 유닛을 만들 수 없다', () => {
   const { w } = make('sky', deck(SCOUT, FLY))

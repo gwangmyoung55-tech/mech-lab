@@ -3,10 +3,10 @@ import { openStorage } from '../src/progress.ts'
 import { buildMech, releaseMechs } from '../src/render/mech.ts'
 import { resolveHits } from '../src/sim/combat.ts'
 import { skillProblem, useSkill } from '../src/sim/skills.ts'
-import type { Mesh } from 'three'
+import type { Mesh, Object3D } from 'three'
 import { put, SCOUT, world } from './helpers.ts'
 
-const hit = (from: 0 | 1, amount: number) => ({ from, slot: 0, weapon: 'twin', air: false, target: null, amount })
+const hit = (from: 0 | 1, amount: number) => ({ from, slot: 0, weapon: 'twin', air: false, target: null, amount, origin: { x: 0, y: 0 }, bounced: false })
 
 test('두 기지가 같은 순간에 부서지면 비긴다', () => {
   for (const [a, b] of [[50, 50], [90, 20], [20, 90]]) {
@@ -54,10 +54,11 @@ test('저장소가 막혔거나 쓸 수 없으면 알 수 있다', () => {
   expect(none.store.getItem('a')).toBe('1')
 })
 
+const meshes = (root: Object3D): Mesh[] => { const out: Mesh[] = []; root.traverse(o => { if ((o as Mesh).isMesh) out.push(o as Mesh) }); return out }
 test('화면을 떠날 때 공용 3D 자원을 모두 놓아준다', () => {
   let freed = 0
   const seen = new Set<unknown>()
-  for (const o of [buildMech(SCOUT, 0), buildMech(SCOUT, 1)]) for (const m of o.children as Mesh[]) for (const r of [m.geometry, m.material as { addEventListener: (t: 'dispose', f: () => void) => void }]) {
+  for (const o of [buildMech(SCOUT, 0), buildMech(SCOUT, 1)]) for (const m of meshes(o)) for (const r of [m.geometry, m.material as { addEventListener: (t: 'dispose', f: () => void) => void }]) {
     if (seen.has(r)) continue
     seen.add(r); (r as { addEventListener: (t: 'dispose', f: () => void) => void }).addEventListener('dispose', () => { freed++ })
   }

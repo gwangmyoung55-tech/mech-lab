@@ -10,8 +10,11 @@ import {
   baseId, hasBase, SP_LIMIT, step, WATT_MAX,
   type Command, type Order, type SkillId, type Unit, type Vec, type World,
 } from '../sim/world.ts'
+import { hear, type Sound } from '../sound.ts'
+import { playEvents } from './battleSound.ts'
 import { roleOf } from './labels.ts'
 import { advance } from './loop.ts'
+import { mountVolume } from './volume.ts'
 
 const SKILL_KEYS: [string, SkillId][] = [['Q', 'charge'], ['W', 'refund'], ['E', 'recall'], ['R', 'root']]
 type Aim = 'attackMove' | 'recall' | 'root'
@@ -20,7 +23,7 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(
 
 export type BattleOptions = { speed: number; foeHp?: number }
 
-export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Match, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1 }): () => void {
+export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Match, sound: Sound, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1 }): () => void {
   const foe = ENEMIES[match.enemy], level = LEVELS[match.level]
   const { w, foe: rival } = createMatch(match, deck.map(b => b && { ...b }), (Math.random() * 2 ** 31) | 0)
   const rule = match.mode === 'special' ? RULES[match.rule] : null
@@ -31,7 +34,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   root.innerHTML = `<div class="battle"><canvas class="overlay"></canvas>
     <div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div><div class="time"><span class="clock"></span><span class="lv">${level.name}${rule ? ` · ${rule.name}` : ''}</span></div>
       ${w.survival ? '<div class="foehp waves"><b></b><span></span></div>' : `<div class="foehp"><div class="hp"><b class="foehpn"></b><span>${foe.name} 기지</span></div><div class="bar"><i class="foehpi"></i></div></div>`}</div>
-    <button class="pausebtn" data-act="pause">일시정지</button><div class="toast" role="status"></div>
+    <button class="pausebtn" data-act="pause">일시정지</button><div class="vol"></div><div class="toast" role="status"></div>
     <div class="hud num"><div class="map"><canvas width="384" height="256" aria-label="미니맵"></canvas></div>
       <div class="build"><div class="watt"><b>와트</b><div class="bar"><i></i></div><span></span></div><div class="deck"></div></div>
       <div class="skills"><div class="sp"><span></span><span class="sel"></span></div><div class="grid"></div></div></div></div>`
@@ -42,6 +45,8 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     $('.go').onclick = onQuit
     return () => { root.innerHTML = '' }
   }
+  mountVolume($('.vol'), sound)
+  scene.onBlast = (_, p) => { if (isVisible(w, ME, p)) sound.play('blast-small', hear(p, { x: scene.focus.x, y: scene.focus.z }, scene.distance)) }
   const overlay = $<HTMLCanvasElement>('.overlay'), og = overlay.getContext('2d')!, mini = $<HTMLCanvasElement>('.map canvas'), mg = mini.getContext('2d')!
   const costs = decks[0].map(b => { const r = b && assemble(b); return r?.ok ? r.stats.watt : 0 })
   $('.build .deck').innerHTML = decks[0].map((b, i) => b
@@ -60,6 +65,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     const t = $('.toast'); t.textContent = s; t.classList.add('on')
     clearTimeout(toastTimer); toastTimer = window.setTimeout(() => t.classList.remove('on'), 1800)
   }
+  const deny = (s: string) => { toast(s); sound.play('denied') }
   const setAim = (a: Aim | null) => {
     aim = a; el.classList.toggle('aiming', !!a)
     for (const b of el.querySelectorAll<HTMLElement>('.skill')) b.setAttribute('aria-pressed', String(b.dataset.skill === a))
@@ -70,20 +76,20 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const produce = (slot: number) => {
     const b = decks[0][slot]
     if (!b) return
-    if (!usable(b)) return toast('이번 규칙에서는 공중 유닛만 만들 수 있어요.')
-    if (mine().length >= cap) return toast(`유닛은 ${cap}기까지 만들 수 있어요.`)
-    if (w.players[ME].watt < costs[slot]) return toast('와트가 모자라요.')
-    queue.push({ t: 'produce', slot })
+    if (!usable(b)) return deny('이번 규칙에서는 공중 유닛만 만들 수 있어요.')
+    if (mine().length >= cap) return deny(`유닛은 ${cap}기까지 만들 수 있어요.`)
+    if (w.players[ME].watt < costs[slot]) return deny('와트가 모자라요.')
+    queue.push({ t: 'produce', slot }); sound.play('produce')
   }
   /** 쓸 수 없으면 이유를 보여 주고 false */
   const cast = (cmd: Extract<Command, { t: 'skill' }>): boolean => {
     const why = skillProblem(w, ME, cmd)
-    if (why) toast(why); else queue.push(cmd)
+    if (why) deny(why); else queue.push(cmd)
     return !why
   }
   const skill = (id: SkillId) => {
     const why = costProblem(w, ME, id)
-    if (why) toast(why)
+    if (why) deny(why)
     else if (id === 'recall' || id === 'root') setAim(aim === id ? null : id)
     else cast({ t: 'skill', skill: id, units: [...selected] })
   }
@@ -275,17 +281,18 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       const r = advance(acc, ((now - last) / 1000) * opt.speed)
       acc = r.acc
       for (let i = 0; i < r.ticks && w.winner === null; i++) {
-        scene.beforeTick(); step(w, [queue, rival(w)]); queue = []; scene.afterTick(decks)
+        step(w, [queue, rival(w)]); queue = []; scene.afterTick(decks)
+        playEvents(sound, w, ME, { x: scene.focus.x, y: scene.focus.z }, scene.distance)
       }
       scroll(dt)
       const alive = new Set(w.units.map(u => u.id))
       for (const id of selected) if (!alive.has(id)) selected.delete(id)
       const hp = w.players[ME].baseHp
-      if (hp < baseHpSeen && w.time - warnedAt > 10) { warnedAt = w.time; toast('기지가 공격받고 있어요!') }
+      if (hp < baseHpSeen && w.time - warnedAt > 10) { warnedAt = w.time; toast('기지가 공격받고 있어요!'); sound.play('alarm') }
       baseHpSeen = hp
-      if (w.survival && w.survival.wave > waveSeen) { waveSeen = w.survival.wave; toast(`${waveSeen}번째 공격! ${w.survival.from}에서 ${w.survival.name}${waveSeen % 5 === 0 ? ', 큰 유닛도 함께' : ''} 와요.`) }
+      if (w.survival && w.survival.wave > waveSeen) { waveSeen = w.survival.wave; toast(`${waveSeen}번째 공격! ${w.survival.from}에서 ${w.survival.name}${waveSeen % 5 === 0 ? ', 큰 유닛도 함께' : ''} 와요.`); sound.play('alarm') }
       if (w.winner !== null) {
-        over = true; setAim(null); drag = null
+        over = true; sound.play('blast-big'); setAim(null); drag = null
         toast(w.winner === 'draw' ? '두 기지가 동시에 부서졌어요.' : w.winner === ME ? '상대 기지를 부쉈어요!' : '기지가 부서졌어요.')
         endTimer = window.setTimeout(() => onEnd(w), 1600)
       }

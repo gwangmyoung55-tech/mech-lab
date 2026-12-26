@@ -30,8 +30,10 @@ npm run dev
 - 난이도는 쉬움, 보통, 어려움, 악몽입니다. 어려움까지는 상대도 같은 조건이거나 불리하고, 악몽만 상대 와트가 30% 빨리 찹니다.
 
 ## 고치기
+- 걸음과 공격 동작: `src/render/motion.ts` · 불꽃과 폭발: `src/render/effects.ts` · 소리 크기: `src/sound.ts`, 파일은 `public/sounds/`
 - 난이도와 규칙: `src/data/modes.ts` · 버티기 공격: `src/sim/survival.ts`
 - 부품 수치: `src/data/parts.ts` · AI 덱과 성향: `src/data/enemies.ts` · 맵: `src/data/map.ts`
+- 부품 모양: 직접 만든 GLB를 `src/models/`에 넣습니다. [만드는 법](src/models/README.md)
 - 규칙은 `src/sim/`에 있고 화면 코드와 분리되어 있습니다.
 
 ## 검사

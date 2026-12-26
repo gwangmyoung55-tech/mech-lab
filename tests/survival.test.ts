@@ -6,7 +6,7 @@ import { assemble } from '../src/sim/assembly.ts'
 import { createMatch } from '../src/sim/match.ts'
 import { WAVE_POOL } from '../src/sim/survival.ts'
 import { isVisible } from '../src/sim/vision.ts'
-import { baseId, step, type World } from '../src/sim/world.ts'
+import { BASE_HP, baseId, step, type World } from '../src/sim/world.ts'
 import { deck, dist, put, SCOUT } from './helpers.ts'
 
 const hold = (level: LevelId = 'normal'): Match => ({ mode: 'survival', level, enemy: 'air', rule: 'rich' })
@@ -75,7 +75,7 @@ test('상대 기지가 없다: 공격할 수도, 쏘지도, 비추지도 않는�
   expect(u.order.t).toBe('idle')
   const go = (n: number, w: World) => { for (let i = 0; i < n; i++) step(w, [[], []]) }
   go(100, w)
-  expect(w.players[1].baseHp).toBe(3000)
+  expect(w.players[1].baseHp).toBe(BASE_HP)
   expect(u.hp).toBe(u.stats.hp)
   expect(isVisible(w, 1, u.pos)).toBe(false)
   expect(dist(u.pos, { x: 38, y: 16 })).toBeLessThan(0.1)

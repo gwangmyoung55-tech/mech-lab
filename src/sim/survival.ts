@@ -38,7 +38,7 @@ export function createSurvival(w: World, scale: number): (w: World) => Command[]
 
   const spawn = () => {
     const n = ++s.wave, { kind, gate } = next, k = kinds[kind], base = firstSlot(kind), at = GATES[gate].at
-    let budget = (200 + 65 * (n - 1)) * scale, room = FOE_CAP - w.units.filter(u => u.side === 1).length
+    let budget = (300 + 100 * (n - 1)) * scale, room = FOE_CAP - w.units.filter(u => u.side === 1).length
     // 자리가 모자라 수를 늘릴 수 없는 뒤쪽 공격은 더 튼튼해진다.
     const tough = 1 + Math.max(0, n - 10) * 0.06
     const put = (slot: number, boss: boolean): boolean => {

@@ -43,7 +43,7 @@ test('대공미사일은 지상과 기지를 공격하지 못한다', () => {
   const w = world(), a = put(w, 0, FLAK, { x: 38, y: 13 }), foe = put(w, 1, WALL, { x: 35, y: 13 })
   run(w, 3, order(a.id, { t: 'attack', target: baseId(1) }))
   expect(foe.hp).toBe(670)
-  expect(w.players[1].baseHp).toBe(3000)
+  expect(w.players[1].baseHp).toBe(4500)
   expect(a.order.t).toBe('idle')
 })
 test('박격포는 뭉친 지상 적을 감쇠로 때리고 공중과 아군은 때리지 않는다', () => {
@@ -52,7 +52,7 @@ test('박격포는 뭉친 지상 적을 감쇠로 때리고 공중과 아군은 
   const near = put(w, 1, SCOUT, { x: 20, y: 13 }), side = put(w, 1, SCOUT, { x: 21, y: 13 })
   const air = put(w, 1, FLYER, { x: 20, y: 13.5 }), ally = put(w, 0, SCOUT, { x: 20, y: 12 })
   for (const u of [near, side, air, ally]) u.cooldown = 99
-  run(w, 1)
+  run(w, 9) // 쏘고 0.4초 뒤에 떨어진다
   expect(200 - near.hp).toBeCloseTo(68)
   expect(200 - side.hp).toBeCloseTo(68 * 0.75)
   expect(air.hp).toBe(200)

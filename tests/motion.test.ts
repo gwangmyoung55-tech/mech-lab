@@ -1,0 +1,118 @@
+import * as THREE from 'three'
+import { expect, test } from 'vitest'
+import { BODIES, LEGS, WEAPONS } from '../src/data/parts.ts'
+import { buildMech } from '../src/render/mech.ts'
+import { follow, MAX_LAG, poseMech, RECOIL, REST, type Follow, type Motion } from '../src/render/motion.ts'
+import { UnitView } from '../src/render/unitView.ts'
+import { TICK } from '../src/sim/world.ts'
+
+const BODY_FOR: Record<string, string> = { arm: 'sentry', shoulder: 'porter', tower: 'watchtower' }
+const pose = (leg: string, weapon: string, m: Partial<Motion>, time = 0): string => {
+  const g = buildMech({ leg, body: BODY_FOR[WEAPONS[weapon].mount], weapon }, 0)
+  poseMech(g, leg, weapon, { ...REST, ...m }, time)
+  g.updateMatrixWorld(true)
+  const out: string[] = []
+  g.traverse(o => { if (o instanceof THREE.Mesh) out.push(o.matrixWorld.elements.map(v => (Math.round(v * 1000) / 1000 || 0).toFixed(3)).join()) })
+  return out.join('|')
+}
+
+test('로봇 하나는 6덩어리를 넘지 않는다', () => {
+  for (const leg in LEGS) for (const body in BODIES) for (const weapon in WEAPONS) {
+    if (BODIES[body].mount !== WEAPONS[weapon].mount) continue
+    let n = 0
+    buildMech({ leg, body, weapon, support: 'plate' }, 0).traverse(o => { if (o instanceof THREE.Mesh) n++ })
+    expect(n).toBeLessThanOrEqual(6)
+  }
+})
+test('다리마다 걸음이 다르다', () => {
+  const walks = Object.keys(LEGS).map(leg => {
+    const still = pose(leg, 'rapid', {}, 0.13)
+    const steps = [0.1, 0.23, 0.36].map(walk => pose(leg, 'rapid', { walk, stride: 1 }, walk))
+    expect(steps.some(s => s !== still), leg).toBe(true)
+    expect(new Set(steps).size, leg).toBeGreaterThan(1)
+    return steps.join('/')
+  })
+  expect(new Set(walks).size).toBe(6)
+})
+test('무기마다 쏘는 순간 움직이고 다음 발사 전에 제자리로 온다', () => {
+  for (const w in WEAPONS) {
+    const rest = pose('biped', w, {})
+    expect(pose('biped', w, { sinceShot: RECOIL[w] * 0.2, shots: 1 }), w).not.toBe(rest)
+    expect(pose('biped', w, { sinceShot: RECOIL[w], shots: 1 }), w).toBe(rest)
+    expect(RECOIL[w]).toBeLessThan(WEAPONS[w].interval)
+  }
+})
+test('속사포는 좌우를 번갈아 쏜다', () => {
+  expect(pose('biped', 'rapid', { sinceShot: 0.04, shots: 1 })).not.toBe(pose('biped', 'rapid', { sinceShot: 0.04, shots: 2 }))
+})
+test('화면 위치는 가장 빠른 유닛도 0.4칸 안에서 따라간다', () => {
+  for (const dt of [1 / 144, 1 / 60, 0.1]) {
+    const s: Follow = { x: 0, y: 0, vx: 0, vy: 0 }
+    for (let t = 0; t < 2; t += dt) {
+      const x = 4.2 * t
+      follow(s, { x, y: 0 }, dt)
+      expect(Math.abs(s.x - x)).toBeLessThanOrEqual(MAX_LAG + 1e-9)
+    }
+  }
+})
+test('출발은 서서히 빨라진다', () => {
+  const s: Follow = { x: 0, y: 0, vx: 0, vy: 0 }
+  follow(s, { x: 0.06, y: 0 }, 1 / 60); const first = s.x
+  follow(s, { x: 0.12, y: 0 }, 1 / 60)
+  expect(s.x - first).toBeGreaterThan(first)
+})
+test('순간이동은 잇지 않고 바로 옮긴다', () => {
+  const v = new UnitView({ leg: 'hopper', body: 'herald', weapon: 'twin' }, 0, { x: 20, y: 10 })
+  v.tick({ x: 4, y: 16 })
+  v.update(1 / 60, 0, 0)
+  expect(v.root.position.x).toBeCloseTo(4)
+  expect(v.root.position.z).toBeCloseTo(16)
+})
+test('반동과 피격 밀림을 더해도 규칙 위치에서 0.4칸을 넘지 않는다', () => {
+  const v = new UnitView({ leg: 'dragonfly', body: 'watchtower', weapon: 'sniper' }, 0, { x: 10, y: 10 })
+  let x = 10, clock = 0
+  for (let i = 0; i < 40; i++) {
+    x += 4.2 * TICK; v.tick({ x, y: 10 })
+    if (i % 5 === 0) { v.fire(Math.PI / 2, clock); v.hit({ x: x + 5, y: 10 }, clock, false) }
+    clock += TICK
+    v.update(TICK, 1, clock)
+    expect(Math.hypot(v.root.position.x - x, v.root.position.z - 10)).toBeLessThanOrEqual(MAX_LAG + 1e-6)
+  }
+})
+test('맞으면 0.1초 동안만 번쩍인다', () => {
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0, { x: 10, y: 10 })
+  const mat = () => { let m: unknown; v.mech.traverse(o => { if (o instanceof THREE.Mesh) m = o.material }); return m }
+  v.update(0.01, 0, 0); const normal = mat()
+  v.hit({ x: 5, y: 10 }, 0, true); v.update(0.01, 0, 0.01)
+  expect(mat()).not.toBe(normal)
+  v.update(0.1, 0, 0.12)
+  expect(mat()).toBe(normal)
+})
+test('디딘 발은 땅에서 미끄러지지 않고 뒤로, 든 발은 앞으로 간다', () => {
+  for (const leg of ['biped', 'crab']) {
+    const g = buildMech({ leg, body: 'sentry', weapon: 'rapid' }, 0)
+    /** 발끝의 앞뒤 위치와 발을 든 높이 */
+    const foot = (walk: number, name: string) => {
+      poseMech(g, leg, 'rapid', { ...REST, walk, stride: 1 }, 0)
+      g.updateMatrixWorld(true)
+      const o = g.getObjectByName(name)!, at = o.userData.at as number[]
+      return { z: o.localToWorld(new THREE.Vector3(0, -0.5, 0)).z, lift: o.position.y - at[1] }
+    }
+    for (let walk = 0; walk < 1.2; walk += 0.05) for (const name of ['legA', 'legB']) {
+      const a = foot(walk, name), b = foot(walk + 0.004, name)
+      if (a.lift > 0.02) expect(b.z, `${leg} ${name} ${walk}`).toBeGreaterThan(a.z - 0.004)
+    }
+  }
+})
+test('쉬지 않고 맞아도 편 색이 보이는 시간이 더 길다', () => {
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0, { x: 10, y: 10 })
+  let white = 0
+  for (let i = 0; i < 200; i++) {
+    v.hit({ x: 5, y: 10 }, i * 0.02, true); v.update(0.02, 0, i * 0.02)
+    let flashed = false
+    v.mech.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial) flashed = true })
+    if (flashed) white++
+  }
+  expect(white).toBeGreaterThan(0)
+  expect(white / 200).toBeLessThan(0.4)
+})

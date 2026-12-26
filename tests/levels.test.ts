@@ -21,7 +21,7 @@ test('난이도는 상대의 와트 속도만 바꾸고 내 와트는 그대로�
     for (let i = 0; i < 200; i++) step(w, [[], []])
     return [w.players[0].watt - a, w.players[1].watt - b].map(n => Math.round(n))
   }
-  expect(LEVEL_IDS.map(rate)).toEqual([[100, 75], [100, 100], [100, 100], [100, 130]])
+  expect(LEVEL_IDS.map(rate)).toEqual([[200, 150], [200, 200], [200, 200], [200, 260]])
 })
 describe.each(IDS)('%s', id => {
   test('어려움 덱도 모두 조립 규칙을 지킨다', () => {

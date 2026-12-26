@@ -1,7 +1,11 @@
 import { expect, test } from 'vitest'
+import * as THREE from 'three'
 import { BODIES, LEGS, STARTING_PARTS, SUPPORTS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
 import { applyResult, defaultSave, loadSave } from '../src/progress.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
+import { buildMech } from '../src/render/mech.ts'
+import { clearPartModels, setPartModel } from '../src/render/models.ts'
+import { compare } from '../src/ui/compare.ts'
 import { put, run, world } from './helpers.ts'
 
 const CRAB: Build = { leg: 'crab', body: 'porter', weapon: 'twin' }
@@ -67,4 +71,17 @@ test('부품을 다 모은 옛 저장도 이기면 새 부품이 열린다', () 
   const s = loadSave({ getItem: () => JSON.stringify(old) } as unknown as Storage)
   expect(s.owned).toHaveLength(22)
   expect(applyResult(s, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 }).unlocked).toEqual([UNLOCK_ORDER[10]])
+})
+test('직접 만든 3D 모델은 새 보조 부품 자리에도 붙는다', () => {
+  for (const id in SUPPORTS) {
+    setPartModel(id, new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1))))
+    let n = 0
+    buildMech({ ...CRAB, support: id }, 0).traverse(o => { if (o.name === 'model') n++ })
+    expect(n).toBeGreaterThan(0)
+    clearPartModels()
+  }
+})
+test('부품을 바꿔 볼 때 공격 간격은 소수 둘째 자리까지만 차이가 난다', () => {
+  const row = compare({ leg: 'crab', body: 'watchtower', weapon: 'sniper' }, { leg: 'crab', body: 'watchtower', weapon: 'sniper', support: 'overheat' }).find(r => r.key === 'interval')!
+  expect(row).toMatchObject({ delta: -0.56, good: true })
 })

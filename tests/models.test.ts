@@ -1,0 +1,125 @@
+import * as THREE from 'three'
+import { afterEach, expect, test, vi } from 'vitest'
+import { buildMech, SIDE_COLOR } from '../src/render/mech.ts'
+import { UnitView } from '../src/render/unitView.ts'
+import { clearPartModels, loadPartModels, setPartModel } from '../src/render/models.ts'
+
+afterEach(() => { clearPartModels(); vi.restoreAllMocks() })
+
+const RED = 0xff0000
+/** 원점에서 +x로 0.1, 위로 0.2 뻗은 상자 */
+function block(name = 'skin', color = RED): THREE.Group {
+  const g = new THREE.BoxGeometry(0.1, 0.2, 0.1).translate(0.05, 0.1, 0)
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ name, color }))
+  return new THREE.Group().add(m)
+}
+const custom = (o: THREE.Object3D): THREE.Mesh[] => {
+  const out: THREE.Mesh[] = []
+  o.traverse(c => { if (c instanceof THREE.Mesh && c.name === 'model') out.push(c) })
+  return out
+}
+const box = (o: THREE.Object3D) => { o.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(o) }
+const colorOf = (m: THREE.Mesh) => (m.material as THREE.MeshLambertMaterial).color.getHex()
+const vertices = (o: THREE.Object3D) => { let n = 0; o.traverse(c => { if (c instanceof THREE.Mesh) n += c.geometry.attributes.position.count }); return n }
+
+/** 삼각형 하나짜리 진짜 GLB 파일 */
+function glb(): Uint8Array {
+  const bin = Buffer.from(new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.2, 0]).buffer)
+  let json = JSON.stringify({
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [0.1, 0.2, 0] }],
+    bufferViews: [{ buffer: 0, byteLength: 36 }], buffers: [{ byteLength: 36 }],
+  })
+  while (json.length % 4) json += ' '
+  const u32 = (...n: number[]) => Buffer.from(new Uint32Array(n).buffer)
+  return Buffer.concat([u32(0x46546c67, 2, 28 + json.length + 36, json.length, 0x4e4f534a), Buffer.from(json), u32(36, 0x004e4942), bin])
+}
+const dataUrl = (b: Uint8Array) => `data:model/gltf-binary;base64,${Buffer.from(b).toString('base64')}`
+
+test('모델이 있는 부품만 바뀌고 나머지는 그대로다', () => {
+  const b = { leg: 'biped', body: 'sentry', weapon: 'sniper' }
+  const rest = vertices(buildMech({ leg: 'biped', body: 'sentry' }, 0))
+  setPartModel('sniper', block())
+  const mech = buildMech(b, 0)
+  expect(custom(mech)).toHaveLength(1)
+  expect(vertices(mech)).toBe(rest + 36)
+})
+test('탑 무기 모델의 원점은 몸통 윗면이다', () => {
+  setPartModel('sniper', block())
+  const mech = buildMech({ leg: 'biped', body: 'sentry', weapon: 'sniper' }, 0)
+  expect(box(custom(mech)[0]).min.y).toBeCloseTo(0.66 + 0.4)
+})
+test('팔 무기는 한쪽 모델을 몸통 양옆에 뒤집어 붙인다', () => {
+  setPartModel('rapid', block())
+  const [a, b] = custom(buildMech({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0)).map(box)
+  expect(a.min.x).toBeCloseTo(0.22); expect(a.max.x).toBeCloseTo(0.32)
+  expect(b.max.x).toBeCloseTo(-0.22); expect(b.min.x).toBeCloseTo(-0.32)
+})
+test('등에 메는 보조장치의 원점은 몸통 뒷면이다', () => {
+  setPartModel('saver', block())
+  const c = box(custom(buildMech({ body: 'sentry', support: 'saver' }, 0))[0]).getCenter(new THREE.Vector3())
+  expect(c.z).toBeCloseTo(-0.19)
+})
+test('다리 모델은 하체에, 몸통 모델은 상체에 붙어 따로 돈다', () => {
+  setPartModel('biped', block()); setPartModel('sentry', block())
+  const mech = buildMech({ leg: 'biped', body: 'sentry' }, 0)
+  expect(custom(mech.getObjectByName('lower')!)).toHaveLength(1)
+  expect(custom(mech.getObjectByName('upper')!)).toHaveLength(1)
+  expect(box(mech.getObjectByName('upper')!).min.y).toBeCloseTo(0.66)
+})
+test('team으로 시작하는 재질은 진영색이 되고 나머지는 제 색이다', () => {
+  const g = block('Team_main', 0xffffff); g.add(...block().children)
+  setPartModel('biped', g)
+  for (const side of [0, 1] as const)
+    expect(custom(buildMech({ leg: 'biped' }, side)).map(colorOf)).toEqual([SIDE_COLOR[side], RED])
+})
+test('team으로 시작하는 그룹 안의 조각도 진영색이 된다', () => {
+  const g = block('skin', 0xffffff); g.children[0].parent!.name = 'team'
+  setPartModel('biped', new THREE.Group().add(g))
+  expect(custom(buildMech({ leg: 'biped' }, 1)).map(colorOf)).toEqual([SIDE_COLOR[1]])
+})
+test('재질이 같은 조각들은 자리를 지킨 채 한 메시로 합친다', () => {
+  const g = block(), first = g.children[0] as THREE.Mesh
+  const second = new THREE.Mesh(first.geometry, first.material); second.position.x = 1
+  setPartModel('biped', g.add(second))
+  const made = custom(buildMech({ leg: 'biped' }, 0))
+  expect(made).toHaveLength(1)
+  expect(box(made[0]).max.x).toBeCloseTo(1.1)
+})
+test('유닛이 늘어도 모델의 도형과 재질을 같이 쓴다', () => {
+  setPartModel('biped', block())
+  const [a] = custom(buildMech({ leg: 'biped' }, 0)), [b] = custom(buildMech({ leg: 'biped' }, 0))
+  expect(a.geometry).toBe(b.geometry); expect(a.material).toBe(b.material)
+})
+test('GLB 파일을 이름과 같은 부품에 넣는다', async () => {
+  expect(await loadPartModels({ '../models/biped.glb': dataUrl(glb()) })).toEqual([])
+  expect(custom(buildMech({ leg: 'biped' }, 0))).toHaveLength(1)
+})
+test('깨진 파일과 모르는 이름은 알려 주고 기본 모양을 쓴다', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const bad = await loadPartModels({ '../models/biped.glb': dataUrl(Buffer.from('nope')), '../models/robot.glb': dataUrl(glb()), '../models/crab.glb': dataUrl(glb()) })
+  expect(bad).toEqual(['biped', 'robot'])
+  expect(console.warn).toHaveBeenCalledTimes(2)
+  expect(vertices(buildMech({ leg: 'biped' }, 0))).toBeGreaterThan(0)
+  expect(custom(buildMech({ leg: 'crab' }, 0))).toHaveLength(1)
+})
+test('직접 만든 무기도 쏠 때 반동으로 움직인다', () => {
+  for (const [weapon, body] of [['sniper', 'sentry'], ['rapid', 'sentry'], ['twin', 'porter']]) {
+    setPartModel(weapon, block())
+    const v = new UnitView({ leg: 'biped', body, weapon }, 0, { x: 5, y: 5 })
+    v.update(0.01, 1, 5)
+    const gun = () => v.mech.getObjectByName('upper')!.children.filter(c => c.name.startsWith('gun')).map(c => c.position.z).join()
+    const still = gun()
+    v.fire(Math.PI / 2, 5); v.update(0.01, 1, 5.05)
+    expect(gun(), weapon).not.toBe(still)
+  }
+})
+test('맞아서 번쩍인 뒤 직접 만든 모델의 색으로 돌아온다', () => {
+  setPartModel('sentry', block())
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0, { x: 5, y: 5 }), [m] = custom(v.mech), mine = m.material
+  v.hit({ x: 1, y: 5 }, 1, true); v.update(0.01, 1, 1.02)
+  expect(m.material).not.toBe(mine)
+  v.update(0.01, 1, 2)
+  expect(m.material).toBe(mine)
+})
