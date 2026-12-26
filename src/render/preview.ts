@@ -6,7 +6,7 @@ import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
 import { buildMech } from './mech.ts'
 import { poseMech, REST } from './motion.ts'
-import { AIR_Y, UnitView } from './unitView.ts'
+import { AIR_Y, releaseUnits, UnitView } from './unitView.ts'
 
 export type Preview = {
   show(b: Partial<Build>): void
@@ -143,7 +143,8 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
       stop()
       cancelAnimationFrame(raf); fit.disconnect()
       removeEventListener('pointerup', up); removeEventListener('pointermove', drag)
-      disc.geometry.dispose(); disc.material.dispose()
+      releaseUnits(); disc.geometry.dispose(); disc.material.dispose()
+      scene.traverse(o => { if (o instanceof THREE.Light) o.dispose() })
       renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove()
     },
   }

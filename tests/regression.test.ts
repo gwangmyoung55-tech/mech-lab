@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { useSkill } from '../src/sim/skills.ts'
 import type { Command, Vec } from '../src/sim/world.ts'
-import { deckProblem } from '../src/ui/labels.ts'
+import type { Match } from '../src/data/modes.ts'
+import { matchProblem } from '../src/ui/labels.ts'
 import { deck, dist, put, run, SCOUT, world } from './helpers.ts'
 
 const DRILL = { leg: 'hopper', body: 'sentry', weapon: 'drill', support: 'saver' }
@@ -50,7 +51,8 @@ test('능선 너머로 본 적을 놓쳐도 제자리를 맴돌지 않는다', (
   expect(stuck).toEqual([])
 })
 test('이길 수 없는 덱은 이유를 알려 준다', () => {
-  expect(deckProblem(deck())).toMatch(/하나 이상/)
-  expect(deckProblem(deck(FLAK, FLAK))).toMatch(/지상/)
-  expect(deckProblem(deck(FLAK, SCOUT))).toBeNull()
+  const m: Match = { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }
+  expect(matchProblem(deck(), m)).toMatch(/하나 이상/)
+  expect(matchProblem(deck(FLAK, FLAK), m)).toMatch(/지상/)
+  expect(matchProblem(deck(FLAK, SCOUT), m)).toBeNull()
 })

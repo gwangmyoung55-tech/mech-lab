@@ -1,4 +1,4 @@
-// 실제 브라우저에서 처음부터 끝까지 조작해 본다. 사용: npm run e2e (Playwright 필요)
+// 실제 브라우저에서 처음부터 끝까지 조작해 본다. 사용: npm run e2e [-- 이름 일부] (Playwright 필요)
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -6,23 +6,24 @@ import assert from 'node:assert/strict'
 
 const load = () => { for (const from of [import.meta.url, 'file:///']) try { return createRequire(from)('playwright') } catch { /* 다음 위치 */ } throw new Error('playwright를 찾을 수 없어요. npm i -D playwright') }
 const { chromium } = load()
-const PORT = 5199, URL_ = `http://127.0.0.1:${PORT}/`
+const PORT = Number(process.env.PORT) || 5199, URL_ = `http://127.0.0.1:${PORT}/`
 mkdirSync('shots', { recursive: true })
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], { stdio: 'ignore' })
 for (let i = 0; ; i++) { try { await fetch(URL_); break } catch { if (i > 40) { server.kill(); throw new Error('개발 서버가 뜨지 않아요') }; await new Promise(r => setTimeout(r, 200)) } }
 const browser = await chromium.launch()
-const open = async (query = '', init) => {
+const opener = opened => async (query = '', init) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } }), page = await ctx.newPage(), errors = []
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()))
   if (init) await page.addInitScript(init)
   await page.goto(URL_ + query); await page.waitForSelector('.lab')
+  opened.push(ctx)
   return { page, errors }
 }
 const sim = (page, f) => page.evaluate(`(() => { const { w, scene, selected } = window.__battle; return (${f})(w, scene, selected) })()`)
 const until = (page, f) => page.waitForFunction(`(() => { const b = window.__battle; return b && (${f})(b.w, b.scene, b.selected) })()`, null, { timeout: 50000 })
 
 const flows = {
-  async '조립 → 승리 → 해금 → 새로고침'() {
+  async '조립 → 승리 → 해금 → 새로고침'(open) {
     const { page, errors } = await open('?speed=4&foeHp=150')
     await page.click('[data-slot="3"]')
     assert.match(await page.textContent('.note'), /골라 주세요/)
@@ -36,7 +37,8 @@ const flows = {
     await page.waitForFunction(() => /초당 \d+/.test(document.querySelector('.stats').textContent), null, { timeout: 40000 })
     assert.equal(await page.locator('.dmg').count(), 0)
     await page.screenshot({ path: 'shots/lab.png' })
-    await page.click('[data-foe=air]'); await page.click('.start .go')
+    await page.click('[data-level=hard]'); await page.click('[data-foe=air]'); await page.click('.start .go')
+    assert.match(await page.textContent('.veil'), /말벌 · 어려움/)
     await page.waitForSelector('.veil'); await page.screenshot({ path: 'shots/start.png' })
     await page.click('[data-act=resume]')
     await page.keyboard.press('Digit1'); await page.keyboard.press('KeyQ')
@@ -61,11 +63,13 @@ const flows = {
     assert.equal(await page.locator('.lab').count(), 1)
     assert.equal(await page.locator('.battle').count(), 0)
     await page.reload(); await page.waitForSelector('.lab')
-    assert.match(await page.textContent('header'), /14 \/ 22/)
+    assert.match(await page.textContent('[data-foe=air] .stars'), /☆☆★☆/)
+    assert.equal(await page.getAttribute('[data-level=hard]', 'aria-pressed'), 'true')
+    assert.match(await page.textContent('header'), /15 \/ 22/)
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
     assert.deepEqual(errors, [])
   },
-  async '능력치 비교와 시험 사격 멈춤'() {
+  async '능력치 비교와 시험 사격 멈춤'(open) {
     const { page, errors } = await open()
     await page.click('[data-slot="1"]'); await page.click('[data-kind=leg]')
     await page.hover('[data-part=crab]')
@@ -90,7 +94,7 @@ const flows = {
     assert.equal(await page.textContent('.volume button'), '소리 꺼짐')
     assert.deepEqual(errors, [])
   },
-  async '저장이 깨져도 시작'() {
+  async '저장이 깨져도 시작'(open) {
     const { page, errors } = await open('', () => localStorage.setItem('mech-lab', '{broken'))
     assert.match(await page.textContent('header'), /12 \/ 22/)
     for (const i of [0, 1, 2]) { await page.click(`[data-slot="${i}"]`); await page.click('[data-act=clear]') }
@@ -98,7 +102,7 @@ const flows = {
     assert.match(await page.textContent('.start'), /하나 이상/)
     assert.deepEqual(errors, [])
   },
-  async '선택·이동·스킬·일시정지'() {
+  async '선택·이동·스킬·일시정지'(open) {
     const { page, errors } = await open()
     await page.click('.start .go'); await page.click('[data-act=resume]')
     await page.keyboard.press('Digit1'); await until(page, 'w => w.units.some(u => u.side === 0)')
@@ -122,12 +126,93 @@ const flows = {
     await page.keyboard.press('Escape'); await page.click('[data-act=quit]'); await page.waitForSelector('.lab')
     assert.deepEqual(errors, [])
   },
+  async '잘못된 조작에 안내'(open) {
+    const { page, errors } = await open()
+    await page.click('.start .go'); await page.click('[data-act=resume]')
+    await page.keyboard.press('KeyR'); await page.mouse.click(640, 300)
+    assert.match(await page.textContent('.toast'), /적이 없어요/)
+    assert.equal(await page.locator('.battle.aiming').count(), 1) // 다시 찍을 수 있게 조준을 유지한다
+    await page.keyboard.press('Escape'); assert.equal(await page.locator('.battle.aiming').count(), 0)
+    // 끌다가 오른쪽 버튼을 함께 눌러도 왼쪽을 떼면 선택이 끝난다
+    await page.keyboard.press('Digit1'); await until(page, 'w => w.units.length > 0')
+    await page.mouse.move(150, 120); await page.mouse.down(); await page.mouse.move(700, 560, { steps: 3 })
+    await page.mouse.down({ button: 'right' }); await page.mouse.up(); await page.waitForTimeout(100)
+    assert.equal(await sim(page, '(w, s, sel) => sel.size'), 1)
+    await page.mouse.up({ button: 'right' })
+    // Esc를 누르고 있어도 한 번만 멈춘다
+    for (let i = 0; i < 6; i++) { await page.keyboard.down('Escape'); assert.equal(await page.locator('.veil').count(), 1) }
+    await page.keyboard.up('Escape')
+    assert.deepEqual(errors, [])
+  },
+  async '저장할 수 없으면 알림'(open) {
+    const { page, errors } = await open('?speed=4&foeHp=1', () => { Storage.prototype.setItem = () => { throw new Error('full') } })
+    assert.match(await page.textContent('header'), /저장할 수 없어/)
+    await page.click('.start .go'); await page.click('[data-act=resume]')
+    await page.evaluate(() => { window.__battle.w.players[1].baseHp = 0 })
+    await page.keyboard.press('Digit1')
+    await page.evaluate(() => { const { w } = window.__battle; w.winner = 0 })
+    await page.waitForSelector('.result'); assert.match(await page.textContent('.result'), /저장할 수 없어/)
+    assert.deepEqual(errors, [])
+  },
+  async '화면을 오가도 메모리가 쌓이지 않음'(open) {
+    const { page, errors } = await open(), cdp = await page.context().newCDPSession(page)
+    const measure = async () => {
+      await cdp.send('HeapProfiler.collectGarbage')
+      const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value]))
+      return { nodes: m.Nodes, listeners: m.JSEventListeners, heapMB: m.JSHeapUsedSize / 1e6 }
+    }
+    // 검사 도구가 요소를 붙잡아 결과를 흐리지 않도록 페이지 안에서 누른다
+    const trip = () => cdp.send('Runtime.evaluate', { awaitPromise: true, expression: `(async () => {
+      const click = q => document.querySelector(q).click(), wait = ms => new Promise(r => setTimeout(r, ms)), key = code => dispatchEvent(new KeyboardEvent('keydown', { code }))
+      click('.start .go'); await wait(100); click('[data-act=resume]'); await wait(50); key('Digit1'); await wait(300)
+      key('Escape'); await wait(50); click('[data-act=quit]'); await wait(150)
+    })()` })
+    await cdp.send('Performance.enable')
+    for (let i = 0; i < 2; i++) await trip()
+    const a = await measure()
+    for (let i = 0; i < 5; i++) await trip()
+    const b = await measure()
+    console.log('  왕복 2회 뒤', a, '7회 뒤', b)
+    assert.ok(b.nodes - a.nodes < 100 && b.listeners - a.listeners < 10, '화면 요소가 계속 쌓여요')
+    assert.deepEqual(errors, [])
+  },
+  async '버티기 기록이 남음'(open) {
+    const { page, errors } = await open('?speed=4')
+    await page.click('[data-mode=survival]'); await page.click('[data-level=easy]')
+    await page.click('.start .go'); await page.waitForSelector('.veil'); assert.match(await page.textContent('.veil'), /버티기 · 쉬움/)
+    await page.click('[data-act=resume]')
+    assert.match(await page.textContent('.waves'), /다음 \d+초 뒤/)
+    await page.keyboard.press('Digit1'); await page.keyboard.press('Digit1')
+    await until(page, 'w => w.survival.cleared >= 1')
+    await page.keyboard.press('Escape'); await page.click('[data-act=quit]') // 그만둬도 기록된다
+    await page.waitForSelector('.result'); assert.match(await page.textContent('.result'), /막아 냈어요.*새 최고 기록/s)
+    await page.click('.result .go'); await page.reload(); await page.waitForSelector('.lab')
+    assert.match(await page.textContent('.bests'), /쉬움 [1-9]\d*번/)
+    assert.deepEqual(errors, [])
+  },
+  async '특별 규칙'(open) {
+    const { page, errors } = await open('?speed=4&foeHp=100')
+    await page.click('[data-mode=special]')
+    assert.equal(await page.isDisabled('[data-rule=sky]'), true)
+    await page.click('[data-rule=noskill]'); await page.click('[data-foe=air]'); await page.click('[data-level=easy]')
+    await page.click('.start .go'); assert.match(await page.textContent('.veil'), /스킬 없음/); await page.click('[data-act=resume]')
+    await page.keyboard.press('KeyQ'); assert.match(await page.textContent('.toast'), /스킬을 쓸 수 없어요/)
+    await page.keyboard.press('Digit1'); await page.keyboard.press('Digit1'); await until(page, 'w => w.units.filter(u => u.side === 0).length >= 2')
+    await page.evaluate(() => { for (const u of window.__battle.w.units) if (u.side === 0) { u.pos = { x: 38, y: 16 }; u.order = { t: 'attack', target: -2 } } })
+    await page.waitForSelector('.result', { timeout: 30000 }); assert.match(await page.textContent('.result'), /이겼어요.*이 규칙에서 처음/s)
+    await page.click('.result .go'); assert.match(await page.textContent('[data-rule=noskill]'), /★/)
+    assert.deepEqual(errors, [])
+  },
 }
 let failed = 0
-const only = process.argv[2] // 이름 일부를 주면 그 흐름만 돌린다
-await Promise.all(Object.entries(flows).filter(([name]) => !only || name.includes(only)).map(async ([name, f]) => {
-  const t = performance.now()
-  try { await f(); console.log(`통과 ${name} (${((performance.now() - t) / 1000).toFixed(1)}초)`) } catch (e) { failed++; console.log(`실패 ${name}\n${e.stack}`) }
-}))
+const todo = Object.entries(flows).filter(([n]) => n.includes(process.argv[2] ?? ''))
+const one = async ([name, f]) => {
+  const t = performance.now(), opened = []
+  try { await f(opener(opened)); console.log(`통과 ${name} (${((performance.now() - t) / 1000).toFixed(1)}초)`) } catch (e) { failed++; console.log(`실패 ${name}\n${e.stack}`) }
+  // 끝난 화면이 계속 그려지면 남은 검사가 굶는다
+  for (const c of opened) await c.close()
+}
+// 동시에 많이 띄우면 화면이 느려져 결과가 흔들린다
+await Promise.all([0, 1].map(async () => { while (todo.length) await one(todo.shift()) }))
 await browser.close(); server.kill()
 process.exit(failed ? 1 : 0)

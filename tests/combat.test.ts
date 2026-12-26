@@ -105,12 +105,12 @@ test('기지를 부수면 이기고 그 뒤로는 멈춘다', () => {
   step(w, [[], []])
   expect(w.time).toBe(t)
 })
-test('기지가 동시에 부서지면 덜 부서진 쪽이 이긴다', () => {
+test('실제 전투에서도 기지가 동시에 부서지면 비긴다', () => {
   const w = world(); w.players[0].baseHp = 5; w.players[1].baseHp = 1
   const a = put(w, 0, SCOUT, { x: 38, y: 16 }), b = put(w, 1, SCOUT, { x: 10, y: 16 })
   step(w, [order(a.id, { t: 'attack', target: baseId(1) }), order(b.id, { t: 'attack', target: baseId(0) })])
   expect(w.players[0].baseHp).toBeLessThan(0)
-  expect(w.winner).toBe(0)
+  expect(w.winner).toBe('draw')
 })
 test('피해 기록은 실제로 깎인 체력만 센다', () => {
   const w = world(), foe = put(w, 1, SCOUT, { x: 20, y: 13 })

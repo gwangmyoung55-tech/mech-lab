@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { LEGS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side, Vec } from '../sim/world.ts'
-import { buildMech, MECH_MATERIAL } from './mech.ts'
+import { buildMech, MECH_MATERIAL, releaseMechs } from './mech.ts'
 import { follow, kick, MAX_LAG, poseMech, PUSH, RECOIL, type Follow, type Motion } from './motion.ts'
 
 export const AIR_Y = 1.7
@@ -10,6 +10,9 @@ const SCALE = 0.9, FLASH = 0.1, /** 집중 공격을 받아도 편 색이 보이
 const FLASH_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffffff })
 /** 유닛 모양에 함께 쓰는 재질인지. 화면을 닫을 때 지우면 안 된다. */
 export const isShared = (m: THREE.Material | THREE.Material[]): boolean => m === MECH_MATERIAL || m === FLASH_MATERIAL
+
+/** 화면을 닫을 때 공용 자원을 놓아준다. 다시 그리면 알아서 올라간다. */
+export const releaseUnits = (): void => { releaseMechs(); FLASH_MATERIAL.dispose() }
 
 export const turn = (from: number, to: number, max: number): number => {
   const d = Math.atan2(Math.sin(to - from), Math.cos(to - from))
@@ -36,9 +39,13 @@ export class UnitView {
   private push: Vec = { x: 0, y: 0 }
   private flashing = false
 
-  constructor(readonly build: Build, side: Side, pos: Vec, heading = side === 0 ? Math.PI / 2 : -Math.PI / 2) {
+  /** 보통 유닛의 몇 배 크기인지. 버티기의 큰 유닛에 쓴다. */
+  readonly size: number
+
+  constructor(readonly build: Build, side: Side, pos: Vec, { size = 1, heading = side === 0 ? Math.PI / 2 : -Math.PI / 2 } = {}) {
+    this.size = size
     this.mech = buildMech(build, side)
-    this.mech.scale.setScalar(SCALE)
+    this.mech.scale.setScalar(SCALE * size)
     this.root.add(this.mech)
     this.air = !!LEGS[build.leg].air
     this.heading = this.aim = heading
@@ -68,7 +75,7 @@ export class UnitView {
     const x0 = this.at.x, y0 = this.at.y
     follow(this.at, goal, dt)
     const speed = Math.hypot(this.at.vx, this.at.vy), full = LEGS[this.build.leg].speed / 25
-    m.walk += Math.hypot(this.at.x - x0, this.at.y - y0) / SCALE
+    m.walk += Math.hypot(this.at.x - x0, this.at.y - y0) / (SCALE * this.size)
     const want = Math.min(1, speed / (full * 0.6))
     m.stride += (want < 0.12 ? -m.stride : want - m.stride) * (1 - Math.exp(-dt * 14))
     this.slow += (speed / full - this.slow) * (1 - Math.exp(-dt * 5))

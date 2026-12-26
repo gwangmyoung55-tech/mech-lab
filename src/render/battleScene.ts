@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
 import { isVisible } from '../sim/vision.ts'
-import { BASE_HP, BASE_RADIUS, BASE_SIGHT, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
+import { BASE_RADIUS, baseSight, hasBase, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
 import { Effects } from './effects.ts'
 import { SIDE_COLOR } from './mech.ts'
-import { AIR_Y, isShared, UnitView } from './unitView.ts'
+import { AIR_Y, isShared, releaseUnits, UnitView } from './unitView.ts'
 
 type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number }
 /** 이보다 비싼 유닛이 부서지면 화면이 흔들린다. */
@@ -27,7 +27,8 @@ export class BattleScene {
   private bases: THREE.Group[] = []
   private baseHitAt = [-Infinity, -Infinity]
   private smokeAt = 0
-  private fallen: { side: number; at: number; bursts: number } | null = null
+  private fallen: { side: number; at: number; bursts: number }[] = []
+  private fullHp: number[]
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches
   private fog: CanvasRenderingContext2D
   private fogTexture: THREE.CanvasTexture
@@ -37,6 +38,7 @@ export class BattleScene {
   private ray = new THREE.Raycaster()
 
   constructor(private host: HTMLElement, private w: World, private side: Side) {
+    this.fullHp = w.players.map(p => p.baseHp)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio))
     this.renderer.shadowMap.enabled = true
@@ -86,7 +88,8 @@ export class BattleScene {
     outside.position.set(W / 2, -0.15, H / 2)
     this.scene.add(ground, outside)
 
-    const inBase = (x: number, y: number) => bases.some(b => Math.abs(x + 0.5 - b.x) < BASE_RADIUS && Math.abs(y + 0.5 - b.y) < BASE_RADIUS)
+    const homes = bases.map((b, i) => ({ b, side: i as Side })).filter(h => hasBase(this.w, h.side))
+    const inBase = (x: number, y: number) => homes.some(({ b }) => Math.abs(x + 0.5 - b.x) < BASE_RADIUS && Math.abs(y + 0.5 - b.y) < BASE_RADIUS)
     const rocks: [number, number][] = []
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (blocked[y * W + x] && !inBase(x, y)) rocks.push([x, y])
     const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.56, 0.74, 1, 7), new THREE.MeshLambertMaterial({ flatShading: true }), rocks.length)
@@ -99,7 +102,7 @@ export class BattleScene {
     mesh.castShadow = mesh.receiveShadow = true
     this.scene.add(mesh)
 
-    bases.forEach((b, i) => {
+    homes.forEach(({ b, side: i }) => {
       const group = new THREE.Group(); group.position.set(b.x, 0, b.y); this.scene.add(group); this.bases.push(group)
       const add = (geo: THREE.BufferGeometry, col: number, x: number, y: number, z: number) => {
         const o = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col, flatShading: true }))
@@ -132,13 +135,13 @@ export class BattleScene {
     }
     for (const e of this.w.events) this.showEvent(e)
     for (const [id, v] of this.views) if (!alive.has(id)) { this.scene.remove(v.unit.root); (v.ring.material as THREE.Material).dispose(); this.views.delete(id) }
-    if (this.w.winner !== null && !this.fallen) this.fallen = { side: 1 - this.w.winner, at: this.clock, bursts: 0 }
+    if (this.w.winner !== null && !this.fallen.length) this.fallen = this.bases.flatMap((_, side) => (this.w.players[side].baseHp <= 0 ? [{ side, at: this.clock, bursts: 0 }] : []))
   }
 
   private addView(u: Unit, b: Build): void {
-    const unit = new UnitView(b, u.side, u.pos)
+    const unit = new UnitView(b, u.side, u.pos, { size: u.boss ? 1.9 : 1 })
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }))
-    ring.scale.setScalar(0.62); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
+    ring.scale.setScalar(u.boss ? 1.2 : 0.62); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
     unit.root.add(ring); this.scene.add(unit.root)
     this.views.set(u.id, { unit, ring, dustAt: 0 })
   }
@@ -147,8 +150,8 @@ export class BattleScene {
   /** 유닛이나 기지에서 맞는 자리. 화면에 보이는 위치를 따른다. */
   private bodyOf(id: number, pos: Vec, air: boolean): THREE.Vector3 {
     if (id < 0) return new THREE.Vector3(pos.x, 1.2, pos.y)
-    const p = this.views.get(id)?.unit.root.position
-    return new THREE.Vector3(p?.x ?? pos.x, air ? AIR_Y + 0.45 : 0.75, p?.z ?? pos.y)
+    const v = this.views.get(id)?.unit, p = v?.root.position, k = v?.size ?? 1
+    return new THREE.Vector3(p?.x ?? pos.x, air ? AIR_Y + 0.45 * k : 0.75 * k, p?.z ?? pos.y)
   }
   private onScreen(at: THREE.Vector3): boolean {
     const p = this.project(at.x, at.y, at.z)
@@ -172,9 +175,9 @@ export class BattleScene {
       else if (e.weapon !== 'mortar' && e.weapon !== 'flak') this.fx.impact(at, aim, e.weapon) // 포탄은 터지는 효과가 따로 있다
     } else if (e.t === 'death') {
       if (e.side !== this.side && !this.see(e.pos)) return
-      const at = new THREE.Vector3(e.pos.x, e.air ? AIR_Y : 0.5, e.pos.y)
-      this.fx.explode(at, Math.max(0, Math.min(0.75, (e.watt - 150) / 500)), SIDE_COLOR[e.side])
-      if (e.watt >= HEAVY) this.shake(at, 0.5)
+      const at = new THREE.Vector3(e.pos.x, e.air ? AIR_Y : 0.5, e.pos.y), boss = (this.views.get(e.id)?.unit.size ?? 1) > 1
+      this.fx.explode(at, boss ? 1 : Math.max(0, Math.min(0.75, (e.watt - 150) / 500)), SIDE_COLOR[e.side])
+      if (boss || e.watt >= HEAVY) this.shake(at, boss ? 0.8 : 0.5)
     } else {
       if (e.side !== this.side && !this.see(e.at)) return
       const color = { charge: 0xe0a32e, refund: 0xe0a32e, recall: 0x7fc4ff, root: 0xb18cff }[e.skill]
@@ -208,10 +211,11 @@ export class BattleScene {
     this.bases.forEach((g, i) => {
       const p = this.w.map.bases[i], since = this.clock - this.baseHitAt[i], k = since < 0.18 ? (1 - since / 0.18) * 0.05 : 0
       g.position.set(p.x + Math.sin(this.clock * 90) * k, g.position.y, p.y + Math.cos(this.clock * 77) * k)
-      if (smoking && this.w.players[i].baseHp < BASE_HP / 2 && (i === this.side || this.see(p))) this.fx.smoulder(new THREE.Vector3(p.x + 0.5, 2.4, p.y - 0.4))
+      if (smoking && this.w.players[i].baseHp < this.fullHp[i] / 2 && (i === this.side || this.see(p))) this.fx.smoulder(new THREE.Vector3(p.x + 0.5, 2.4, p.y - 0.4))
     })
-    const f = this.fallen
-    if (!f) return
+    for (const f of this.fallen) this.collapse(f)
+  }
+  private collapse(f: { side: number; at: number; bursts: number }): void {
     const p = this.w.map.bases[f.side], t = this.clock - f.at
     if (f.bursts < 5 && t > f.bursts * 0.2) { // 작은 폭발이 이어지다 크게 터진다
       const a = f.bursts * 2.4, at = new THREE.Vector3(p.x + Math.sin(a) * 1.1, 1 + (f.bursts % 3) * 0.6, p.y + Math.cos(a) * 1.1)
@@ -234,7 +238,7 @@ export class BattleScene {
       f.addColorStop(0, '#000'); f.addColorStop(1, 'transparent')
       g.fillStyle = f; g.beginPath(); g.arc(p.x * k, p.y * k, r * k, 0, 7); g.fill()
     }
-    hole(this.w.map.bases[this.side], BASE_SIGHT)
+    hole(this.w.map.bases[this.side], baseSight(this.w))
     for (const u of this.w.units) if (u.side === this.side) hole(u.pos, u.stats.sight)
     this.fogTexture.needsUpdate = true
   }
@@ -295,12 +299,14 @@ export class BattleScene {
   dispose(): void {
     this.fx.dispose()
     this.scene.traverse(o => {
+      if (o instanceof THREE.DirectionalLight || o instanceof THREE.InstancedMesh) o.dispose()
       const m = o as THREE.Mesh
       if (!m.isMesh || isShared(m.material)) return // 로봇 모양은 공용 캐시
       if (m.geometry !== ringGeo) m.geometry.dispose()
       const mat = m.material as THREE.MeshLambertMaterial
       mat.map?.dispose(); mat.dispose()
     })
+    releaseUnits(); ringGeo.dispose()
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove()
   }
 }

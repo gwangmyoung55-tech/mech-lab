@@ -1,13 +1,26 @@
 import { ENEMIES, type EnemyId } from './data/enemies.ts'
+import { LEVEL_IDS, MODE_IDS, RULE_IDS, type LevelId, type Match, type RuleId } from './data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from './data/parts.ts'
 import { assemble, type Build } from './sim/assembly.ts'
-import { DECK_SIZE } from './sim/world.ts'
+import { DECK_SIZE, type World } from './sim/world.ts'
 
-export type Save = { v: 1; owned: string[]; deck: (Build | null)[]; beaten: EnemyId[] }
+export type Save = {
+  v: 1; owned: string[]; deck: (Build | null)[]
+  /** 상대별로 이긴 난이도 */
+  stars: Record<EnemyId, LevelId[]>
+  /** 버티기에서 막아 낸 최고 횟수 */
+  best: Record<LevelId, number>
+  /** 이겨 본 특별 규칙 */
+  rules: RuleId[]
+  /** 마지막에 고른 전투 */
+  last: Match
+}
+const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[]
 const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
-  v: 1, owned: [...STARTING_PARTS], beaten: [],
+  v: 1, owned: [...STARTING_PARTS], stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [],
+  last: { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' },
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
     { leg: 'biped', body: 'porter', weapon: 'twin' },
@@ -25,28 +38,70 @@ function cleanBuild(x: unknown, owned: string[]): Build | null {
   return Object.values(b).every(id => owned.includes(id)) && assemble(b).ok ? b : null
 }
 
+const pick = <T extends string>(all: readonly T[], x: unknown): T[] => (Array.isArray(x) ? all.filter(id => x.includes(id)) : [])
+const field = (x: unknown, key: string): unknown => (typeof x === 'object' && x !== null && Object.hasOwn(x, key) ? (x as Record<string, unknown>)[key] : undefined)
+
+function cleanLast(x: unknown): Match {
+  const base = defaultSave().last
+  const one = <T extends string>(all: readonly T[], key: string, or: T): T => all.find(id => id === field(x, key)) ?? or
+  return { mode: one(MODE_IDS, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy), rule: one(RULE_IDS, 'rule', base.rule) }
+}
+
 export function loadSave(s: Storage): Save {
   try {
-    const x = JSON.parse(s.getItem(KEY) ?? 'null') as Partial<Save> | null
-    if (!x || x.v !== 1 || !Array.isArray(x.owned) || !Array.isArray(x.deck) || !Array.isArray(x.beaten)) return defaultSave()
-    const saved = x.owned, deck = x.deck, beaten = x.beaten
-    const owned = [...STARTING_PARTS, ...UNLOCK_ORDER.filter(id => saved.includes(id))]
-    return {
-      v: 1, owned,
-      deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)),
-      beaten: (Object.keys(ENEMIES) as EnemyId[]).filter(id => beaten.includes(id)),
-    }
+    const x: unknown = JSON.parse(s.getItem(KEY) ?? 'null'), saved = field(x, 'owned'), deck = field(x, 'deck')
+    if (field(x, 'v') !== 1 || !Array.isArray(saved) || !Array.isArray(deck)) return defaultSave()
+    const owned = [...STARTING_PARTS, ...pick(UNLOCK_ORDER, saved)]
+    // 난이도가 없던 때의 저장에는 이긴 상대 이름만 있다. 보통으로 이긴 것으로 옮긴다.
+    const old = pick(ENEMY_IDS, field(x, 'beaten'))
+    const stars = Object.fromEntries(ENEMY_IDS.map(id => {
+      const won = pick(LEVEL_IDS, field(field(x, 'stars'), id))
+      return [id, old.includes(id) ? pick(LEVEL_IDS, [...won, 'normal']) : won]
+    })) as Save['stars']
+    const best = Object.fromEntries(LEVEL_IDS.map(id => {
+      const n = field(field(x, 'best'), id)
+      return [id, Number.isSafeInteger(n) && (n as number) > 0 ? n : 0]
+    })) as Save['best']
+    return { v: 1, owned, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, rules: pick(RULE_IDS, field(x, 'rules')), last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }
+}
+
+/** 저장소를 연다. 막힌 브라우저에서도 이번 접속 동안은 놀 수 있게 메모리로 대신한다. */
+export function openStorage(get: () => Storage): { store: Storage; works: boolean } {
+  let store: Storage
+  try { store = get() } catch {
+    const m = new Map<string, string>()
+    return { store: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) } } as unknown as Storage, works: false }
+  }
+  try { store.setItem(`${KEY}-test`, '1'); store.removeItem(`${KEY}-test`); return { store, works: true } } catch { return { store, works: false } }
 }
 
 export function writeSave(s: Storage, x: Save): boolean {
   try { s.setItem(KEY, JSON.stringify(x)); return true } catch { return false }
 }
 
-export function applyWin(x: Save, enemy: EnemyId): { save: Save; unlocked: string[] } {
-  const first = !x.beaten.includes(enemy)
-  const unlocked = UNLOCK_ORDER.filter(id => !x.owned.includes(id)).slice(0, first ? 2 : 1)
-  return { save: { ...x, owned: [...x.owned, ...unlocked], beaten: first ? [...x.beaten, enemy] : x.beaten }, unlocked }
+/** 버티기에서 부품을 주는 공격 번호 */
+export const REWARD_WAVE = 5
+
+/** 전투 결과를 저장에 반영한다. record는 새 기록인지. */
+export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'> & Partial<Pick<World, 'survival'>>): { save: Save; unlocked: string[]; record: boolean } {
+  const locked = UNLOCK_ORDER.filter(id => !x.owned.includes(id))
+  if (w.survival) {
+    const { cleared } = w.survival
+    if (cleared <= x.best[m.level]) return { save: x, unlocked: [], record: false }
+    const unlocked = cleared >= REWARD_WAVE && Math.max(...Object.values(x.best)) < REWARD_WAVE ? locked.slice(0, 2) : []
+    return { save: { ...x, owned: [...x.owned, ...unlocked], best: { ...x.best, [m.level]: cleared } }, unlocked, record: true }
+  }
+  if (w.winner !== 0) return { save: x, unlocked: [], record: false }
+  const bonus = m.level === 'hard' || m.level === 'nightmare' ? 1 : 0
+  if (m.mode === 'special') {
+    const unlocked = locked.slice(0, 1 + bonus)
+    return { save: { ...x, owned: [...x.owned, ...unlocked], rules: pick(RULE_IDS, [...x.rules, m.rule]) }, unlocked, record: !x.rules.includes(m.rule) }
+  }
+  const won = x.stars[m.enemy]
+  const unlocked = locked.slice(0, (won.length ? 1 : 2) + bonus)
+  const stars = { ...x.stars, [m.enemy]: pick(LEVEL_IDS, [...won, m.level]) }
+  return { save: { ...x, owned: [...x.owned, ...unlocked], stars }, unlocked, record: !won.includes(m.level) }
 }

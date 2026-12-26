@@ -1,37 +1,31 @@
 import './style.css'
-import type { EnemyId } from './data/enemies.ts'
-import { applyWin, loadSave, writeSave, type Save } from './progress.ts'
-import { BASE_HP } from './sim/world.ts'
+import type { Match } from './data/modes.ts'
+import { applyResult, loadSave, openStorage, writeSave, type Save } from './progress.ts'
 import { Sound } from './sound.ts'
 import { mountBattle, type BattleOptions } from './ui/battle.ts'
 import { mountLab } from './ui/lab.ts'
 import { mountResult } from './ui/result.ts'
 
-/** localStorage 접근 자체가 막힌 브라우저에서도 이번 접속 동안은 놀 수 있게 한다. */
-function storage(): Storage {
-  try { return localStorage } catch {
-    const m = new Map<string, string>()
-    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) } } as unknown as Storage
-  }
-}
-const app = document.querySelector<HTMLElement>('#app')!, store = storage()
+const app = document.querySelector<HTMLElement>('#app')!, { store, works } = openStorage(() => localStorage)
 let save: Save = loadSave(store)
 const sound = new Sound(store)
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => sound.unlock())
+let saved = works
 let close = (): void => {}
+const keep = (s: Save): boolean => { save = s; return (saved = works && writeSave(store, s)) }
 
 /** 자동 검사용 옵션. 개발 서버에서만 읽는다. */
 function options(): BattleOptions {
   const q = new URLSearchParams(import.meta.env.DEV ? location.search : '')
-  return { speed: Number(q.get('speed')) || 1, foeHp: Number(q.get('foeHp')) || BASE_HP }
+  return { speed: Number(q.get('speed')) || 1, foeHp: Number(q.get('foeHp')) || undefined }
 }
 function show(next: () => () => void): void { close(); close = next() }
 
-const lab = (): void => show(() => mountLab(app, save, sound, battle, s => { save = s; writeSave(store, s) }))
-const battle = (enemy: EnemyId): void => show(() => mountBattle(app, save.deck, enemy, sound, w => {
-  sound.play(w.winner === 0 ? 'win' : 'lose')
-  let unlocked: string[] = []
-  if (w.winner === 0) { const r = applyWin(save, enemy); save = r.save; unlocked = r.unlocked; writeSave(store, save) }
-  show(() => mountResult(app, w, enemy, unlocked, lab, () => battle(enemy)))
+const lab = (): void => show(() => mountLab(app, save, saved, sound, battle, keep))
+const battle = (m: Match): void => show(() => mountBattle(app, save.deck, m, sound, w => {
+  const r = applyResult(save, m, w)
+  if (r.save !== save) keep(r.save)
+  sound.play(w.winner === 0 || r.record ? 'win' : 'lose')
+  show(() => mountResult(app, w, m, save.best[m.level], r.unlocked, r.record, saved, lab, () => battle(m)))
 }, lab, options()))
 lab()
