@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
-import { createRange, FIRE_SECONDS, RANGE_TARGET } from '../sim/testfire.ts'
-import { step, TICK, type Unit, type World } from '../sim/world.ts'
+import { createRange, FIRE_SECONDS, RANGE_TARGET, type Firing } from '../sim/testfire.ts'
+import { heatOf } from '../sim/combat.ts'
+import { step, TICK } from '../sim/world.ts'
 import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
 import { buildMech } from './mech.ts'
@@ -15,7 +16,7 @@ export type Preview = {
   stop(): void
   dispose(): void
 }
-type Range = { w: World; shooter: Unit; target: Unit; a: UnitView; b: UnitView; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; gap: number; onDone: () => void }
+type Range = Firing & { a: UnitView; bs: UnitView[]; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; gap: number; onDone: () => void }
 
 function light(scene: THREE.Scene, at: THREE.Vector3, size: number): void {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8d9a7b, 2.2))
@@ -48,7 +49,7 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
   const aimCamera = () => {
     if (!range) { camera.position.set(0, 2.1, 5.4); camera.lookAt(0, 0.62, 0); return }
     const half = Math.tan(THREE.MathUtils.degToRad(15)) * camera.aspect, d = Math.max(8, (range.gap / 2 + 1.7) / half)
-    const x = range.shooter.pos.x + range.gap / 2, z = range.shooter.pos.y, y = range.b.air ? 1.5 : 1
+    const x = range.shooter.pos.x + range.gap / 2, z = range.shooter.pos.y, y = range.bs[0].air ? 1.5 : 1
     camera.position.set(x - d * 0.12, y + d * 0.3, z + d * 0.95); camera.lookAt(x, y, z)
   }
   const fit = new ResizeObserver(() => {
@@ -76,21 +77,30 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
   }
   const tick = (r: Range) => {
     if (r.w.time > FIRE_SECONDS) r.shooter.cooldown = 1e6
-    step(r.w, [[], []]); r.a.tick(r.shooter.pos); r.b.tick(r.target.pos)
+    step(r.w, [[], []]); r.a.tick(r.shooter.pos); r.bs.forEach((b, i) => b.tick(r.targets[i].pos)); r.a.heat = heatOf(r.w, r.shooter)
     for (const e of r.w.events) {
-      const aim = Math.PI / 2, at = () => new THREE.Vector3(r.b.root.position.x, r.b.air ? AIR_Y + 0.45 : 0.75, r.b.root.position.z)
+      const from = r.shooter.pos, toward = (p: { x: number; y: number }) => Math.atan2(p.x - from.x, p.y - from.y)
+      const viewOf = (id: number) => r.bs[r.targets.findIndex(t => t.id === id)], at = (id: number) => { const b = viewOf(id); return new THREE.Vector3(b.root.position.x, b.air ? AIR_Y + 0.45 : 0.75, b.root.position.z) }
       if (e.t === 'shot') {
-        r.a.fire(aim, r.clock)
+        const aim = toward(e.to)
+        r.a.fire(aim, r.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
         const points = r.a.muzzles()
         r.fx.muzzle(points, aim, e.weapon); sound.play(`shot-${e.weapon}`)
-        if (e.flight) r.fx.shell(points[0], at, e.weapon, e.flight, e.splash, () => sound.play('blast-small', { gain: 0.7, pan: 0.3 }))
-        else for (const p of points) r.fx.tracer(p, at(), e.weapon)
+        if (r.a.heat > 0.8) r.fx.steam(points[0])
+        e.aims.forEach((a, i) => {
+          const p = points[i % points.length], end = at(a.target)
+          if (a.flight) return r.fx.shell(p, () => at(a.target), e.weapon, a.flight, e.splash, () => sound.play('blast-small', { gain: 0.7, pan: 0.3 }), e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
+          if (e.weapon === 'sniper') end.x += 3
+          for (const q of e.aims.length > 1 ? [p] : points) r.fx.tracer(q, end, e.weapon)
+        })
       } else if (e.t === 'hit') {
-        r.b.hit(e.from, r.clock, !e.bounced)
-        damage(at().setY(at().y + 0.6), e.amount, e.bounced)
-        const p = at(); p.x -= 0.25
+        const b = viewOf(e.target), p = at(e.target), aim = toward(e.to)
+        b.hit(e.from, r.clock, !e.bounced)
+        if (e.weapon === 'drill') b.hold(r.clock)
+        damage(p.clone().setY(p.y + 0.6), e.amount, e.bounced)
+        p.x -= 0.25
         if (e.bounced) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!['mortar', 'flak'].includes(e.weapon)) { r.fx.impact(p, aim, e.weapon); sound.play('hit') }
-      }
+      } else if (e.t === 'fire') { r.fx.burn(new THREE.Vector3(e.pos.x, 0.03, e.pos.y), e.radius, e.time); sound.play('burn') }
     }
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -102,9 +112,9 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
       const r = range
       r.clock += dt; r.acc += dt
       while (r.acc >= TICK) { r.acc -= TICK; tick(r) }
-      r.a.update(dt, r.acc / TICK, r.clock); r.b.update(dt, r.acc / TICK, r.clock); r.fx.update(dt)
+      r.a.update(dt, r.acc / TICK, r.clock); for (const b of r.bs) b.update(dt, r.acc / TICK, r.clock); r.fx.update(dt)
       renderer.render(r.scene, camera)
-      if (r.w.time > FIRE_SECONDS && !r.w.shells.length && (r.quiet += dt) > 0.9) { stop(); r.onDone() }
+      if (r.w.time > FIRE_SECONDS && !r.w.shells.length && !r.w.fires.length && (r.quiet += dt) > 0.9) { stop(); r.onDone() }
       return
     }
     if (!dragging && !still) angle += dt * 0.45
@@ -126,16 +136,16 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
       stop()
       const kind = createRange(b, 'ground') ? 'ground' : 'air', r = createRange(b, kind)
       if (!r) return
-      const field = new THREE.Scene(), gap = r.target.pos.x - r.shooter.pos.x, mid = new THREE.Vector3(r.shooter.pos.x + gap / 2, 0, r.shooter.pos.y)
+      const field = new THREE.Scene(), gap = r.targets[1].pos.x - r.shooter.pos.x, mid = new THREE.Vector3(r.shooter.pos.x + gap / 2, 0, r.shooter.pos.y)
       light(field, mid, gap / 2 + 3)
-      for (const u of [r.shooter, r.target]) {
+      for (const u of [r.shooter, ...r.targets]) {
         const o = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.06, 0.12, 40), new THREE.MeshLambertMaterial({ color: 0xb4ba9f }))
         o.name = 'floor'; o.position.set(u.pos.x, -0.06, u.pos.y); o.receiveShadow = true; field.add(o)
       }
-      const a = new UnitView(b, 0, r.shooter.pos), t = new UnitView(RANGE_TARGET[kind], 1, r.target.pos)
-      field.add(a.root, t.root)
+      const a = new UnitView(b, 0, r.shooter.pos), bs = r.targets.map(t => new UnitView(RANGE_TARGET[kind], 1, t.pos))
+      field.add(a.root, ...bs.map(b => b.root))
       r.shooter.cooldown = 0.5 // 표적을 알아볼 틈을 준다
-      range = { ...r, a, b: t, fx: new Effects(field), scene: field, clock: 0, acc: 0, quiet: 0, gap, onDone }
+      range = { ...r, a, bs, fx: new Effects(field), scene: field, clock: 0, acc: 0, quiet: 0, gap, onDone }
       aimCamera()
     },
     stop,

@@ -36,7 +36,7 @@ export function compare(now: Draft, next: Draft): Row[] {
   const a = statsOf(now), b = statsOf(next)
   if (!b) return []
   return STATS.map(([key, label, max, low]) => {
-    const to = b[key] as number, from = a ? a[key] as number : null, delta = from === null ? 0 : Math.round((to - from) * 100) / 100
+    const of = (s: UnitStats) => (s[key] as number) * (key === 'attack' ? s.salvo : 1), to = of(b), from = a ? of(a) : null, delta = from === null ? 0 : Math.round((to - from) * 100) / 100
     return { key, label, max, from, to, delta, good: delta === 0 ? null : delta > 0 !== !!low }
   })
 }

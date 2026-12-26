@@ -10,6 +10,8 @@ export type Motion = {
   /** 마지막으로 쏜 뒤 지난 시간(초) */
   sinceShot: number
   shots: number
+  /** 쌍발포가 다른 적을 겨눌 때 두 포신(+x쪽, −x쪽)이 몸통에서 돌아간 각도 */
+  yaw?: [number, number]
 }
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
@@ -75,8 +77,8 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
     if (upper) { upper.position.y += b.y + (1 - m.stride) * sin(time * 2.2) * 0.008; upper.rotation.x = b.pitch; upper.rotation.z = b.roll }
   }
   if (!upper || !weapon) return
-  const k = kick(m.sinceShot, RECOIL[weapon])
-  if (k === 0) return
+  const k = kick(m.sinceShot, RECOIL[weapon]), yaw = m.yaw ?? [0, 0]
+  if (k === 0 && !yaw[0] && !yaw[1]) return
   const a = upper.children.find(c => c.name === 'gunA'), b = upper.children.find(c => c.name === 'gunB')
   if (weapon === 'drill') {
     // 여섯 모 드릴이 두 바퀴 돌고 제자리에 선다
@@ -86,7 +88,7 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
     const g = m.shots % 2 ? a : b
     if (g) g.position.z -= k * 0.13
   } else if (weapon === 'twin') {
-    if (a) a.position.z -= k * 0.2
+    for (const [g, turn] of [[a, yaw[0]], [b, yaw[1]]] as const) if (g) { g.rotation.y = turn; g.position.x -= sin(turn) * k * 0.2; g.position.z -= cos(turn) * k * 0.2 }
     upper.rotation.x -= k * 0.06
   } else if (weapon === 'flak') {
     if (a) { a.rotation.x = -k * 0.35; a.position.y += k * 0.05 }

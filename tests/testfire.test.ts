@@ -1,13 +1,20 @@
 import { expect, test } from 'vitest'
-import { testFire } from '../src/sim/testfire.ts'
+import { createRange, testFire } from '../src/sim/testfire.ts'
 
-test('시험 사격은 지상과 공중 표적의 초당 피해를 잰다', () => {
-  expect(testFire({ leg: 'hopper', body: 'herald', weapon: 'twin' })).toEqual({ ground: 26, air: 26 })
+test('시험 사격은 표적 하나와 셋일 때의 초당 피해를 잰다', () => {
+  const r = testFire({ leg: 'hopper', body: 'herald', weapon: 'twin' })
+  expect(r).toEqual({ ground: { one: 26, all: 32 }, air: { one: 26, all: 32 } })
 })
 test('쏠 수 없는 표적은 null이다', () => {
   expect(testFire({ leg: 'hopper', body: 'herald', weapon: 'flak' })).toMatchObject({ ground: null })
   expect(testFire({ leg: 'biped', body: 'sentry', weapon: 'drill' })).toMatchObject({ air: null })
 })
-test('시야보다 멀리 쏘는 조합도 측정된다', () => {
-  expect(testFire({ leg: 'track', body: 'granary', weapon: 'sniper' }).ground).toBeGreaterThan(20)
+test('저격포는 뒤 표적을 함께 꿰뚫고, 박격포는 셋을 모두 태운다', () => {
+  const sniper = testFire({ leg: 'track', body: 'granary', weapon: 'sniper' }).ground!, mortar = testFire({ leg: 'biped', body: 'watchtower', weapon: 'mortar' }).ground!
+  expect(sniper.one).toBeGreaterThan(20); expect(sniper.all / sniper.one).toBeCloseTo(1.6, 1)
+  expect(mortar.all).toBeGreaterThan(mortar.one * 2)
+})
+test('사격장에는 가운데, 뒤, 옆에 표적이 선다', () => {
+  const r = createRange({ leg: 'biped', body: 'watchtower', weapon: 'sniper' }, 'ground')!, [a, back, side] = r.targets.map(u => u.pos)
+  expect(back.y).toBe(a.y); expect(back.x).toBeGreaterThan(a.x); expect(side.y).not.toBe(a.y)
 })

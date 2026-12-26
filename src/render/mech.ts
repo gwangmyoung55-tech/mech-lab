@@ -105,7 +105,7 @@ const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => 
     const x = half + 0.02
     return {
       fixed: both(s => [box(0.17, 0.17, 0.32, s * x, h + 0.08, -0.02, k)]),
-      pieces: [{ name: 'gunA', at: [0, h, 0], shapes: both(s => [cyl(0.05, 0.06, 0.46, s * x, h + 0.09, 0.32, DARK, FWD), cyl(0.07, 0.07, 0.08, s * x, h + 0.09, 0.54, STEEL, FWD)]) }],
+      pieces: pair(s => ({ name: s > 0 ? 'gunA' : 'gunB', at: [s * x, h + 0.09, 0], shapes: [cyl(0.05, 0.06, 0.46, s * x, h + 0.09, 0.32, DARK, FWD), cyl(0.07, 0.07, 0.08, s * x, h + 0.09, 0.54, STEEL, FWD)] })),
       muzzles: [[x, h + 0.09, 0.58], [-x, h + 0.09, 0.58]],
     }
   },
@@ -202,7 +202,7 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   if (hasModel(body)) attachModel(own(upper, 'torso', [0, 0, 0]), body, main, 0, 0, 0)
   if (hasModel(weapon)) {
     const mount = WEAPONS[weapon].mount, { at: [x, y, z], pair } = ANCHOR[mount](size)
-    if (mount === 'arm') { // 양팔은 따로 움직인다
+    if (mount === 'arm' || weapon === 'twin') { // 따로 움직이는 두 문
       attachModel(own(upper, 'gunA', [x, y, z]), weapon, main, 0, 0, 0)
       attachModel(own(upper, 'gunB', [-x, y, z]), weapon, main, 0, 0, 0, true)
     } else {

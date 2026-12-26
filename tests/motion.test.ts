@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { BODIES, LEGS, WEAPONS } from '../src/data/parts.ts'
 import { buildMech } from '../src/render/mech.ts'
 import { follow, MAX_LAG, poseMech, RECOIL, REST, type Follow, type Motion } from '../src/render/motion.ts'
-import { UnitView } from '../src/render/unitView.ts'
+import { isShared, UnitView } from '../src/render/unitView.ts'
 import { TICK } from '../src/sim/world.ts'
 
 const BODY_FOR: Record<string, string> = { arm: 'sentry', shoulder: 'porter', tower: 'watchtower' }
@@ -115,4 +115,25 @@ test('쉬지 않고 맞아도 편 색이 보이는 시간이 더 길다', () => 
   }
   expect(white).toBeGreaterThan(0)
   expect(white / 200).toBeLessThan(0.4)
+})
+test('쌍발포의 두 포신은 서로 다른 적을 향하고 총구도 따라간다', () => {
+  const v = new UnitView({ leg: 'biped', body: 'porter', weapon: 'twin' }, 0, { x: 10, y: 10 })
+  for (const [a, b] of [[0, 0.8], [0, -0.8]]) {
+    v.fire(a, 5, b)
+    const [m, n] = v.muzzles()
+    v.update(0.3, 1, 5.05)
+    const yaw = ['gunA', 'gunB'].map(g => v.mech.getObjectByName(g)!.rotation.y)
+    expect(yaw.some(y => Math.abs(y) < 0.05)).toBe(true); expect(yaw.some(y => Math.abs(y - b) < 0.05)).toBe(true)
+    expect(Math.sign(n.x - m.x)).toBe(Math.sign(b)) // 포가 서로 엇갈리지 않는다
+  }
+})
+test('속사포의 총열은 달아오르고, 번쩍인 뒤에도 식으면 원래대로 돌아온다', () => {
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0, { x: 10, y: 10 })
+  const gun = v.mech.getObjectByName('gunA') as THREE.Mesh, body = v.mech.getObjectByName('torso') as THREE.Mesh, own = gun.material
+  v.heat = 1; v.update(0.02, 1, 1)
+  const hot = gun.material
+  expect(hot).not.toBe(own); expect(body.material).toBe(own); expect(isShared(hot)).toBe(true)
+  v.hit({ x: 1, y: 10 }, 1.1, true); v.update(0.02, 1, 1.12); expect(gun.material).toBe(body.material)
+  v.update(0.02, 1, 1.5); expect(gun.material).toBe(hot); expect(body.material).toBe(own)
+  v.heat = 0; v.update(0.02, 1, 1.6); expect(gun.material).toBe(own)
 })

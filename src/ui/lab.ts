@@ -4,7 +4,7 @@ import { BODIES, LEGS, MOUNT_NAME, PARTS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS,
 import type { Save } from '../progress.ts'
 import { createPreview } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
-import { testFire } from '../sim/testfire.ts'
+import { testFire, type Fired } from '../sim/testfire.ts'
 import type { Sound } from '../sound.ts'
 import { compare, problem, targetChange, weightOf, withRo } from './compare.ts'
 import { buildName, matchProblem, NOT_SAVED, roleOf } from './labels.ts'
@@ -19,7 +19,7 @@ function facts(kind: PartKind, id: string): string {
   if (kind === 'body') { const p = BODIES[id]; return `무게 ${p.weight} · 체력 ${p.hp} · 시야 ${p.sight} · 방어 ${p.armor}` }
   if (kind === 'support') return `무게 ${PARTS.support[id].weight}`
   const p = WEAPONS[id], aim = p.hitsGround && p.hitsAir ? '지상·공중' : p.hitsAir ? '공중만' : '지상만'
-  return `무게 ${p.weight} · 공격 ${p.attack} · 간격 ${p.interval}초 · 사거리 ${p.minRange ? `${p.minRange}–` : ''}${p.range} · ${aim}`
+  return `무게 ${p.weight} · 공격 ${p.attack}${p.salvo ? `×${p.salvo}` : ''} · 간격 ${p.interval}${p.fastest ? `→${p.fastest}` : ''}초 · 사거리 ${p.minRange ? `${p.minRange}–` : ''}${p.range} · ${aim}`
 }
 
 export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: Sound, onStart: (m: Match) => void, onChange: (s: Save) => boolean): () => void {
@@ -45,7 +45,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
       const clash = !!mount && !!need && mount !== need
       const tag = [mount && MOUNT_NAME[mount], `와트 ${p.watt}`].filter(Boolean).join(' · ')
       return `<button class="part${clash ? ' clash' : ''}" data-part="${id}" aria-pressed="${draft[kind] === id}" ${locked ? 'disabled' : ''}>
-        <b>${locked ? '🔒 ' : ''}${p.name}</b><i>${tag}</i><small>${p.desc}<br>${locked ? '전투에서 이기면 열려요' : facts(kind, id)}</small></button>`
+        <b>${locked ? '🔒 ' : ''}${p.name}</b><i>${tag}</i>${'trait' in p ? `<strong>${p.trait}</strong>` : ''}<small>${'trait' in p ? '' : `${p.desc}<br>`}${locked ? '전투에서 이기면 열려요' : facts(kind, id)}</small></button>`
     }).join('')
   }
   /** hover가 있으면 그 부품으로 바꿨을 때의 모습과 차이를 보여 준다. */
@@ -58,7 +58,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     if (r?.ok) {
       const s = r.stats, aim = s.hitsGround && s.hitsAir ? '지상과 공중을 모두 공격해요.' : s.hitsAir ? '공중만 공격할 수 있어요.' : '지상만 공격할 수 있어요.'
       for (const x of compare(draft, d)) {
-        const value = x.good !== null && x.from !== null ? `${n(x.from)} → ${n(x.to)}` : x.key === 'interval' ? `${x.to}초` : x.key === 'range' && s.minRange ? `${s.minRange}–${s.range}` : n(x.to)
+        const value = x.good !== null && x.from !== null ? `${n(x.from)} → ${n(x.to)}` : x.key === 'interval' ? (s.fastest < s.interval ? `${s.interval} → ${s.fastest}초` : `${x.to}초`) : x.key === 'attack' && s.salvo > 1 ? `${n(s.attack)}×${s.salvo}` : x.key === 'range' && s.minRange ? `${s.minRange}–${s.range}` : n(x.to)
         const mark = x.good === null ? '' : `<em class="${x.good ? 'up' : 'down'}" title="${x.good ? '좋아져요' : '나빠져요'}">${x.delta > 0 ? '+' : '−'}${n(Math.abs(x.delta))} ${x.delta > 0 ? '▲' : '▼'}</em>`
         html += `<div class="row" data-stat="${x.key}"><span>${x.label}</span><div class="bar">${x.good !== null && x.from !== null ? `<i class="was" style="width:${pct(Math.max(x.from, x.to), x.max)}%"></i>` : ''}<i style="width:${pct(x.good === null ? x.to : Math.min(x.from!, x.to), x.max)}%"></i></div><span>${value}</span>${next ? `<span>${mark || '–'}</span>` : ''}</div>`
       }
@@ -135,10 +135,10 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     else if (d.level) { match.level = d.level as LevelId; saved = onChange(save) }
     else if (d.act === 'clear') { save.deck[slot] = null; select(slot); saved = onChange(save) }
     else if (d.act === 'fire') {
-      const shot = { ...draft } as Build, say = (n: number | null) => (n === null ? '공격 불가' : `초당 ${n}`)
+      const shot = { ...draft } as Build, say = (f: Fired | null) => (f === null ? '공격 불가' : `초당 ${f.one}</b> · 셋 합쳐 <b>초당 ${f.all}`)
       const done = () => {
         const r = testFire(shot)
-        fired = `5초 동안 쏴 봤어요. 지상 표적 <b>${say(r.ground)}</b>, 공중 표적 <b>${say(r.air)}</b>`
+        fired = `5초 동안 쏴 봤어요. 피해는 표적 하나일 때와 셋일 때예요.<br>지상 <b>${say(r.ground)}</b><br>공중 <b>${say(r.air)}</b>`
         renderStats()
       }
       if (preview) { fired = '표적을 쏘고 있어요…'; preview.fire(shot, done) } else done()

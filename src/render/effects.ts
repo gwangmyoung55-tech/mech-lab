@@ -9,10 +9,12 @@ type Particle = {
   grow: number
   color: THREE.Color; q: THREE.Quaternion; spin: number; age: number; life: number; floor: boolean
 }
-type Shell = { from: THREE.Vector3; to: () => THREE.Vector3; weapon: string; age: number; life: number; splash: number; side: number; last: THREE.Vector3; smoke: number; lead: boolean; onLand?: (at: THREE.Vector3) => void }
+type Shell = { from: THREE.Vector3; to: () => THREE.Vector3; weapon: string; age: number; life: number; splash: number; side: number; last: THREE.Vector3; smoke: number; onLand?: (at: THREE.Vector3) => void }
+type Burn = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; radius: number; age: number; life: number; owe: number; seen: () => boolean }
 type Ring = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; radius: number; age: number; life: number }
 
 const HOT = 0xfff1c9, FIRE = 0xff9a3c, SMOKE = 0x6d756c, DUST = 0xcdbf95, STEEL = 0x3a4541, BRASS = 0xe0a32e
+const SCORCH = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2)
 const RING = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2)
 const FORWARD = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0)
 const rand = (a: number, b: number): number => a + Math.random() * (b - a)
@@ -26,6 +28,7 @@ export class Effects {
   private particles: Particle[] = []
   private shells: Shell[] = []
   private rings: Ring[] = []
+  private burns: Burn[] = []
   private meshes: THREE.InstancedMesh[]
   private m = new THREE.Matrix4()
   private s = new THREE.Vector3()
@@ -40,7 +43,7 @@ export class Effects {
       return o
     })
   }
-  get alive(): number { return this.particles.length + this.shells.length + this.rings.length }
+  get alive(): number { return this.particles.length + this.shells.length + this.rings.length + this.burns.length }
 
   private add(at: THREE.Vector3, v: THREE.Vector3, color: number, life: number, size: number, more: Partial<Particle> = {}): void {
     if (this.particles.length >= MAX_PARTICLES - 120) return // 탄과 고리의 몫을 남긴다
@@ -81,10 +84,16 @@ export class Effects {
       this.add(a.clone().addScaledVector(d, streak / 2 / len), d.multiplyScalar((1 - streak / len) / life), 0xffe08a, life, weapon === 'twin' ? 0.085 : 0.05, { length: streak })
     }
   }
-  /** 표적을 따라 날아가는 탄. 닿으면 터진다. */
-  shell(from: THREE.Vector3, to: () => THREE.Vector3, weapon: string, flight: number, splash: number, onLand?: (at: THREE.Vector3) => void): void {
-    const n = weapon === 'flak' ? 4 : 1
-    for (let i = 0; i < n; i++) this.shells.push({ from: from.clone(), to, weapon, age: 0, life: flight, splash, side: n > 1 ? (i - 1.5) * 0.9 : 0, last: from.clone(), smoke: 0, lead: i === 0, onLand })
+  /** 표적을 따라 날아가는 탄. 닿으면 터진다. side는 옆으로 휘는 정도 */
+  shell(from: THREE.Vector3, to: () => THREE.Vector3, weapon: string, flight: number, splash: number, onLand?: (at: THREE.Vector3) => void, side = 0): void {
+    this.shells.push({ from: from.clone(), to, weapon, age: 0, life: flight, splash, side, last: from.clone(), smoke: 0, onLand })
+  }
+  /** 불타는 자리. seen이 거짓인 동안은 안개에 가려 보이지 않는다. */
+  burn(at: THREE.Vector3, radius: number, life: number, seen: () => boolean = () => true): void {
+    if (this.burns.length >= 40) return
+    const mat = new THREE.MeshBasicMaterial({ color: 0x2b1d12, transparent: true, depthWrite: false }), mesh = new THREE.Mesh(SCORCH, mat)
+    mesh.position.copy(at).setY(0.04); mesh.scale.setScalar(radius); mesh.renderOrder = 1; mesh.visible = false
+    this.scene.add(mesh); this.burns.push({ mesh, mat, radius, age: 0, life, owe: 0, seen })
   }
   impact(at: THREE.Vector3, aim: number, weapon: string): void {
     const big = weapon === 'sniper'
@@ -116,6 +125,13 @@ export class Effects {
     this.scene.add(mesh); this.rings.push({ mesh, mat, radius, age: 0, life })
   }
 
+  private flame(b: Burn): void {
+    const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * b.radius * 0.92, at = b.mesh.position.clone().add(new THREE.Vector3(Math.sin(a) * r, 0.12, Math.cos(a) * r))
+    if (Math.random() < 0.1) this.smoke(at.setY(0.5), 1, 0.3, 0x5b5a50, 0.8)
+    else this.add(at, new THREE.Vector3(rand(-0.15, 0.15), rand(0.9, 1.9), rand(-0.15, 0.15)), Math.random() < 0.35 ? 0xffd45e : Math.random() < 0.6 ? FIRE : 0xe85a1c, rand(0.28, 0.5), rand(0.1, 0.17), { length: rand(0.22, 0.42) })
+  }
+  /** 달아오른 총열에서 나는 연기 */
+  steam(at: THREE.Vector3): void { this.smoke(at, 1, 0.2, 0xd5d2c4, 0.6) }
   private land(s: Shell, at: THREE.Vector3): void {
     if (s.weapon === 'mortar') {
       this.flash(at, 1.2, FIRE, 0.16); this.flash(at, 0.8, HOT, 0.1)
@@ -125,9 +141,9 @@ export class Effects {
       this.pulse(at.clone().setY(0.1), s.splash, 0xe0672e, 0.5)
     } else {
       this.flash(at, 0.55, HOT, 0.11); this.sparks(at, 0, 5, FIRE, 4, Math.PI); this.smoke(at, 2, 0.35, 0xc9cbbd, 0.6)
-      if (s.lead) this.pulse(at, s.splash, 0xfff4d6, 0.45)
+      this.pulse(at, 0.6, 0xfff4d6, 0.35)
     }
-    if (s.lead) s.onLand?.(at)
+    s.onLand?.(at)
   }
 
   update(dt: number): void {
@@ -152,6 +168,14 @@ export class Effects {
         return true
       })
       for (const s of landed) this.land(s, s.to().clone())
+      this.burns = this.burns.filter(b => {
+        b.age += dt
+        if (b.age >= b.life + 0.6) { this.scene.remove(b.mesh); b.mat.dispose(); return false }
+        b.mesh.visible = b.seen()
+        b.mat.opacity = 0.42 * Math.min(1, (b.life + 0.6 - b.age) / 0.6)
+        if (b.age < b.life && b.mesh.visible) for (b.owe += dt * 42; b.owe >= 1; b.owe--) this.flame(b)
+        return true
+      })
       this.rings = this.rings.filter(r => {
         r.age += dt
         const k = r.age / r.life
@@ -197,7 +221,8 @@ export class Effects {
   }
   dispose(): void {
     for (const r of this.rings) { this.scene.remove(r.mesh); r.mat.dispose() }
+    for (const b of this.burns) { this.scene.remove(b.mesh); b.mat.dispose() }
     for (const o of this.meshes) { this.scene.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose() }
-    this.rings = []; this.particles = []; this.shells = []
+    this.rings = []; this.burns = []; this.particles = []; this.shells = []
   }
 }

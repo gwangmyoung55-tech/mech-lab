@@ -9,6 +9,7 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
     if (e.t === 'shot') at(e.weapon === 'base' ? 'shot-twin' : `shot-${e.weapon}`, e.from, e.side === me)
     else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me); else if (e.weapon !== 'mortar' && e.weapon !== 'flak') at('hit', e.to, e.side === me) }
     else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me)
+    else if (e.t === 'fire') at('burn', e.pos, false)
     else if (e.side === me && e.skill !== 'root' && e.skill !== 'recall') sound.play(`skill-${e.skill}`)
     else at(`skill-${e.skill}`, e.at, e.side === me)
   }
