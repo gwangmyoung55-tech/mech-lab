@@ -4,6 +4,7 @@ import { isVisible } from '../sim/vision.ts'
 import { BASE_RADIUS, baseSight, hasBase, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
 import { Effects } from './effects.ts'
 import { SIDE_COLOR } from './mech.ts'
+import { baseModel, blocks, paintGround } from './scenery.ts'
 import { AIR_Y, isShared, releaseUnits, UnitView } from './unitView.ts'
 
 type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number }
@@ -44,9 +45,9 @@ export class BattleScene {
     this.renderer.shadowMap.enabled = true
     this.canvas = this.renderer.domElement
     host.prepend(this.canvas)
-    this.scene.background = new THREE.Color(0xa9b394)
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8d9a7b, 2.1))
-    const sun = new THREE.DirectionalLight(0xfff2d8, 2.3)
+    this.scene.background = new THREE.Color(0x20272e)
+    this.scene.add(new THREE.HemisphereLight(0xeaf2fa, 0x6f7a85, 2.2))
+    const sun = new THREE.DirectionalLight(0xfff4e4, 2.6)
     sun.position.set(14, 34, 30); sun.target.position.set(24, 0, 16)
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.001
     Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 24, bottom: -24, near: 1, far: 80 })
@@ -67,24 +68,12 @@ export class BattleScene {
   }
 
   private terrain(): void {
-    const { width: W, height: H, blocked, bases } = this.w.map
-    const c = document.createElement('canvas'); c.width = W * 16; c.height = H * 16
-    const g = c.getContext('2d')!
-    g.fillStyle = '#c3c8a4'; g.fillRect(0, 0, c.width, c.height)
-    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
-    for (let i = 0; i < 700; i++) {
-      g.fillStyle = rnd() < 0.5 ? 'rgba(160,172,128,.28)' : 'rgba(222,220,186,.3)'
-      g.beginPath(); g.ellipse(rnd() * c.width, rnd() * c.height, 6 + rnd() * 34, 4 + rnd() * 16, rnd() * 3, 0, 7); g.fill()
-    }
-    // 세 갈래 길
-    g.strokeStyle = 'rgba(226,214,172,.75)'; g.lineWidth = 34; g.lineCap = 'round'; g.lineJoin = 'round'
-    for (const lane of [[[4, 16], [12, 8.5], [15, 5], [33, 5], [38, 11], [44, 16]], [[4, 16], [44, 16]], [[4, 16], [10, 21], [15, 27], [33, 27], [36, 23.5], [44, 16]]]) {
-      g.beginPath(); lane.forEach(([x, y], i) => (i ? g.lineTo(x * 16, y * 16) : g.moveTo(x * 16, y * 16))); g.stroke()
-    }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4
+    const { width: W, height: H, blocked, bases } = this.w.map, c = document.createElement('canvas')
+    paintGround(c, this.w.map)
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex }))
     ground.position.set(W / 2, 0, H / 2); ground.receiveShadow = true
-    const outside = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x97a37f }))
+    const outside = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2b333b }))
     outside.position.set(W / 2, -0.15, H / 2)
     this.scene.add(ground, outside)
 
@@ -92,30 +81,11 @@ export class BattleScene {
     const inBase = (x: number, y: number) => homes.some(({ b }) => Math.abs(x + 0.5 - b.x) < BASE_RADIUS && Math.abs(y + 0.5 - b.y) < BASE_RADIUS)
     const rocks: [number, number][] = []
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (blocked[y * W + x] && !inBase(x, y)) rocks.push([x, y])
-    const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.56, 0.74, 1, 7), new THREE.MeshLambertMaterial({ flatShading: true }), rocks.length)
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), color = new THREE.Color()
-    rocks.forEach(([x, y], i) => {
-      const h = 0.7 + rnd() * 0.75
-      m.compose(new THREE.Vector3(x + 0.5, h / 2, y + 0.5), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6), new THREE.Vector3(1, h, 1))
-      mesh.setMatrixAt(i, m); mesh.setColorAt(i, color.setHex(0x7f8b72).offsetHSL(0, 0, (rnd() - 0.5) * 0.09))
-    })
-    mesh.castShadow = mesh.receiveShadow = true
-    this.scene.add(mesh)
-
-    homes.forEach(({ b, side: i }) => {
-      const group = new THREE.Group(); group.position.set(b.x, 0, b.y); this.scene.add(group); this.bases.push(group)
-      const add = (geo: THREE.BufferGeometry, col: number, x: number, y: number, z: number) => {
-        const o = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col, flatShading: true }))
-        o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; group.add(o)
-      }
-      const col = SIDE_COLOR[i], dir = i === 0 ? 1 : -1
-      add(new THREE.CylinderGeometry(1.95, 2.15, 0.5, 8), 0x55605c, 0, 0.25, 0)
-      add(new THREE.BoxGeometry(2.3, 1.2, 2.3), col, 0, 1.1, 0)
-      add(new THREE.CylinderGeometry(0.1, 1.55, 0.8, 4).rotateY(Math.PI / 4), 0x2a3330, 0, 2.1, 0)
-      add(new THREE.BoxGeometry(0.12, 0.85, 1.1), 0xe9e4d0, dir * 1.16, 0.93, 0)
-      add(new THREE.CylinderGeometry(0.17, 0.2, 1.7, 8), 0x55605c, -dir * 0.8, 2.2, -0.7)
-      add(new THREE.SphereGeometry(0.2, 8, 6), 0xe0a32e, 0, 2.6, 0)
-    })
+    this.scene.add(blocks(rocks, this.w.map))
+    for (const { b, side } of homes) {
+      const base = baseModel(side); base.position.set(b.x, 0, b.y)
+      this.scene.add(base); this.bases.push(base)
+    }
   }
 
   resize(): void {
@@ -231,7 +201,7 @@ export class BattleScene {
   private drawFog(): void {
     const g = this.fog, k = 4, W = g.canvas.width, H = g.canvas.height
     g.globalCompositeOperation = 'source-over'
-    g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(38,52,46,.5)'; g.fillRect(0, 0, W, H)
+    g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(8,13,20,.55)'; g.fillRect(0, 0, W, H)
     g.globalCompositeOperation = 'destination-out'
     const hole = (p: Vec, r: number) => {
       const f = g.createRadialGradient(p.x * k, p.y * k, (r - 0.8) * k, p.x * k, p.y * k, r * k)

@@ -6,6 +6,7 @@ import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
 import { buildMech } from './mech.ts'
 import { poseMech, REST } from './motion.ts'
+import { platform } from './scenery.ts'
 import { AIR_Y, releaseUnits, UnitView } from './unitView.ts'
 
 export type Preview = {
@@ -18,8 +19,8 @@ export type Preview = {
 type Range = { w: World; shooter: Unit; target: Unit; a: UnitView; b: UnitView; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; gap: number; onDone: () => void }
 
 function light(scene: THREE.Scene, at: THREE.Vector3, size: number): void {
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8d9a7b, 2.2))
-  const sun = new THREE.DirectionalLight(0xfff2d8, 2.4)
+  scene.add(new THREE.HemisphereLight(0xeaf2fa, 0x6f7a85, 2.4))
+  const sun = new THREE.DirectionalLight(0xfff4e4, 2.8)
   sun.position.copy(at).add(new THREE.Vector3(2.5, 5, 3)); sun.target.position.copy(at)
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024)
   Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size })
@@ -35,7 +36,7 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
   host.prepend(renderer.domElement)
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 0.1, 80)
   light(scene, new THREE.Vector3(), 2)
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.42, 0.12, 48), new THREE.MeshLambertMaterial({ color: 0xb4ba9f }))
+  const disc = platform(1.35)
   disc.position.y = -0.06; disc.receiveShadow = true
   scene.add(disc)
   let mech = new THREE.Group(), shown = '', build: Partial<Build> = {}, angle = 0.5, dragging = false, raf = 0, last = performance.now(), clock = 0
@@ -129,7 +130,7 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
       const field = new THREE.Scene(), gap = r.target.pos.x - r.shooter.pos.x, mid = new THREE.Vector3(r.shooter.pos.x + gap / 2, 0, r.shooter.pos.y)
       light(field, mid, gap / 2 + 3)
       for (const u of [r.shooter, r.target]) {
-        const o = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.06, 0.12, 40), new THREE.MeshLambertMaterial({ color: 0xb4ba9f }))
+        const o = platform(1)
         o.name = 'floor'; o.position.set(u.pos.x, -0.06, u.pos.y); o.receiveShadow = true; field.add(o)
       }
       const a = new UnitView(b, 0, r.shooter.pos), t = new UnitView(RANGE_TARGET[kind], 1, r.target.pos)
