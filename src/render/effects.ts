@@ -128,8 +128,10 @@ export class Effects {
   private flame(b: Burn): void {
     const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * b.radius * 0.92, at = b.mesh.position.clone().add(new THREE.Vector3(Math.sin(a) * r, 0.12, Math.cos(a) * r))
     if (Math.random() < 0.1) this.smoke(at.setY(0.5), 1, 0.3, 0x5b5a50, 0.8)
-    else this.add(at, new THREE.Vector3(rand(-0.15, 0.15), rand(0.9, 1.9), rand(-0.15, 0.15)), Math.random() < 0.35 ? 0xffd45e : Math.random() < 0.6 ? FIRE : 0xe85a1c, rand(0.28, 0.5), rand(0.1, 0.17), { length: rand(0.22, 0.42) })
+    else this.add(at, new THREE.Vector3(rand(-0.15, 0.15), rand(0.9, 1.9), rand(-0.15, 0.15)), Math.random() < 0.35 ? 0xffd45e : Math.random() < 0.6 ? FIRE : 0xe85a1c, rand(0.3, 0.55), rand(0.13, 0.24), { length: rand(0.28, 0.55) })
   }
+  /** 드릴이 파고드는 동안 튀는 불꽃 */
+  grind(at: THREE.Vector3, dt: number): void { if (Math.random() < dt * 30) this.sparks(at, rand(0, 6.28), 2, Math.random() < 0.5 ? BRASS : HOT, 4, 0.8, 0.04) }
   /** 달아오른 총열에서 나는 연기 */
   steam(at: THREE.Vector3): void { this.smoke(at, 1, 0.2, 0xd5d2c4, 0.6) }
   private land(s: Shell, at: THREE.Vector3): void {
@@ -172,8 +174,8 @@ export class Effects {
         b.age += dt
         if (b.age >= b.life + 0.6) { this.scene.remove(b.mesh); b.mat.dispose(); return false }
         b.mesh.visible = b.seen()
-        b.mat.opacity = 0.42 * Math.min(1, (b.life + 0.6 - b.age) / 0.6)
-        if (b.age < b.life && b.mesh.visible) for (b.owe += dt * 42; b.owe >= 1; b.owe--) this.flame(b)
+        b.mat.opacity = 0.55 * Math.min(1, (b.life + 0.6 - b.age) / 0.6)
+        if (b.age < b.life && b.mesh.visible) for (b.owe += dt * Math.min(80, 560 / this.burns.length); b.owe >= 1; b.owe--) this.flame(b)
         return true
       })
       this.rings = this.rings.filter(r => {

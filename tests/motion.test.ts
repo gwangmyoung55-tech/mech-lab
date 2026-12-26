@@ -38,8 +38,9 @@ test('무기마다 쏘는 순간 움직이고 다음 발사 전에 제자리로 
   for (const w in WEAPONS) {
     const rest = pose('biped', w, {})
     expect(pose('biped', w, { sinceShot: RECOIL[w] * 0.2, shots: 1 }), w).not.toBe(rest)
+    if (w === 'drill') continue // 드릴은 다음 타격까지 박힌 채 버틴다
     expect(pose('biped', w, { sinceShot: RECOIL[w], shots: 1 }), w).toBe(rest)
-    expect(RECOIL[w]).toBeLessThan(WEAPONS[w].interval)
+    expect(RECOIL[w]).toBeLessThan(WEAPONS[w].fastest ?? WEAPONS[w].interval)
   }
 })
 test('속사포는 좌우를 번갈아 쏜다', () => {
@@ -136,4 +137,11 @@ test('속사포의 총열은 달아오르고, 번쩍인 뒤에도 식으면 원�
   v.hit({ x: 1, y: 10 }, 1.1, true); v.update(0.02, 1, 1.12); expect(gun.material).toBe(body.material)
   v.update(0.02, 1, 1.5); expect(gun.material).toBe(hot); expect(body.material).toBe(own)
   v.heat = 0; v.update(0.02, 1, 1.6); expect(gun.material).toBe(own)
+})
+test('드릴은 다음 타격까지 박힌 채 돌고, 멈추면 제자리로 돌아온다', () => {
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'drill' }, 0, { x: 10, y: 10 }), z = () => v.mech.getObjectByName('gunA')!.position.z
+  v.update(0.02, 1, 1); const rest = z()
+  v.fire(0, 1.1); v.update(0.02, 1, 1.8)
+  expect(z() - rest).toBeGreaterThan(0.12)
+  v.update(0.02, 1, 2.6); expect(z()).toBeCloseTo(rest)
 })

@@ -26,6 +26,13 @@ export const kick = (since: number, length: number): number => {
   return k < 0 || k >= 1 ? 0 : k < 0.12 ? k / 0.12 : (1 - (k - 0.12) / 0.88) ** 2
 }
 
+const GRIP = 1.2
+/** 무기가 움직인 정도 0–1. 드릴은 다음 타격까지 박힌 채로 버틴다. */
+export const drive = (weapon: string, since: number): number => {
+  const k = kick(since, RECOIL[weapon])
+  return weapon === 'drill' && since > 0.05 && since < GRIP ? Math.max(k, Math.min(0.7, (GRIP - since) * 3)) : k
+}
+
 const { sin, cos, abs, max, PI } = Math
 type Part = THREE.Object3D | undefined
 
@@ -77,12 +84,12 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
     if (upper) { upper.position.y += b.y + (1 - m.stride) * sin(time * 2.2) * 0.008; upper.rotation.x = b.pitch; upper.rotation.z = b.roll }
   }
   if (!upper || !weapon) return
-  const k = kick(m.sinceShot, RECOIL[weapon]), yaw = m.yaw ?? [0, 0]
+  const k = drive(weapon, m.sinceShot), yaw = m.yaw ?? [0, 0]
   if (k === 0 && !yaw[0] && !yaw[1]) return
   const a = upper.children.find(c => c.name === 'gunA'), b = upper.children.find(c => c.name === 'gunB')
   if (weapon === 'drill') {
-    // 여섯 모 드릴이 두 바퀴 돌고 제자리에 선다
-    for (const [g, dir] of [[a, 1], [b, -1]] as const) if (g) { g.position.z += k * 0.26; g.rotation.z = dir * (m.sinceShot / RECOIL.drill) * PI * 4 }
+    // 여섯 모 드릴이 네 바퀴 돌고 제자리에 선다
+    for (const [g, dir] of [[a, 1], [b, -1]] as const) if (g) { g.position.z += k * 0.48; g.rotation.z = dir * (m.sinceShot / GRIP) * PI * 8 }
     upper.rotation.x += k * 0.12
   } else if (weapon === 'rapid') {
     const g = m.shots % 2 ? a : b

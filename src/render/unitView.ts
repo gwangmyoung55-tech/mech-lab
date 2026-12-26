@@ -3,7 +3,7 @@ import { LEGS, TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side, Vec } from '../sim/world.ts'
 import { buildMech, MECH_MATERIAL, releaseMechs } from './mech.ts'
-import { follow, kick, MAX_LAG, poseMech, PUSH, RECOIL, type Follow, type Motion } from './motion.ts'
+import { drive, follow, kick, MAX_LAG, poseMech, PUSH, type Follow, type Motion } from './motion.ts'
 
 export const AIR_Y = 1.7
 const SCALE = 0.9, FLASH = 0.1, /** 집중 공격을 받아도 편 색이 보이도록 번쩍임 사이를 띄운다. */ FLASH_GAP = 0.32, NUDGE = 0.12, NUDGE_TIME = 0.22
@@ -78,6 +78,7 @@ export class UnitView {
   }
   /** 드릴에 붙잡혀 떤다. */
   hold(clock: number): void { this.heldAt = clock }
+  held(clock: number): boolean { return clock - this.heldAt < TRAITS.hold }
   hit(from: Vec, clock: number, flash: boolean): void {
     const dx = this.cur.x - from.x, dy = this.cur.y - from.y, d = Math.hypot(dx, dy) || 1
     this.push = { x: dx / d, y: dy / d }
@@ -108,9 +109,9 @@ export class UnitView {
     m.yaw = [0, 1].map(i => { const to = aiming ? this.spread[i] : 0, v = yaw[i] + (to - yaw[i]) * ease; return Math.abs(v) < 1e-3 ? 0 : v }) as [number, number]
     poseMech(this.mech, this.build.leg, this.build.weapon, m, clock + this.root.id)
 
-    const back = -kick(m.sinceShot, RECOIL[this.build.weapon]) * (PUSH[this.build.weapon] ?? 0), shove = kick(clock - this.hitAt, NUDGE_TIME) * NUDGE
+    const back = -drive(this.build.weapon, m.sinceShot) * (PUSH[this.build.weapon] ?? 0), shove = kick(clock - this.hitAt, NUDGE_TIME) * NUDGE
     let ox = this.at.x + Math.sin(this.aim) * back + this.push.x * shove - goal.x, oy = this.at.y + Math.cos(this.aim) * back + this.push.y * shove - goal.y
-    if (clock - this.heldAt < TRAITS.hold) { ox += Math.sin(clock * 83) * 0.035; oy += Math.cos(clock * 71) * 0.035 }
+    if (this.held(clock)) { ox += Math.sin(clock * 83) * 0.035; oy += Math.cos(clock * 71) * 0.035 }
     const d = Math.hypot(ox, oy)
     if (d > MAX_LAG) { ox *= MAX_LAG / d; oy *= MAX_LAG / d }
     this.root.position.set(goal.x + ox, 0, goal.y + oy)

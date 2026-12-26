@@ -34,7 +34,7 @@ export const BODIES: Record<string, Body> = {
 }
 export const WEAPONS: Record<string, Weapon> = {
   drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
-  rapid: { name: '속사포', mount: 'arm', weight: 12, attack: 14, interval: 0.7, fastest: 0.3, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, trait: '쏠수록 빨라져요', desc: '싸고 빠른 연사, 방어에 약함' },
+  rapid: { name: '속사포', mount: 'arm', weight: 12, attack: 14, interval: 0.6, fastest: 0.3, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, trait: '쏠수록 빨라져요', desc: '싸고 빠른 연사, 방어에 약함' },
   twin: { name: '쌍발포', mount: 'shoulder', weight: 15, attack: 26, interval: 1, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 90, trait: '두 적을 따로 쏴요', desc: '지상과 공중을 모두 상대' },
   flak: { name: '대공미사일', mount: 'shoulder', weight: 15, attack: 12, salvo: 4, interval: 1.2, minRange: 0, range: 9, splash: 0, hitsGround: false, hitsAir: true, pierce: 10, watt: 100, trait: '네 발이 갈라져 쫓아가요', desc: '공중 전용 유도 미사일' },
   sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },

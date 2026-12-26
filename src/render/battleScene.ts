@@ -195,7 +195,8 @@ export class BattleScene {
     if (!shown.includes(true)) return
     const points = v ? v.unit.muzzles() : [new THREE.Vector3(e.from.x + Math.sin(aim) * 1.2, 2.2, e.from.y + Math.cos(aim) * 1.2)]
     if (from) {
-      this.fx.muzzle(points, aim, e.weapon)
+      if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => this.fx.muzzle([points[i]], toward(a.to), e.weapon))
+      else this.fx.muzzle(points, aim, e.weapon)
       if (v && v.unit.heat > 0.8) this.fx.steam(points[0])
     }
     e.aims.forEach((a, i) => {
@@ -278,6 +279,7 @@ export class BattleScene {
       if (!v) continue
       v.unit.root.visible = u.side === this.side || this.see(u.pos)
       v.unit.update(dt, alpha, this.clock)
+      if (v.unit.root.visible && v.unit.held(this.clock)) this.fx.grind(new THREE.Vector3(v.unit.root.position.x, 0.75, v.unit.root.position.z), dt)
       if (v.unit.build.leg === 'track' && v.unit.stride > 0.4 && v.unit.root.visible && this.clock > v.dustAt) {
         v.dustAt = this.clock + 0.09
         const p = v.unit.root.position, h = v.unit.heading, s = Math.random() < 0.5 ? 0.32 : -0.32

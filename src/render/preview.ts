@@ -85,7 +85,8 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
         const aim = toward(e.to)
         r.a.fire(aim, r.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
         const points = r.a.muzzles()
-        r.fx.muzzle(points, aim, e.weapon); sound.play(`shot-${e.weapon}`)
+        if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => r.fx.muzzle([points[i]], toward(a.to), e.weapon)); else r.fx.muzzle(points, aim, e.weapon)
+        sound.play(`shot-${e.weapon}`)
         if (r.a.heat > 0.8) r.fx.steam(points[0])
         e.aims.forEach((a, i) => {
           const p = points[i % points.length], end = at(a.target)
@@ -112,7 +113,7 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
       const r = range
       r.clock += dt; r.acc += dt
       while (r.acc >= TICK) { r.acc -= TICK; tick(r) }
-      r.a.update(dt, r.acc / TICK, r.clock); for (const b of r.bs) b.update(dt, r.acc / TICK, r.clock); r.fx.update(dt)
+      r.a.update(dt, r.acc / TICK, r.clock); for (const b of r.bs) { b.update(dt, r.acc / TICK, r.clock); if (b.held(r.clock)) r.fx.grind(new THREE.Vector3(b.root.position.x - 0.3, 0.75, b.root.position.z), dt) } r.fx.update(dt)
       renderer.render(r.scene, camera)
       if (r.w.time > FIRE_SECONDS && !r.w.shells.length && !r.w.fires.length && (r.quiet += dt) > 0.9) { stop(); r.onDone() }
       return
