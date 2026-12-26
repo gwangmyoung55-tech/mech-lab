@@ -19,7 +19,11 @@ const custom = (o: THREE.Object3D): THREE.Mesh[] => {
   return out
 }
 const box = (o: THREE.Object3D) => { o.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(o) }
-const colorOf = (m: THREE.Mesh) => (m.material as THREE.MeshLambertMaterial).color.getHex()
+/** 재질 색과 정점 색을 곱한, 눈에 보이는 색들 */
+const colorsOf = (o: THREE.Object3D): number[] => [...new Set(custom(o).flatMap(m => {
+  const c = m.geometry.attributes.color, base = (m.material as THREE.MeshLambertMaterial).color
+  return Array.from({ length: c.count }, (_, i) => new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)).multiply(base).getHex())
+}))]
 const vertices = (o: THREE.Object3D) => { let n = 0; o.traverse(c => { if (c instanceof THREE.Mesh) n += c.geometry.attributes.position.count }); return n }
 
 /** 삼각형 하나짜리 진짜 GLB 파일 */
@@ -72,12 +76,12 @@ test('team으로 시작하는 재질은 진영색이 되고 나머지는 제 색
   const g = block('Team_main', 0xffffff); g.add(...block().children)
   setPartModel('biped', g)
   for (const side of [0, 1] as const)
-    expect(custom(buildMech({ leg: 'biped' }, side)).map(colorOf)).toEqual([SIDE_COLOR[side], RED])
+    expect(colorsOf(buildMech({ leg: 'biped' }, side))).toEqual([SIDE_COLOR[side], RED])
 })
 test('team으로 시작하는 그룹 안의 조각도 진영색이 된다', () => {
   const g = block('skin', 0xffffff); g.children[0].parent!.name = 'team'
   setPartModel('biped', new THREE.Group().add(g))
-  expect(custom(buildMech({ leg: 'biped' }, 1)).map(colorOf)).toEqual([SIDE_COLOR[1]])
+  expect(colorsOf(buildMech({ leg: 'biped' }, 1))).toEqual([SIDE_COLOR[1]])
 })
 test('재질이 같은 조각들은 자리를 지킨 채 한 메시로 합친다', () => {
   const g = block(), first = g.children[0] as THREE.Mesh
@@ -122,4 +126,89 @@ test('맞아서 번쩍인 뒤 직접 만든 모델의 색으로 돌아온다', (
   expect(m.material).not.toBe(mine)
   v.update(0.01, 1, 2)
   expect(m.material).toBe(mine)
+})
+test('다리 모델의 legA와 legB 그룹은 걸을 때 제 축으로 움직인다', () => {
+  const g = block()
+  for (const [name, x] of [['legA', 0.2], ['legB', -0.2]] as const) { const p = block(); p.name = name; p.position.set(x, 0.5, 0); g.add(p) }
+  setPartModel('biped', g)
+  const lower = buildMech({ leg: 'biped' }, 0).getObjectByName('lower')!
+  expect(lower.children.map(c => c.name)).toEqual(['hull', 'legA', 'legB'])
+  const [hull, a, b] = lower.children
+  expect(a.position.toArray()).toEqual([0.2, 0.5, 0]); expect(b.position.toArray()).toEqual([-0.2, 0.5, 0])
+  expect(box(a).min.x).toBeCloseTo(0.2); expect(box(a).min.y).toBeCloseTo(0.5)
+  expect(custom(hull)).toHaveLength(1)
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0, { x: 5, y: 5 })
+  let swung = 0
+  for (let i = 1; i < 30; i++) { v.tick({ x: 5 + i * 0.1, y: 5 }); v.update(0.05, 1, i * 0.05); swung = Math.max(swung, Math.abs(v.mech.getObjectByName('legA')!.rotation.x)) }
+  expect(swung).toBeGreaterThan(0.1)
+})
+test('빛나는 team 재질은 진영색으로 빛난다', () => {
+  const g = block('team_glow', 0xffffff), src = (g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial
+  src.emissive.set(0xffffff)
+  setPartModel('biped', g)
+  const [m] = custom(buildMech({ leg: 'biped' }, 1))
+  expect((m.material as THREE.MeshLambertMaterial).emissive.getHex()).toBe(SIDE_COLOR[1])
+})
+test('매끈한 금속 재질은 햇빛에 반짝인다', () => {
+  const g = block(), src = (g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial
+  src.metalness = 1; src.roughness = 0.3
+  setPartModel('biped', g)
+  const m = custom(buildMech({ leg: 'biped' }, 0))[0].material
+  expect(m).toBeInstanceOf(THREE.MeshPhongMaterial)
+  expect((m as THREE.MeshPhongMaterial).specular.r).toBeGreaterThan(0.2)
+})
+/** 몸체와, 원점에서 (x, y, 0) 떨어진 축을 가진 gun 그룹 */
+function gunModel(x: number, y: number): THREE.Group {
+  const g = block(), gun = block(); gun.name = 'gun'; gun.position.set(x, y, 0)
+  return g.add(gun)
+}
+test('무기 모델에 gun 그룹이 있으면 그 부분만 제 축으로 움직인다', () => {
+  setPartModel('drill', gunModel(0.12, 0))
+  const upper = buildMech({ leg: 'biped', body: 'sentry', weapon: 'drill' }, 0).getObjectByName('upper')!
+  const find = (n: string) => upper.children.find(c => c.name === n)!
+  const a = find('gunA'), b = find('gunB')
+  expect(a.position.x).toBeCloseTo(0.34); expect(b.position.x).toBeCloseTo(-0.34)
+  expect(custom(a)).toHaveLength(1); expect(custom(b)).toHaveLength(1)
+  expect(box(a).min.x).toBeCloseTo(0.34); expect(box(b).max.x).toBeCloseTo(-0.34)
+  const still = upper.children.filter(c => !c.name.startsWith('gun')).flatMap(custom)
+  expect(still).toHaveLength(1)
+  expect(box(still[0]).max.x).toBeCloseTo(0.32); expect(box(still[0]).min.x).toBeCloseTo(-0.32)
+})
+test('한 덩어리로 움직이는 어깨 무기와 탑 무기도 gun 그룹의 자리를 지킨다', () => {
+  setPartModel('twin', gunModel(0.02, 0.1)); setPartModel('sniper', gunModel(0, 0.1))
+  const twin = buildMech({ leg: 'biped', body: 'porter', weapon: 'twin' }, 0).getObjectByName('gunA')!
+  expect(custom(twin)).toHaveLength(1)
+  expect(box(twin).max.x).toBeCloseTo(0.46); expect(box(twin).min.x).toBeCloseTo(-0.46)
+  expect(box(twin).min.y).toBeCloseTo(0.66 + 0.44 + 0.1)
+  const sniper = buildMech({ leg: 'biped', body: 'granary', weapon: 'sniper' }, 0).getObjectByName('gunA')!
+  expect(custom(sniper)).toHaveLength(1)
+  expect(box(sniper).min.y).toBeCloseTo(0.66 + 0.56 + 0.1)
+})
+test('함께 움직이는 부품은 색이 달라도 한 메시로 그린다', () => {
+  setPartModel('sentry', block('armor', RED)); setPartModel('saver', block('frame', 0x00ff00)); setPartModel('rapid', gunModel(0.1, 0))
+  const mech = buildMech({ leg: 'biped', body: 'sentry', weapon: 'rapid', support: 'saver' }, 0)
+  const torso = mech.getObjectByName('upper')!.children.filter(c => c.name === 'torso')
+  expect(torso.flatMap(custom)).toHaveLength(1)
+  expect(colorsOf(torso[0]).sort()).toEqual([0x00ff00, RED].sort())
+})
+test('텍스처가 있는 재질은 합치지 않고 그림을 지킨다', () => {
+  const g = block(), src = (g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial
+  src.map = new THREE.Texture()
+  setPartModel('sentry', g); setPartModel('saver', block())
+  const maps = custom(buildMech({ body: 'sentry', support: 'saver' }, 0)).map(m => (m.material as THREE.MeshLambertMaterial).map)
+  expect(maps).toHaveLength(2); expect(maps).toContain(src.map)
+})
+test('뒤집어 붙인 쪽도 면이 바깥을 본다', () => {
+  setPartModel('plate', block())
+  const [m] = custom(buildMech({ body: 'sentry', support: 'plate' }, 0)), { position: p, normal: n } = m.geometry.attributes
+  const v = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number) => new THREE.Vector3().fromBufferAttribute(a, i)
+  for (let i = 0; i < p.count; i += 3) {
+    const face = v(p, i + 1).sub(v(p, i)).cross(v(p, i + 2).sub(v(p, i)))
+    expect(face.dot(v(n, i))).toBeGreaterThan(0)
+  }
+})
+test('team 재질을 어둡게 칠하면 진영색도 그만큼 어두워진다', () => {
+  setPartModel('biped', block('team', 0x808080))
+  const want = new THREE.Color(SIDE_COLOR[1]).multiply(new THREE.Color(0x808080)).getHex()
+  expect(colorsOf(buildMech({ leg: 'biped' }, 1))).toEqual([want])
 })
