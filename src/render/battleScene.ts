@@ -199,7 +199,7 @@ export class BattleScene {
     const at = new THREE.Vector3(e.pos.x, 0.1, e.pos.y)
     if (e.act === 'crash') { this.fx.explode(at.setY(0.4), 0.7, SIDE_COLOR[e.side]); this.fx.pulse(at.clone().setY(0.12), TRAITS.crashRadius, 0xe0672e, 0.5); this.shake(at, 0.6) }
     else if (e.act === 'ram') { this.fx.slam(at.setY(0.6), unit?.heading ?? 0); this.shake(at, 0.4) }
-    else this.fx.puff(at, e.act === 'land' ? 12 : e.act === 'dig' ? 9 : 7)
+    else this.fx.puff(at, e.act === 'land' ? 12 : e.act === 'dig' ? 14 : 7)
   }
   /** 격추된 풍뎅이는 연기를 끌며 떨어진다. */
   private drop(id: number, unit: UnitView): void { this.dropping.push({ id, unit, at: this.clock, spin: Math.random() < 0.5 ? 1 : -1 }); this.views.delete(id) }

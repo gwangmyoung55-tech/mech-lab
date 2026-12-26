@@ -68,8 +68,8 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
     const t = m.walk * 12
     for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z -= f * sin(t) * 0.13 * s; g.position.y += max(0, -f * cos(t)) * 0.08 * s }
     const dug = m.dug ?? 0
-    for (const g of [a, b]) if (g) g.scale.x = 1 + dug * 0.28 // 다리를 벌리며 땅에 박는다
-    return { y: -dug * 0.17, pitch: 0, roll: sin(t) * 0.015 * s }
+    for (const g of [a, b]) if (g) g.scale.x = 1 + dug * 0.42 // 다리를 벌리며 땅에 박는다
+    return { y: -dug * 0.25, pitch: 0, roll: sin(t) * 0.015 * s }
   }
   if (leg === 'track') {
     return { y: (sin(m.walk * 38) * 0.012 + sin(m.walk * 23) * 0.008) * s, pitch: -m.lean * 0.16 * (1 - abs(m.rush ?? 0)) + (m.rush ?? 0) * 0.17, roll: sin(m.walk * 9) * 0.012 * s }
