@@ -54,8 +54,8 @@ test('자라를 닫게 만든 한 방은 줄지 않아 큰 한 방에는 부서�
 })
 test('촛불은 사거리와 공격이 높고, 체력이 10%까지만 닳는다', () => {
   const s = stats(CANDLE), p = stats({ ...CANDLE, body: 'herald' })
-  expect(s.range).toBe(p.range + 2); expect(s.attack).toBeCloseTo(p.attack * 1.1); expect(s.minRange).toBe(p.minRange)
-  const w = field(), u = quiet(w, 0, CANDLE, 17); run(w, 20); expect(u.hp).toBeCloseTo(s.hp * 0.994)
+  expect(s.range).toBe(p.range + 2); expect(s.attack).toBeCloseTo(p.attack * 1.15); expect(s.minRange).toBe(p.minRange)
+  const w = field(), u = quiet(w, 0, CANDLE, 17); run(w, 20); expect(u.hp).toBeCloseTo(s.hp * 0.995)
   u.hp = s.hp * 0.101; run(w, 40); expect(u.hp).toBeCloseTo(s.hp * 0.1)
   u.hp = 5; run(w, 20); expect(u.hp).toBe(5)
 })
