@@ -18,6 +18,12 @@ export type Motion = {
   dug?: number
   /** 무한궤도의 웅크림(−1)과 돌진(+1) */
   rush?: number
+  /** 자라의 등딱지가 닫힌 정도 0–1 */
+  shut?: number
+  /** 싸움꾼이 화난 정도 0–1 */
+  rage?: number
+  /** 촛불의 불꽃 크기 0–1 */
+  fuel?: number
 }
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
@@ -85,6 +91,26 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
   return { y: 0, pitch: 0, roll: 0 }
 }
 
+/** 체력에 따라 바뀌는 몸통의 모습: 불꽃, 화난 눈, 등딱지 */
+function change(upper: THREE.Object3D, m: Motion, time: number): void {
+  const get = (n: string) => upper.children.find(c => c.name === n), flame = get('flame'), rage = get('rage'), shell = get('shell')
+  if (flame) {
+    const k = 0.35 + 0.65 * (m.fuel ?? 1), beat = sin(time * 13) * 0.07 + sin(time * 23) * 0.05
+    flame.scale.set(k * (1 - beat), k * (1 + beat * 1.6), k * (1 - beat)); flame.rotation.z = sin(time * 7) * 0.1
+  }
+  if (rage) {
+    const k = m.rage ?? 0
+    rage.visible = k > 0.05
+    if (k) { rage.scale.setScalar(1 + k * (0.02 + sin(time * 16) * 0.012)); upper.position.y += abs(sin(time * 9)) * 0.03 * k; upper.rotation.x += 0.1 * k } // 거칠게 숨 쉰다
+  }
+  if (shell) {
+    const k = m.shut ?? 0
+    shell.visible = k > 0.03
+    shell.rotation.x = (k - 1) * PI * 0.75; shell.scale.setScalar(0.8 + 0.2 * k) // 등 뒤에서 앞으로 덮는다
+    if (k) { upper.position.y -= 0.12 * k; for (const n of ['gunA', 'gunB']) { const g = get(n); if (g) g.position.z -= 0.2 * k } }
+  }
+}
+
 /** 로봇의 조각을 지금 동작에 맞춰 놓는다. 바라보는 방향(rotation.y)은 건드리지 않는다. */
 export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: string | undefined, m: Motion, time: number): void {
   const lower = mech.getObjectByName('lower'), upper = mech.getObjectByName('upper')
@@ -98,6 +124,7 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
     lower.position.y += b.y; lower.rotation.x = b.pitch; lower.rotation.z = b.roll
     if (upper) { upper.position.y += b.y + (1 - m.stride) * sin(time * 2.2) * 0.008; upper.rotation.x = b.pitch; upper.rotation.z = b.roll }
   }
+  if (upper) change(upper, m, time)
   if (!upper || !weapon) return
   const k = drive(weapon, m.sinceShot), yaw = m.yaw ?? [0, 0]
   if (k === 0 && !yaw[0] && !yaw[1]) return

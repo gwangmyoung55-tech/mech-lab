@@ -1,4 +1,4 @@
-import { BODIES, LEGS, MOUNT_NAME, PARTS, WEAPONS, type PartKind } from '../data/parts.ts'
+import { BODIES, LEGS, MOUNT_NAME, PARTS, TRAITS, WEAPONS, type PartKind } from '../data/parts.ts'
 import { assemble, type Build, type UnitStats } from '../sim/assembly.ts'
 
 type Draft = Partial<Build>
@@ -34,6 +34,20 @@ const statsOf = (d: Draft): UnitStats | null => {
 
 /** '로'와 '으로' 가운데 맞는 것을 붙인다. 받침이 없거나 ㄹ이면 '로' */
 export const withRo = (name: string): string => { const tail = (name.charCodeAt(name.length - 1) - 0xac00) % 28; return name + (tail === 0 || tail === 8 ? '로' : '으로') }
+
+/** 형태가 맞는 부품을 위로 올린다. 고른 짝이 없으면 순서 그대로 */
+export function matching<T extends { mount?: string }>(parts: [string, T][], need: string | undefined): [string, T][] {
+  return need ? [...parts].sort(([, a], [, b]) => Number(a.mount !== need) - Number(b.mount !== need)) : parts
+}
+
+/** 몸통의 행동을 이 조합의 숫자로 풀어 준 말 */
+export function bodyNote(body: string, s: UnitStats): string {
+  const n = (v: number) => String(Math.round(v * 10) / 10)
+  if (body === 'brawler') return `체력이 ${n(s.hp * TRAITS.rageUnder)} 아래로 내려가면 공격이 ${n(s.attack)}에서 ${n(s.attack * TRAITS.rageAttack)}로 올라요.`
+  if (body === 'turtle') return `체력이 ${n(s.hp * TRAITS.shutUnder)} 아래로 내려가면 한 번, ${TRAITS.shutTime}초 동안 피해를 ${Math.round((1 - TRAITS.shutPart) * 100)}% 덜 받아요. 그동안은 쏘지 못해요.`
+  if (body === 'candle') return `1초에 체력이 ${n(s.hp * TRAITS.melt)}씩 닳고, ${n(s.hp * TRAITS.meltTo)}에서 멈춰요.`
+  return ''
+}
 
 export type Row = { key: string; label: string; max: number; from: number | null; to: number; delta: number; good: boolean | null }
 /** 이름, 막대의 끝 값, 낮을수록 좋은지 */

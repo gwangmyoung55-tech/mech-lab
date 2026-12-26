@@ -1,7 +1,7 @@
 import { DEFAULT_RULES, type Rules } from '../data/modes.ts'
 import { MAP, type GameMap } from '../data/map.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
-import { expire, heal, isTurret } from './bodies.ts'
+import { change, expire, heal, isTurret } from './bodies.ts'
 import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
 import { useSkill } from './skills.ts'
@@ -44,6 +44,10 @@ export type Unit = {
   turretUntil: number
   /** 곳간: 지금 고치는 아군의 id */
   healing: number | null
+  /** 싸움꾼: 화가 나 있는지 */
+  raging: boolean
+  /** 자라: 등딱지를 닫고 있는 시각. 0이면 아직 닫은 적이 없다 */
+  shutUntil: number
   repathAt: number
   /** 버티기의 큰 유닛 */
   boss: boolean
@@ -73,7 +77,7 @@ export type SimEvent =
   /** 다리 고유 행동. id는 그 행동을 한 유닛 */
   | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash'; id: number; side: Side; pos: Vec }
   /** 몸통 고유 행동. id는 막은 방패, 표식이 붙은 유닛, 포탑이 된 망루. from은 막은 탄을 쏜 자리 */
-  | { t: 'body'; act: 'guard' | 'mark' | 'turret'; id: number; side: Side; pos: Vec; from: Vec }
+  | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open'; id: number; side: Side; pos: Vec; from: Vec }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
 export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec }
@@ -140,7 +144,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
     id: w.nextId++, side, slot, leg: build.leg, body: build.body, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight, watt: r.stats.watt / r.stats.count },
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0,
-    share: 1 / r.stats.count, markedUntil: 0, turretUntil: 0, healing: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
+    share: 1 / r.stats.count, markedUntil: 0, turretUntil: 0, healing: null, raging: false, shutUntil: 0, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
   return u
@@ -222,5 +226,6 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   expire(w)
   resolveHits(w, hits)
   heal(w)
+  change(w)
   for (const u of w.units) if (u.stats.regen && !isTurret(u)) u.hp = Math.min(u.stats.hp, u.hp + u.stats.hp * u.stats.regen * TICK)
 }

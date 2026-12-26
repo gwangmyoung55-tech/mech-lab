@@ -10,6 +10,7 @@ export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
 const SIDE_DARK = [0x1f4a80, 0x8f2d1c] as const
 const STEEL = 0x55605c, DARK = 0x2a3330, PALE = 0xe9e4d0, BRASS = 0xe0a32e, GLASS = 0xbfe6ea, HOT = 0xe0672e, GREEN = 0x3f9a5a
 
+const { PI } = Math, H = PI / 2
 type Shape = THREE.BufferGeometry
 type Rot = [number, number, number]
 
@@ -73,6 +74,7 @@ type Size = { h: number; half: number; back: number }
 const BODY_SIZE: Record<string, Size> = {
   sentry: { h: 0.4, half: 0.22, back: 0.19 }, shield: { h: 0.52, half: 0.36, back: 0.22 }, herald: { h: 0.38, half: 0.16, back: 0.14 },
   porter: { h: 0.44, half: 0.34, back: 0.3 }, watchtower: { h: 0.46, half: 0.2, back: 0.12 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
+  brawler: { h: 0.46, half: 0.32, back: 0.22 }, turtle: { h: 0.5, half: 0.34, back: 0.4 }, candle: { h: 0.42, half: 0.2, back: 0.17 },
 }
 const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
   sentry: (m, k) => [box(0.42, 0.36, 0.38, 0, 0.18, 0, m), cyl(0.1, 0.1, 0.06, 0, 0.22, 0.2, GLASS, FWD), box(0.3, 0.06, 0.28, 0, 0.38, 0, k)],
@@ -81,6 +83,27 @@ const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
   porter: (m, k) => [cyl(0.3, 0.24, 0.42, 0, 0.21, 0, m), box(0.72, 0.16, 0.3, 0, 0.38, 0, k), box(0.24, 0.08, 0.04, 0, 0.26, 0.28, GLASS)],
   watchtower: (m, k) => [box(0.24, 0.4, 0.24, 0, 0.2, 0, m), box(0.46, 0.05, 0.46, 0, 0.42, 0, k), ...both(s => [box(0.03, 0.12, 0.46, s * 0.23, 0.5, 0, PALE)]), box(0.14, 0.08, 0.03, 0, 0.28, 0.13, GLASS)],
   granary: (m, k) => [cyl(0.36, 0.38, 0.46, 0, 0.23, 0, m, undefined, 12), cyl(0.38, 0.38, 0.05, 0, 0.14, 0, k, undefined, 12), cyl(0.2, 0.38, 0.12, 0, 0.51, 0, k, undefined, 12), box(0.26, 0.09, 0.04, 0, 0.32, 0.36, GLASS)],
+  brawler: (m, k) => [box(0.5, 0.4, 0.34, 0, 0.22, 0, k), box(0.18, 0.14, 0.2, 0, 0.47, 0.06, m), box(0.14, 0.03, 0.03, 0, 0.48, 0.17, GLASS), ...both(s => [box(0.18, 0.24, 0.36, s * 0.27, 0.38, 0, m, [0, 0, -s * 0.18])])],
+  turtle: (m, k) => [box(0.48, 0.28, 0.4, 0, 0.18, 0, k), cyl(0.2, 0.37, 0.22, 0, 0.39, -0.08, m, [-0.3, 0, 0], 10), box(0.15, 0.11, 0.18, 0, 0.27, 0.28, m), box(0.16, 0.03, 0.05, 0, 0.29, 0.35, GLASS)],
+  candle: (m, k) => [cyl(0.24, 0.17, 0.06, 0, 0.09, 0, k, undefined, 10), cyl(0.145, 0.165, 0.26, 0, 0.24, 0, m, undefined, 10), cyl(0.17, 0.13, 0.05, 0, 0.385, 0, k, undefined, 10), box(0.13, 0.05, 0.04, 0, 0.21, 0.16, GLASS)],
+}
+/** 스스로 빛나는 불꽃과 화난 눈 */
+export const LIT_MATERIAL = new THREE.MeshBasicMaterial({ vertexColors: true })
+/** 체력에 따라 움직이거나 나타나는 조각. 자리는 상체 기준 */
+const EXTRA: Record<string, (main: number) => [string, Rot, Shape[]][]> = {
+  brawler: () => [['rage', [0, 0, 0], [
+    ...both(s => [box(0.075, 0.04, 0.03, s * 0.055, 0.475, 0.19, 0xff3b1c, [0, 0, s * 0.35]), box(0.02, 0.16, 0.03, s * 0.03, 0.27, 0.205, 0xff6a2a), box(0.02, 0.03, 0.36, s * 0.375, 0.33, 0, 0xff4a1c, [0, 0, -s * 0.18]), box(0.1, 0.02, 0.03, s * 0.12, 0.185, 0.205, 0xff6a2a, [0, 0, s * 0.3]),
+      box(0.06, 0.03, 0.26, s * 0.29, 0.5, 0, 0xff3b1c, [0, 0, -s * 0.18]), cyl(0, 0.055, 0.2, s * 0.12, 0.61, -0.29, 0xff7a1e, [-0.45, 0, 0], 6)]),
+  ]]],
+  turtle: main => [['shell', [0, 0.27, -0.02], [
+    place(new THREE.SphereGeometry(0.45, 7, 5, 0, PI, 0, PI).scale(1, 0.78, 0.95), 0, 0.27, -0.02, main),
+    ...[-0.5, 0, 0.5].map(a => place(new THREE.TorusGeometry(0.455, 0.018, 4, 10, PI).rotateZ(-H).rotateY(-H + a).scale(1, 0.78, 0.95), 0, 0.27, -0.02, DARK)),
+    place(new THREE.TorusGeometry(0.455, 0.022, 4, 12, PI).rotateX(H).scale(1, 1, 0.95), 0, 0.27, -0.02, DARK),
+  ]]],
+  candle: () => [['flame', [0, 0.43, 0], [
+    cyl(0, 0.15, 0.4, 0, 0.75, 0, 0xff7a1e, undefined, 7), place(new THREE.SphereGeometry(0.15, 7, 4, 0, PI * 2, H, H), 0, 0.55, 0, 0xff7a1e),
+    ...[0, 1, 2, 3, 4].map(i => cyl(0, 0.06, 0.26, Math.sin(i * 1.257) * 0.085, 0.64, Math.cos(i * 1.257) * 0.085, 0xffe08a, undefined, 5)),
+  ]]],
 }
 type WeaponShape = { /** 몸통에 붙어 움직이지 않는 부분 */ fixed: Shape[]; pieces: Piece[]; /** 총구 위치(상체 기준) */ muzzles: Rot[] }
 const pair = (f: (s: 1 | -1) => Piece): Piece[] => [f(1), f(-1)]
@@ -153,7 +176,7 @@ function merged(key: string, at: Rot, make: () => Shape[]): THREE.BufferGeometry
 /** 공용 자원이 떠난 화면의 렌더러를 붙잡지 않게 놓아준다. 다시 그리면 알아서 올라간다. */
 export function releaseMechs(): void {
   for (const g of cache.values()) g.dispose()
-  MECH_MATERIAL.dispose()
+  MECH_MATERIAL.dispose(); LIT_MATERIAL.dispose()
   releaseModels()
 }
 
@@ -239,6 +262,12 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
     const { at: [x, y, z], pair } = ANCHOR[id](size)
     still.push(...sides(id, [x + shiftOf(supports, i), y, z], pair))
   })
+  for (const [name, at, shapes] of EXTRA[body]?.(main) ?? []) {
+    add(upper, name, at, body, () => shapes)
+    const m = upper.children[upper.children.length - 1] as THREE.Mesh
+    if (name !== 'shell') { m.material = LIT_MATERIAL; m.castShadow = false }
+    m.visible = name === 'flame'
+  }
   if (still.length) own(upper, 'torso', [0, 0, 0], still)
   upper.userData.muzzles = (gun?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))
   return root

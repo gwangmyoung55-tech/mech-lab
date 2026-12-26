@@ -38,8 +38,8 @@ export function assemble(b: Build): AssemblyResult {
       armor: leg.armor + body.armor + sum('armor'),
       speed: leg.speed + sum('speed'),
       sight: body.sight + sum('sight'),
-      attack: weapon.attack * (1 + (leg.attackBonus ?? 0) + sum('attackBonus')) * part,
-      interval: interval * pace, fastest: fastest * pace, salvo, minRange, range: range + sum('range'), regen: sum('regen'), splash, pierce, hitsGround, hitsAir, air: leg.air ?? false, count: twins ? 2 : 1,
+      attack: weapon.attack * (1 + (leg.attackBonus ?? 0) + (body.attackBonus ?? 0) + sum('attackBonus')) * part,
+      interval: interval * pace, fastest: fastest * pace, salvo, minRange, range: range + (body.range ?? 0) + sum('range'), regen: sum('regen'), splash, pierce, hitsGround, hitsAir, air: leg.air ?? false, count: twins ? 2 : 1,
     },
   }
 }

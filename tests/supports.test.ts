@@ -78,9 +78,9 @@ test('포탑으로 남은 망루는 수리통으로 회복하지 않는다', () 
   u.hp = 0; run(w, 1); const left = u.hp; run(w, 40); expect(u.hp).toBe(left)
 })
 test('새 부품은 지금 순서 뒤에 열리고, 모든 보조 부품을 얻을 수 있다', () => {
-  expect(UNLOCK_ORDER.slice(-6).sort()).toEqual([...NEW].sort())
+  expect(UNLOCK_ORDER.slice(10, 16).sort()).toEqual([...NEW].sort())
   for (const id in SUPPORTS) expect([...STARTING_PARTS, ...UNLOCK_ORDER]).toContain(id)
-  expect(new Set([...STARTING_PARTS, ...UNLOCK_ORDER]).size).toBe(28)
+  expect(new Set([...STARTING_PARTS, ...UNLOCK_ORDER]).size).toBe(31)
 })
 test('부품을 다 모은 옛 저장도 이기면 새 부품이 열린다', () => {
   const old = { ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.slice(0, 10)], stars: { air: ['normal'], sniper: [], swarm: [] } }
