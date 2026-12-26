@@ -128,6 +128,9 @@ const flows = {
   async '저장이 깨져도 시작'(open) {
     const { page, errors } = await open('', () => localStorage.setItem('mech-lab', '{broken'))
     assert.match(await page.textContent('header'), /12 \/ 28/)
+    assert.equal(await page.locator('.slot img').count(), 3); assert.equal(await page.locator('.part img').count(), await page.locator('.part').count())
+    await page.setViewportSize({ width: 1024, height: 680 })
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.lab footer button')].filter(b => { const r = b.getBoundingClientRect(), p = b.closest('.deck, .match, .start').getBoundingClientRect(); return r.right > p.right + 1 || r.bottom > p.bottom + 1 }).map(b => b.textContent)), []) // 작은 창에서도 단추가 패널을 넘지 않는다
     for (const i of [0, 1, 2]) { await page.click(`[data-slot="${i}"]`); await page.click('[data-act=clear]') }
     assert.equal(await page.isDisabled('.start .go'), true)
     assert.match(await page.textContent('.start'), /하나 이상/)
