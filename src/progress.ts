@@ -41,6 +41,16 @@ export function loadSave(s: Storage): Save {
   }
 }
 
+/** 저장소를 연다. 막힌 브라우저에서도 이번 접속 동안은 놀 수 있게 메모리로 대신한다. */
+export function openStorage(get: () => Storage): { store: Storage; works: boolean } {
+  let store: Storage
+  try { store = get() } catch {
+    const m = new Map<string, string>()
+    return { store: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) } } as unknown as Storage, works: false }
+  }
+  try { store.setItem(`${KEY}-test`, '1'); store.removeItem(`${KEY}-test`); return { store, works: true } } catch { return { store, works: false } }
+}
+
 export function writeSave(s: Storage, x: Save): boolean {
   try { s.setItem(KEY, JSON.stringify(x)); return true } catch { return false }
 }

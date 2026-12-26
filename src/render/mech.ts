@@ -90,6 +90,12 @@ function merged(key: string, make: () => Shape[]): THREE.BufferGeometry {
   return g
 }
 
+/** 공용 자원이 떠난 화면의 렌더러를 붙잡지 않게 놓아준다. 다시 그리면 알아서 올라간다. */
+export function releaseMechs(): void {
+  for (const g of cache.values()) g.dispose()
+  MECH_MATERIAL.dispose()
+}
+
 export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   const root = new THREE.Group(), main = SIDE_COLOR[side], dark = SIDE_DARK[side]
   const add = (name: string, y: number, g: THREE.BufferGeometry) => {

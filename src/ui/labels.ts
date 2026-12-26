@@ -1,6 +1,8 @@
 import { partName } from '../data/parts.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 
+export const NOT_SAVED = '이 브라우저에 저장할 수 없어요. 창을 닫으면 조립한 유닛과 새 부품이 사라져요.'
+
 export function roleOf(b: Build): string {
   if (b.weapon === 'sniper') return '저격'
   if (b.weapon === 'mortar') return '포격'

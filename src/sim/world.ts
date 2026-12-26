@@ -33,7 +33,9 @@ export type SimEvent =
   | { t: 'death'; side: Side; pos: Vec; air: boolean }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
 export type World = {
-  time: number; units: Unit[]; players: [Player, Player]; map: GameMap; winner: Side | null
+  time: number; units: Unit[]; players: [Player, Player]; map: GameMap
+  /** 두 기지가 같은 순간에 부서지면 'draw' */
+  winner: Side | 'draw' | null
   events: SimEvent[]; rng: () => number; nextId: number
 }
 

@@ -10,30 +10,48 @@ export const SKILLS: Record<SkillId, { name: string; watt: number; sp: number; r
 const ROOT_TIME = 5
 const near = (a: Vec, b: Vec, r: number): boolean => Math.hypot(a.x - b.x, a.y - b.y) <= r
 
+type SkillCommand = Extract<Command, { t: 'skill' }>
+
+/** 와트와 SP가 모자라면 그 이유. 대상을 고르기 전에도 알 수 있다. */
+export function costProblem(w: World, side: Side, skill: SkillId): string | null {
+  const p = w.players[side], s = SKILLS[skill]
+  if (p.sp + s.sp > SP_LIMIT) return '이번 판에 쓸 수 있는 SP가 모자라요.'
+  return p.watt < s.watt ? '와트가 모자라요.' : null
+}
+
+/** 스킬을 쓸 수 없는 이유. 쓸 수 있으면 null */
+export function skillProblem(w: World, side: Side, cmd: SkillCommand): string | null {
+  const p = w.players[side], { at } = cmd, r = SKILLS[cmd.skill].radius, cost = costProblem(w, side, cmd.skill)
+  if (cost) return cost
+  if (cmd.skill === 'charge') {
+    if (w.time < p.wattPausedUntil) return '충전이 멈춘 동안에는 다시 쓸 수 없어요.' // 이어 쓰면 와트가 무한해진다
+    return WATT_MAX - p.watt < 1 ? '와트가 이미 가득해요.' : null
+  }
+  if (cmd.skill === 'refund') return w.units.some(u => u.side === side && cmd.units?.includes(u.id)) ? null : '환급할 유닛을 먼저 선택하세요.'
+  if (cmd.skill === 'recall') return at && w.units.some(u => u.side === side && near(u.pos, at, r)) ? null : '범위 안에 내 유닛이 없어요.'
+  return at && w.units.some(u => u.side !== side && near(u.pos, at, r) && isVisible(w, side, u.pos)) ? null : '범위 안에 보이는 적이 없어요.'
+}
+
 /** 쓸 수 없으면 아무것도 바꾸지 않고 false를 돌려준다. */
-export function useSkill(w: World, side: Side, cmd: Extract<Command, { t: 'skill' }>): boolean {
+export function useSkill(w: World, side: Side, cmd: SkillCommand): boolean {
   const p = w.players[side], s = SKILLS[cmd.skill]
-  if (p.watt < s.watt || p.sp + s.sp > SP_LIMIT) return false
+  if (skillProblem(w, side, cmd)) return false
   let at = cmd.at ?? w.map.bases[side]
 
   if (cmd.skill === 'charge') {
     const filled = WATT_MAX - p.watt
-    if (filled < 1 || w.time < p.wattPausedUntil) return false // 멈춘 동안 이어 쓰면 와트가 무한해진다
     p.watt = WATT_MAX
     p.wattPausedUntil = w.time + (filled / WATT_RATE) * 1.3
   } else if (cmd.skill === 'refund') {
     const mine = w.units.filter(u => u.side === side && cmd.units?.includes(u.id))
-    if (!mine.length) return false
     at = { ...mine[0].pos }
     p.watt = Math.min(WATT_MAX, p.watt + mine.reduce((n, u) => n + u.stats.watt, 0) * 0.6)
     w.units = w.units.filter(u => !mine.includes(u))
   } else if (cmd.skill === 'recall') {
     const mine = w.units.filter(u => u.side === side && near(u.pos, at, s.radius))
-    if (!cmd.at || !mine.length) return false
     for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = null }
   } else {
     const foes = w.units.filter(u => u.side === other(side) && near(u.pos, at, s.radius))
-    if (!cmd.at || !foes.some(u => isVisible(w, side, u.pos))) return false
     for (const u of foes) u.rootedUntil = w.time + ROOT_TIME
   }
   p.watt -= s.watt

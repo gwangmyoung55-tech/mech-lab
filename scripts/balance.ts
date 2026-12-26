@@ -25,7 +25,7 @@ function play(j: Job): { win: number; time: number } {
   const ai = [createController(first, 0), createController(second, 1)]
   while (w.winner === null && w.time < LIMIT) step(w, [ai[0](w), ai[1](w)])
   const sideA: Side = j.swap ? 1 : 0
-  return { win: w.winner === null ? 0.5 : w.winner === sideA ? 1 : 0, time: w.time }
+  return { win: w.winner === null || w.winner === 'draw' ? 0.5 : w.winner === sideA ? 1 : 0, time: w.time }
 }
 
 if (!isMainThread) {

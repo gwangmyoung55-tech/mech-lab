@@ -33,4 +33,5 @@ npm test                      # 규칙 테스트
 npm run balance               # AI끼리 자동 대전
 npm run balance -- --decks    # 시작 덱과 AI의 자동 대전
 npm run e2e                   # 실제 브라우저로 끝까지 조작 (Playwright 필요)
+npm run e2e -- 해금            # 이름에 '해금'이 든 검사만
 ```

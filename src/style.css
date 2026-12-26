@@ -101,3 +101,4 @@ kbd { font: inherit; font-weight: 700; background: var(--dark); color: #fff; bor
 .got div { background: var(--card); border: 1.5px solid var(--brass); border-radius: 6px; padding: 8px 12px; font-size: 13px; }
 .got b { display: block; font-size: 15px; }
 .result h2:focus { outline: none; }
+.warn, .lab header span.warn { color: var(--foe); font-weight: 600; }

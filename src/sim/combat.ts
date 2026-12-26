@@ -124,7 +124,8 @@ export function resolveHits(w: World, hits: Hit[]): void {
   for (const u of w.units) if (u.hp <= 0) w.events.push({ t: 'death', side: u.side, pos: { ...u.pos }, air: u.stats.air })
   w.units = w.units.filter(u => u.hp > 0)
   const [a, b] = w.players
-  if (a.baseHp <= 0 || b.baseHp <= 0) w.winner = a.baseHp >= b.baseHp ? 0 : 1
+  if (a.baseHp <= 0 && b.baseHp <= 0) w.winner = 'draw'
+  else if (a.baseHp <= 0 || b.baseHp <= 0) w.winner = b.baseHp <= 0 ? 0 : 1
 }
 
 const COUNTER: Record<string, string> = {

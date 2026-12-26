@@ -2,19 +2,20 @@ import { ENEMIES, type EnemyId } from '../data/enemies.ts'
 import { LEGS, BODIES, partName, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import { lossHints } from '../sim/combat.ts'
 import type { World } from '../sim/world.ts'
-import { buildName } from './labels.ts'
+import { buildName, NOT_SAVED } from './labels.ts'
 
-export function mountResult(root: HTMLElement, w: World, enemy: EnemyId, unlocked: string[], onLab: () => void, onRetry: () => void): () => void {
-  const won = w.winner === 0, p = w.players[0], foe = ENEMIES[enemy], top = Math.max(1, ...p.tally.dealtBySlot)
-  const hints = won ? [] : lossHints(w, 0)
-  if (!won && !hints.length) hints.push(foe.tip)
+export function mountResult(root: HTMLElement, w: World, enemy: EnemyId, unlocked: string[], saved: boolean, onLab: () => void, onRetry: () => void): () => void {
+  const won = w.winner === 0, draw = w.winner === 'draw', p = w.players[0], foe = ENEMIES[enemy], top = Math.max(1, ...p.tally.dealtBySlot)
+  const hints = won || draw ? [] : lossHints(w, 0)
+  if (!won && !draw && !hints.length) hints.push(foe.tip)
   const rows = p.deck.map((b, i) => b && `<div class="row num"><span>${buildName(b)} · ${WEAPONS[b.weapon].name}</span><div class="bar"><i style="width:${(p.tally.dealtBySlot[i] / top) * 100}%"></i></div><span>${Math.round(p.tally.dealtBySlot[i])}</span></div>`).filter(Boolean).join('')
   const kindOf = (id: string) => (LEGS[id] ? '다리' : BODIES[id] ? '몸통' : SUPPORTS[id] ? '보조' : '무기')
   const desc = (id: string) => (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id]).desc
-  root.innerHTML = `<div class="result"><div class="sheet"><h2 tabindex="-1">${won ? `${foe.name}에게 이겼어요` : `${foe.name}에게 졌어요`}</h2>
+  root.innerHTML = `<div class="result"><div class="sheet"><h2 tabindex="-1">${draw ? '비겼어요. 두 기지가 동시에 부서졌어요' : won ? `${foe.name}에게 이겼어요` : `${foe.name}에게 졌어요`}</h2>
     <p class="num">전투 시간 ${Math.floor(w.time / 60)}분 ${Math.floor(w.time % 60)}초</p>
     ${hints.length ? `<div><b>다시 조립할 때 참고하세요</b><ul class="hints">${hints.map(h => `<li>${h}</li>`).join('')}</ul></div>` : ''}
     ${unlocked.length ? `<div><b>새 부품이 열렸어요</b><div class="got" style="margin-top:8px">${unlocked.map(id => `<div><b>${partName(id)}</b>${kindOf(id)} · ${desc(id)}</div>`).join('')}</div></div>` : ''}
+    ${saved ? '' : `<p class="warn">${NOT_SAVED}</p>`}
     <div style="display:grid;gap:7px"><b>유닛별로 준 피해</b>${rows}</div>
     <div class="actions"><button class="go">다시 조립</button><button data-act="retry">같은 덱으로 다시</button></div></div></div>`
   root.querySelector<HTMLElement>('.go')!.onclick = onLab

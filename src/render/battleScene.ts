@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
 import { isVisible } from '../sim/vision.ts'
 import { BASE_RADIUS, BASE_SIGHT, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
-import { buildMech, SIDE_COLOR } from './mech.ts'
+import { buildMech, releaseMechs, SIDE_COLOR } from './mech.ts'
 
 const AIR_Y = 1.7, SCALE = 0.9
 type View = { root: THREE.Group; mech: THREE.Group; ring: THREE.Mesh; prev: Vec; cur: Vec; air: boolean; heading: number; aim: number; aimUntil: number }
@@ -262,12 +262,15 @@ export class BattleScene {
 
   dispose(): void {
     this.scene.traverse(o => {
+      if (o instanceof THREE.DirectionalLight || o instanceof THREE.InstancedMesh) o.dispose()
       const m = o as THREE.Mesh
       if (!m.isMesh || m.name === 'lower' || m.name === 'upper') return // 로봇 모양은 공용 캐시
       if (m.geometry !== ringGeo && m.geometry !== unitBox && m.geometry !== ballGeo) m.geometry.dispose()
       const mat = m.material as THREE.MeshLambertMaterial
       mat.map?.dispose(); mat.dispose()
     })
+    releaseMechs()
+    for (const g of [unitBox, ballGeo, ringGeo]) g.dispose()
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove()
   }
 }

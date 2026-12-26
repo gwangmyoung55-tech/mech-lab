@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
-import { buildMech } from './mech.ts'
+import { buildMech, releaseMechs } from './mech.ts'
 
 export type Preview = { show(b: Partial<Build>): void; dispose(): void }
 
@@ -47,6 +47,7 @@ export function createPreview(host: HTMLElement): Preview | null {
     dispose() {
       cancelAnimationFrame(raf); fit.disconnect()
       removeEventListener('pointerup', up); removeEventListener('pointermove', drag)
+      releaseMechs(); disc.geometry.dispose(); disc.material.dispose(); sun.dispose()
       renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove()
     },
   }

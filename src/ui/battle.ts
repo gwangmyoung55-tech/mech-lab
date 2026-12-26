@@ -3,7 +3,7 @@ import { WEAPONS } from '../data/parts.ts'
 import { BattleScene } from '../render/battleScene.ts'
 import { createAi } from '../sim/ai.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
-import { SKILLS } from '../sim/skills.ts'
+import { costProblem, SKILLS, skillProblem } from '../sim/skills.ts'
 import { isVisible, visibleEnemies } from '../sim/vision.ts'
 import {
   BASE_HP, baseId, createWorld, SP_LIMIT, step, UNIT_CAP, WATT_MAX,
@@ -68,16 +68,17 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
     if (w.players[ME].watt < costs[slot]) return toast('와트가 모자라요.')
     queue.push({ t: 'produce', slot })
   }
+  /** 쓸 수 없으면 이유를 보여 주고 false */
+  const cast = (cmd: Extract<Command, { t: 'skill' }>): boolean => {
+    const why = skillProblem(w, ME, cmd)
+    if (why) toast(why); else queue.push(cmd)
+    return !why
+  }
   const skill = (id: SkillId) => {
-    const p = w.players[ME], s = SKILLS[id]
-    if (p.sp + s.sp > SP_LIMIT) return toast('이번 판에 쓸 수 있는 SP가 모자라요.')
-    if (p.watt < s.watt) return toast('와트가 모자라요.')
-    if (id === 'charge') { if (w.time < p.wattPausedUntil) toast('충전이 멈춘 동안에는 다시 쓸 수 없어요.'); else if (p.watt >= WATT_MAX) toast('와트가 이미 가득해요.'); else queue.push({ t: 'skill', skill: id }) }
-    else if (id === 'refund') {
-      const us = chosen()
-      if (!us.length) return toast('환급할 유닛을 먼저 선택하세요.')
-      queue.push({ t: 'skill', skill: id, units: us.map(u => u.id) })
-    } else setAim(aim === id ? null : id)
+    const why = costProblem(w, ME, id)
+    if (why) toast(why)
+    else if (id === 'recall' || id === 'root') setAim(aim === id ? null : id)
+    else cast({ t: 'skill', skill: id, units: [...selected] })
   }
 
   const veil = (html: string) => { el.querySelector('.veil')?.remove(); el.insertAdjacentHTML('beforeend', `<div class="veil"><div class="sheet">${html}</div></div>`); $('.veil .go').focus() }
@@ -104,7 +105,8 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
     const p = at(e), g = scene.groundAt(p.x, p.y)
     if (e.button === 0) {
       if (aim && g) {
-        if (aim === 'attackMove') order({ t: 'attackMove', to: g }); else queue.push({ t: 'skill', skill: aim, at: g })
+        if (aim === 'attackMove') order({ t: 'attackMove', to: g })
+        else if (!cast({ t: 'skill', skill: aim, at: g })) return // 조준을 유지해 다시 찍게 한다
         setAim(null)
       } else { drag = p; scene.canvas.setPointerCapture(e.pointerId) }
     } else if (e.button === 2) {
@@ -121,9 +123,11 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
       } else order({ t: 'move', to: g })
     }
   }
-  const move = (e: PointerEvent) => { mouse = { ...at(e), inside: true } }
+  // 다른 버튼도 눌린 채 왼쪽을 떼면 pointerup 대신 pointermove가 온다.
+  const move = (e: PointerEvent) => { mouse = { ...at(e), inside: true }; if (drag && !(e.buttons & 1)) up(e) }
+  const cancel = () => { drag = null }
   const up = (e: PointerEvent) => {
-    if (e.button !== 0 || !drag) return
+    if (!drag || e.buttons & 1) return
     const a = drag, b = at(e); drag = null
     if (!e.shiftKey) selected.clear()
     if (Math.hypot(a.x - b.x, a.y - b.y) < 6) {
@@ -158,6 +162,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
   const keydown = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.code === 'Escape') {
+      if (e.repeat) return
       if (aim) setAim(null); else if (paused) { if (started) resume() } else pause()
       return
     }
@@ -177,7 +182,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
   const hidden = () => { if (document.hidden) pause() }
   const leave = () => { mouse.inside = false }
   const menu = (e: Event) => e.preventDefault()
-  scene.canvas.addEventListener('pointerdown', down); scene.canvas.addEventListener('pointerup', up); scene.canvas.addEventListener('wheel', wheel, { passive: false })
+  scene.canvas.addEventListener('pointerdown', down); scene.canvas.addEventListener('pointerup', up); scene.canvas.addEventListener('pointercancel', cancel); scene.canvas.addEventListener('wheel', wheel, { passive: false })
   mini.addEventListener('pointerdown', miniMove); mini.addEventListener('pointermove', miniMove)
   el.addEventListener('pointermove', move); el.addEventListener('click', click); el.addEventListener('contextmenu', menu)
   addEventListener('keydown', keydown); addEventListener('keyup', keyup); addEventListener('blur', blur)
@@ -264,7 +269,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], enemy: En
       baseHpSeen = hp
       if (w.winner !== null) {
         over = true; setAim(null); drag = null
-        toast(w.winner === ME ? '상대 기지를 부쉈어요!' : '기지가 부서졌어요.')
+        toast(w.winner === 'draw' ? '두 기지가 동시에 부서졌어요.' : w.winner === ME ? '상대 기지를 부쉈어요!' : '기지가 부서졌어요.')
         endTimer = window.setTimeout(() => onEnd(w), 1600)
       }
     }

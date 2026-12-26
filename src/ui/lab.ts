@@ -4,7 +4,7 @@ import type { Save } from '../progress.ts'
 import { createPreview } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { testFire } from '../sim/testfire.ts'
-import { buildName, deckProblem, roleOf } from './labels.ts'
+import { buildName, deckProblem, NOT_SAVED, roleOf } from './labels.ts'
 
 const KINDS: [PartKind, string][] = [['leg', '다리'], ['body', '몸통'], ['weapon', '무기'], ['support', '보조']]
 const TOTAL = STARTING_PARTS.length + UNLOCK_ORDER.length
@@ -31,12 +31,12 @@ function problem(d: Partial<Build>): string | null {
 const weightOf = (d: Partial<Build>): number =>
   (BODIES[d.body ?? '']?.weight ?? 0) + (WEAPONS[d.weapon ?? '']?.weight ?? 0) + (PARTS.support[d.support ?? '']?.weight ?? 0)
 
-export function mountLab(root: HTMLElement, save: Save, onStart: (e: EnemyId) => void, onChange: (s: Save) => void): () => void {
+export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart: (e: EnemyId) => void, onChange: (s: Save) => boolean): () => void {
   let slot = Math.max(0, save.deck.findIndex(b => b !== null)), kind: PartKind = 'leg'
   let enemy: EnemyId = IDS.find(id => !save.beaten.includes(id)) ?? 'swarm'
   let draft: Partial<Build> = { ...save.deck[slot] }, fired = ''
   root.innerHTML = `<div class="lab">
-    <header><h1>메카 조립소</h1><span>부품을 골라 부대를 만들고, 상대 기지를 부수세요.</span><span class="num"></span></header>
+    <header><h1>메카 조립소</h1><span class="intro"></span><span class="num"></span></header>
     <section class="parts" aria-label="부품"><div class="tabs" role="tablist"></div><div class="plist"></div></section>
     <section class="stage"><div class="title"></div><div class="note" role="status"></div></section>
     <section class="stats num" aria-label="능력치"></section>
@@ -87,7 +87,11 @@ export function mountLab(root: HTMLElement, save: Save, onStart: (e: EnemyId) =>
     note.classList.toggle('bad', !!bad && !!draft.leg && !!draft.body && !!draft.weapon)
     preview?.show(draft)
   }
-  const render = () => { renderParts(); renderStats(); renderDeck(); renderStage() }
+  const renderIntro = () => {
+    $('.intro').textContent = saved ? '부품을 골라 부대를 만들고, 상대 기지를 부수세요.' : NOT_SAVED
+    $('.intro').classList.toggle('warn', !saved)
+  }
+  const render = () => { renderIntro(); renderParts(); renderStats(); renderDeck(); renderStage() }
   const select = (i: number) => { slot = i; draft = { ...save.deck[i] }; fired = '' }
 
   const click = (e: MouseEvent) => {
@@ -99,10 +103,10 @@ export function mountLab(root: HTMLElement, save: Save, onStart: (e: EnemyId) =>
       if (kind === 'support' && draft.support === d.part) delete draft.support
       else draft[kind] = d.part
       fired = ''
-      if (problem(draft) === null) { save.deck[slot] = { ...draft } as Build; onChange(save) }
+      if (problem(draft) === null) { save.deck[slot] = { ...draft } as Build; saved = onChange(save) }
     } else if (d.slot) select(Number(d.slot))
     else if (d.foe) enemy = d.foe as EnemyId
-    else if (d.act === 'clear') { save.deck[slot] = null; select(slot); onChange(save) }
+    else if (d.act === 'clear') { save.deck[slot] = null; select(slot); saved = onChange(save) }
     else if (d.act === 'fire') {
       const r = testFire(draft as Build), say = (n: number | null) => (n === null ? '공격 불가' : `초당 ${n}`)
       fired = `5초 동안 쏴 봤어요. 지상 표적 <b>${say(r.ground)}</b>, 공중 표적 <b>${say(r.air)}</b>`
