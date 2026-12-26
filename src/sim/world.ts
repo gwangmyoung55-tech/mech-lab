@@ -222,4 +222,5 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   expire(w)
   resolveHits(w, hits)
   heal(w)
+  for (const u of w.units) if (u.stats.regen && !isTurret(u)) u.hp = Math.min(u.stats.hp, u.hp + u.stats.hp * u.stats.regen * TICK)
 }

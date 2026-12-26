@@ -59,13 +59,13 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     if (r?.ok) {
       const s = r.stats, aim = s.hitsGround && s.hitsAir ? '지상과 공중을 모두 공격해요.' : s.hitsAir ? '공중만 공격할 수 있어요.' : '지상만 공격할 수 있어요.'
       for (const x of compare(draft, d)) {
-        const value = x.good !== null && x.from !== null ? `${n(x.from)} → ${n(x.to)}` : x.key === 'interval' ? (s.fastest < s.interval ? `${s.interval} → ${s.fastest}초` : `${x.to}초`) : x.key === 'attack' && s.salvo > 1 && s.count === 1 ? `${n(s.attack)}×${s.salvo}` : x.key === 'range' && s.minRange ? `${s.minRange}–${s.range}` : n(x.to)
+        const value = x.good !== null && x.from !== null ? `${n(x.from)} → ${n(x.to)}` : x.key === 'interval' ? (s.fastest < s.interval ? `${n(s.interval)} → ${n(s.fastest)}초` : `${n(x.to)}초`) : x.key === 'attack' && s.salvo > 1 && s.count === 1 ? `${n(s.attack)}×${s.salvo}` : x.key === 'range' && s.minRange ? `${s.minRange}–${s.range}` : n(x.to)
         const mark = x.good === null ? '' : `<em class="${x.good ? 'up' : 'down'}" title="${x.good ? '좋아져요' : '나빠져요'}">${x.delta > 0 ? '+' : '−'}${n(Math.abs(x.delta))} ${x.delta > 0 ? '▲' : '▼'}</em>`
         html += `<div class="row" data-stat="${x.key}"><span>${x.label}</span><div class="bar">${x.good !== null && x.from !== null ? `<i class="was" style="width:${pct(Math.max(x.from, x.to), x.max)}%"></i>` : ''}<i style="width:${pct(x.good === null ? x.to : Math.min(x.from!, x.to), x.max)}%"></i></div><span>${value}</span>${next ? `<span>${mark || '–'}</span>` : ''}</div>`
       }
       const change = targetChange(draft, d)
       html += change ? `<p class="${change.good ? 'up' : 'down'}">${change.text}</p>`
-        : `<p>${s.air ? '공중 유닛이에요. ' : ''}${aim}${s.range > s.sight ? ' 시야보다 멀리 쏘니 앞에서 비춰 줄 유닛이 필요해요.' : ''}${s.count > 1 ? ' 두 기가 함께 나와서 체력과 공격은 둘을 합친 값이에요.' : ''}${s.pierce ? ` 상대 방어를 ${s.pierce}까지 무시해요.` : ''}</p>`
+        : `<p>${s.air ? '공중 유닛이에요. ' : ''}${aim}${s.range > s.sight ? ' 시야보다 멀리 쏘니 앞에서 비춰 줄 유닛이 필요해요.' : ''}${s.count > 1 ? ' 두 기가 함께 나와서 체력과 공격은 둘을 합친 값이에요.' : ''}${s.pierce ? ` 상대 방어를 ${s.pierce}까지 무시해요.` : ''}${s.regen ? ` 2초마다 체력을 ${n(s.hp * s.regen * 2)}씩 회복해요.` : ''}</p>`
     } else if (next) html += `<p class="down">${bad}</p>`
     const el = $('.stats')
     el.classList.toggle('cmp', !!next)

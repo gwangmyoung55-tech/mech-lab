@@ -39,7 +39,7 @@ export type Row = { key: string; label: string; max: number; from: number | null
 /** 이름, 막대의 끝 값, 낮을수록 좋은지 */
 const STATS: [keyof UnitStats & string, string, number, boolean?][] = [
   ['watt', '와트', 600, true], ['hp', '체력', 900], ['armor', '방어', 25], ['attack', '공격', 140],
-  ['interval', '공격 간격', 3, true], ['range', '사거리', 14], ['sight', '시야', 17], ['speed', '속도', 110],
+  ['interval', '공격 간격', 3, true], ['range', '사거리', 16], ['sight', '시야', 17], ['speed', '속도', 110],
 ]
 /** 지금 조합에서 새 조합으로 바꾸면 달라지는 능력치. 새 조합을 만들 수 없으면 비어 있다. */
 export function compare(now: Draft, next: Draft): Row[] {

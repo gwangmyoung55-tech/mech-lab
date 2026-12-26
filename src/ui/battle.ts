@@ -259,8 +259,8 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     $('.sel').textContent = selected.size ? `${selected.size}기 선택 · 유닛 ${count}/${cap}` : `유닛 ${count}/${cap}`
 
     const { width: W, blocked, bases } = w.map, k = mini.width / W
-    mg.fillStyle = '#c3c8a4'; mg.fillRect(0, 0, mini.width, mini.height)
-    mg.fillStyle = '#7f8b72'
+    mg.fillStyle = '#c2cad1'; mg.fillRect(0, 0, mini.width, mini.height)
+    mg.fillStyle = '#59646e'
     for (let i = 0; i < blocked.length; i++) if (blocked[i]) mg.fillRect((i % W) * k, Math.floor(i / W) * k, k, k)
     bases.forEach((b, i) => { if (!hasBase(w, i as 0 | 1)) return; mg.fillStyle = i ? '#c9472e' : '#2f6db5'; mg.fillRect((b.x - 2) * k, (b.y - 2) * k, 4 * k, 4 * k) })
     for (const u of w.units) {

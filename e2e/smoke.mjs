@@ -69,7 +69,7 @@ const flows = {
     await page.reload(); await page.waitForSelector('.lab')
     assert.match(await page.textContent('[data-foe=air] .stars'), /☆☆★☆/)
     assert.equal(await page.getAttribute('[data-level=hard]', 'aria-pressed'), 'true')
-    assert.match(await page.textContent('header'), /15 \/ 22/)
+    assert.match(await page.textContent('header'), /15 \/ 28/)
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
     assert.deepEqual(errors, [])
   },
@@ -100,7 +100,7 @@ const flows = {
   },
   async '저장이 깨져도 시작'(open) {
     const { page, errors } = await open('', () => localStorage.setItem('mech-lab', '{broken'))
-    assert.match(await page.textContent('header'), /12 \/ 22/)
+    assert.match(await page.textContent('header'), /12 \/ 28/)
     for (const i of [0, 1, 2]) { await page.click(`[data-slot="${i}"]`); await page.click('[data-act=clear]') }
     assert.equal(await page.isDisabled('.start .go'), true)
     assert.match(await page.textContent('.start'), /하나 이상/)

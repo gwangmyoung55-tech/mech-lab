@@ -31,6 +31,9 @@ export const turn = (from: number, to: number, max: number): number => {
 const HOP_HEIGHT = 2.3
 const near = (v: number): number => (Math.abs(v) < 1e-3 ? 0 : v)
 
+/** 달아오를 총열인지. 그림이 있거나 스스로 빛나는 모델은 제 재질을 지킨다. */
+const heats = (o: THREE.Mesh, own: THREE.Material): boolean => own === MECH_MATERIAL ? o.name.startsWith('gun') : !!o.parent?.name.startsWith('gun') && own.vertexColors && !own.userData.glows && !(own as THREE.MeshLambertMaterial).map
+
 /** 로봇 하나의 화면 모습. 규칙 위치를 부드럽게 따라가고 걸음, 반동, 피격을 더한다. */
 export class UnitView {
   readonly root = new THREE.Group()
@@ -179,12 +182,12 @@ export class UnitView {
     const look = blink || clock - this.flashAt < FLASH ? -1 : Math.ceil(Math.min(1, this.heat) * HOT_MATERIALS.length)
     if (look !== this.look) { this.look = look; this.paint() }
   }
-  /** look이 −1이면 번쩍임, 1부터는 달아오른 단계. 직접 만든 모델은 제 재질을 지킨다. */
+  /** look이 −1이면 번쩍임, 1부터는 달아오른 단계 */
   private paint(): void {
     this.mech.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return
       const own = (o.userData.own ??= o.material) as THREE.Material
-      o.material = this.look < 0 ? FLASH_MATERIAL : this.look > 0 && own === MECH_MATERIAL && o.name.startsWith('gun') ? HOT_MATERIALS[this.look - 1] : own
+      o.material = this.look < 0 ? FLASH_MATERIAL : this.look > 0 && heats(o, own) ? HOT_MATERIALS[this.look - 1] : own
     })
   }
 

@@ -65,6 +65,7 @@ npm run dev
 - 걸음과 공격 동작: `src/render/motion.ts` · 불꽃과 폭발: `src/render/effects.ts` · 소리 크기: `src/sound.ts`, 파일은 `public/sounds/`
 - 난이도와 규칙: `src/data/modes.ts` · 버티기 공격: `src/sim/survival.ts`
 - 부품 수치: `src/data/parts.ts` · AI 덱과 성향: `src/data/enemies.ts` · 맵: `src/data/map.ts`
+- 전장, 기지, 조립실 받침의 모양: `src/render/scenery.ts`
 - 부품 모양: 직접 만든 GLB를 `src/models/`에 넣습니다. [만드는 법](src/models/README.md)
 - 규칙은 `src/sim/`에 있고 화면 코드와 분리되어 있습니다.
 
@@ -74,6 +75,7 @@ npm test                      # 규칙 테스트
 npm run balance               # AI끼리 자동 대전
 npm run balance -- --decks    # 시작 덱과 AI의 자동 대전
 npm run balance -- --levels    # 난이도별 승률
+npm run balance -- --supports  # 보조 부품끼리 비교
 npm run balance -- --survival  # 버티기에서 막아 내는 횟수
 npm run e2e                   # 실제 브라우저로 끝까지 조작 (Playwright 필요)
 npm run e2e -- 해금            # 이름에 '해금'이 든 검사만

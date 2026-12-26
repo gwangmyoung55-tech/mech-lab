@@ -1,0 +1,39 @@
+import * as THREE from 'three'
+import { expect, test } from 'vitest'
+import { MAP } from '../src/data/map.ts'
+import { BASE_RADIUS } from '../src/sim/world.ts'
+import { SIDE_COLOR } from '../src/render/mech.ts'
+import { baseModel, blocks } from '../src/render/scenery.ts'
+
+const size = (o: THREE.Object3D) => { o.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(o) }
+const tints = (o: THREE.Object3D) => {
+  const out = new Set<number>()
+  o.traverse(m => { if (m instanceof THREE.Mesh) { const c = m.geometry.attributes.color; for (let i = 0; i < c.count; i++) out.add(new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)).getHex()) } })
+  return out
+}
+test('기지는 막힌 자리 안에 서고 진영색을 띤다', () => {
+  for (const side of [0, 1] as const) {
+    const b = baseModel(side), { min, max } = size(b)
+    expect(Math.max(-min.x, max.x, -min.z, max.z)).toBeLessThan(BASE_RADIUS + 0.4)
+    expect(max.y).toBeGreaterThan(2)
+    expect(tints(b).has(SIDE_COLOR[side])).toBe(true)
+    expect(tints(b).has(SIDE_COLOR[1 - side])).toBe(false)
+  }
+})
+test('기지는 몇 번 만에 그린다', () => {
+  let n = 0
+  baseModel(0).traverse(o => { if (o instanceof THREE.Mesh) n++ })
+  expect(n).toBeLessThanOrEqual(3)
+})
+test('막힌 칸마다 장애물이 하나씩 서고 칸을 벗어나지 않는다', () => {
+  const cells: [number, number][] = [[15, 8], [16, 8], [21, 14]], g = blocks(cells, MAP)
+  const m = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3()
+  const walls = g.children.find(c => c.name === 'walls') as THREE.InstancedMesh
+  expect(walls.count).toBe(3)
+  walls.geometry.computeBoundingBox()
+  cells.forEach(([x, y], i) => {
+    walls.getMatrixAt(i, m); m.decompose(at, q, s)
+    expect([at.x, at.z]).toEqual([x + 0.5, y + 0.5])
+    expect(walls.geometry.boundingBox!.max.x * s.x).toBeLessThanOrEqual(0.5)
+  })
+})

@@ -3,12 +3,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BODIES, LEGS, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side } from '../sim/world.ts'
-import { attachModel, hasModel, releaseModels } from './models.ts'
+import { attachModels, hasModel, modelPieces, type Placed, releaseModels } from './models.ts'
 
 /** 앞은 +z, 바닥은 y=0. 움직임이 다른 곳만 조각으로 나누고 나머지는 합쳐, 유닛 하나가 6덩어리를 넘지 않게 한다. */
 export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
 const SIDE_DARK = [0x1f4a80, 0x8f2d1c] as const
-const STEEL = 0x55605c, DARK = 0x2a3330, PALE = 0xe9e4d0, BRASS = 0xe0a32e, GLASS = 0xbfe6ea
+const STEEL = 0x55605c, DARK = 0x2a3330, PALE = 0xe9e4d0, BRASS = 0xe0a32e, GLASS = 0xbfe6ea, HOT = 0xe0672e, GREEN = 0x3f9a5a
 
 type Shape = THREE.BufferGeometry
 type Rot = [number, number, number]
@@ -129,8 +129,14 @@ const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => 
 const SUPPORT_SHAPE: Record<string, (size: Size) => Shape[]> = {
   saver: ({ h, back }) => [box(0.2, 0.24, 0.12, 0, h * 0.5, -back - 0.06, BRASS), box(0.08, 0.04, 0.06, 0, h * 0.5 + 0.14, -back - 0.06, DARK)],
   plate: ({ h, half }) => both(s => [box(0.05, h * 0.8, 0.42, s * (half + 0.02), h * 0.42, -0.04, PALE)]),
-  amp: ({ h, back }) => [cyl(0.05, 0.05, 0.36, 0, h * 0.6, -back - 0.1, DARK), ...[0.45, 0.65, 0.85].map(f => cyl(0.11, 0.11, 0.05, 0, h * f, -back - 0.1, 0xe0672e))],
+  amp: ({ h, back }) => [cyl(0.05, 0.05, 0.36, 0, h * 0.6, -back - 0.1, DARK), ...[0.45, 0.65, 0.85].map(f => cyl(0.11, 0.11, 0.05, 0, h * f, -back - 0.1, HOT))],
   scope: ({ h }) => [cyl(0.02, 0.02, 0.4, -0.14, h + 0.18, -0.18, DARK), cyl(0.09, 0.06, 0.24, -0.14, h + 0.4, -0.12, GLASS, FWD)],
+  repair: ({ h, back }) => [cyl(0.11, 0.11, 0.3, 0, h * 0.5, -back - 0.1, PALE), box(0.14, 0.05, 0.03, 0, h * 0.5, -back - 0.21, GREEN), box(0.05, 0.14, 0.03, 0, h * 0.5, -back - 0.21, GREEN)],
+  fin: ({ h, half }) => both(s => [box(0.04, 0.3, 0.26, s * (half + 0.06), h * 0.95, -0.12, BRASS, [-0.35, 0, -s * 0.5])]),
+  dash: ({ h, back }) => both(s => [cyl(0.06, 0.06, 0.24, s * 0.1, h * 0.4, -back - 0.1, STEEL, FWD), cyl(0.06, 0.1, 0.1, s * 0.1, h * 0.4, -back - 0.26, HOT, FWD)]),
+  overheat: ({ h, back }) => [box(0.28, 0.2, 0.1, 0, h * 0.5, -back - 0.05, DARK), ...[-0.09, 0, 0.09].map(x => box(0.04, 0.22, 0.08, x, h * 0.5, -back - 0.12, HOT)), ...both(s => [cyl(0.03, 0.03, 0.26, s * 0.1, h * 0.5 + 0.2, -back - 0.05, STEEL)])],
+  barrel: ({ h, half }) => [cyl(0.03, 0.03, 0.8, half * 0.5, h + 0.1, 0.4, STEEL, FWD), cyl(0.05, 0.05, 0.12, half * 0.5, h + 0.1, 0.82, BRASS, FWD), box(0.08, 0.08, 0.16, half * 0.5, h + 0.06, 0.02, DARK)],
+  kit: ({ h, back }) => [box(0.32, 0.26, 0.16, 0, h * 0.5, -back - 0.08, 0x5f8f4e), box(0.34, 0.04, 0.18, 0, h * 0.5 + 0.05, -back - 0.08, PALE), box(0.1, 0.04, 0.04, 0, h * 0.5 + 0.16, -back - 0.08, DARK)],
 }
 
 /** 보초 쌍둥이 한 기의 크기(배) */
@@ -160,6 +166,18 @@ const ANCHOR: Record<string, (size: Size) => { at: Rot; pair?: boolean }> = {
   amp: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
   plate: ({ h, half }) => ({ at: [half, h * 0.42, 0], pair: true }),
   scope: ({ h }) => ({ at: [0, h, 0] }),
+  repair: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
+  dash: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
+  overheat: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
+  kit: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
+  fin: ({ h, half }) => ({ at: [half, h * 0.95, 0], pair: true }),
+  barrel: ({ h }) => ({ at: [0, h, 0] }),
+}
+
+const BACK = ['saver', 'amp', 'repair', 'dash', 'overheat', 'kit'], TOP = ['scope', 'barrel']
+/** 장사의 보조 부품 둘이 같은 자리에 붙으면 양옆으로 비켜 놓는 거리 */
+function shiftOf(ids: string[], i: number): number {
+  return ids.length > 1 && [BACK, TOP].some(g => ids.every(id => g.includes(id))) ? (i ? 0.17 : -0.17) : 0
 }
 
 /** 하체 묶음 lower와 상체 묶음 upper를 가진 로봇. 조각 이름: hull legA legB wingA wingB / torso gunA gunB */
@@ -177,17 +195,18 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
     to.add(m)
   }
   /** 직접 만든 모델도 이름 붙은 조각에 담아, 코드로 그린 조각처럼 움직이게 한다. */
-  const own = (to: THREE.Group, name: string, at: Rot): THREE.Group => {
+  const own = (to: THREE.Group, name: string, at: Rot, items: Placed[]): void => {
     const g = new THREE.Group()
     g.name = name; g.position.set(...at); g.userData.at = at
-    to.add(g)
-    return g
+    attachModels(g, items, main); to.add(g)
   }
   const leg = b.leg && LEGS[b.leg] ? b.leg : undefined
   if (leg) {
     const lower = group('lower', 0)
-    if (hasModel(leg)) attachModel(own(lower, 'hull', [0, 0, 0]), leg, main, 0, 0, 0)
-    else for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
+    if (hasModel(leg)) {
+      own(lower, 'hull', [0, 0, 0], [{ id: leg, at: [0, 0, 0] }])
+      for (const [name, axis] of modelPieces(leg)) own(lower, name, axis.toArray(), [{ id: leg, at: [0, 0, 0], piece: name }])
+    } else for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
   }
   if (!b.body && !b.weapon && !b.support) return root
   const size = BODY_SIZE[b.body ?? ''] ?? { h: 0.2, half: 0.2, back: 0.2 }
@@ -196,28 +215,31 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   const gun = weapon ? WEAPON_PIECES[weapon](size, main, dark) : null, drawn = (id: string) => !!id && !hasModel(id)
   const torso = [
     ...(drawn(body) ? BODY_SHAPE[body](main, dark) : []), ...(gun && drawn(weapon) ? gun.fixed : []),
-    ...supports.filter(drawn).flatMap(id => SUPPORT_SHAPE[id](size)),
+    ...supports.flatMap((id, i) => (drawn(id) ? SUPPORT_SHAPE[id](size).map(s => s.translate(shiftOf(supports, i), 0, 0)) : [])),
   ]
   const key = [body, ...[body, weapon, ...supports].map(id => (drawn(id) ? id : ''))].join('/')
   if (torso.length) add(upper, 'torso', [0, 0, 0], key, () => torso)
   if (gun && drawn(weapon)) for (const p of gun.pieces) add(upper, p.name, p.at, key, () => p.shapes)
-  if (hasModel(body)) attachModel(own(upper, 'torso', [0, 0, 0]), body, main, 0, 0, 0)
+  const still: Placed[] = hasModel(body) ? [{ id: body, at: [0, 0, 0] }] : []
+  /** 양옆에 붙는 부품은 +x쪽 모델을 뒤집어 하나 더 붙인다. */
+  const sides = (id: string, [x, y, z]: Rot, pair = false, piece = ''): Placed[] =>
+    [{ id, at: [x, y, z], piece }, ...(pair ? [{ id, at: [-x, y, z] as Rot, flip: true, piece }] : [])]
   if (hasModel(weapon)) {
-    const mount = WEAPONS[weapon].mount, { at: [x, y, z], pair } = ANCHOR[mount](size)
-    if (mount === 'arm' || weapon === 'twin') { // 따로 움직이는 두 문
-      attachModel(own(upper, 'gunA', [x, y, z]), weapon, main, 0, 0, 0)
-      attachModel(own(upper, 'gunB', [-x, y, z]), weapon, main, 0, 0, 0, true)
-    } else {
-      const g = own(upper, 'gunA', [0, y, z])
-      attachModel(g, weapon, main, x, 0, 0)
-      if (pair) attachModel(g, weapon, main, -x, 0, 0, true)
-    }
+    // gun 그룹이 있으면 그 부분만 움직이고 나머지는 몸통에 고정한다
+    const mount = WEAPONS[weapon].mount, { at, pair } = ANCHOR[mount](size), [name, axis] = modelPieces(weapon)[0] ?? ['', new THREE.Vector3()]
+    if (name) still.push(...sides(weapon, at, pair))
+    const [x, y, z] = [at[0] + axis.x, at[1] + axis.y, at[2] + axis.z]
+    if (mount === 'arm' || weapon === 'twin') { // 양팔과 쌍발포는 따로 움직인다
+      own(upper, 'gunA', [x, y, z], [{ id: weapon, at: [0, 0, 0], piece: name }])
+      own(upper, 'gunB', [-x, y, z], [{ id: weapon, at: [0, 0, 0], flip: true, piece: name }])
+    } else own(upper, 'gunA', [0, y, z], sides(weapon, [x, 0, 0], pair, name))
   }
-  for (const support of supports.filter(hasModel)) {
-    const { at: [x, y, z], pair } = ANCHOR[support](size), g = own(upper, 'torso', [0, y, z])
-    attachModel(g, support, main, x, 0, 0)
-    if (pair) attachModel(g, support, main, -x, 0, 0, true)
-  }
+  supports.forEach((id, i) => {
+    if (!hasModel(id)) return
+    const { at: [x, y, z], pair } = ANCHOR[id](size)
+    still.push(...sides(id, [x + shiftOf(supports, i), y, z], pair))
+  })
+  if (still.length) own(upper, 'torso', [0, 0, 0], still)
   upper.userData.muzzles = (gun?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))
   return root
 }

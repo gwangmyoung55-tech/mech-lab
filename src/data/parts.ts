@@ -14,7 +14,12 @@ export interface Weapon extends Base {
   /** 한 번에 나가는 발수. 적이 여럿이면 나뉘어 날아간다. */
   salvo?: number
 }
-export interface Support extends Base { weight: number; hp?: number; attackBonus?: number; sight?: number }
+export interface Support extends Base { weight: number; hp?: number; attackBonus?: number; sight?: number; armor?: number; speed?: number; range?: number
+  /** 공격 간격에 더하는 비율. 음수면 빨리 쏜다 */
+  intervalBonus?: number
+  /** 1초마다 회복하는 최대 체력의 비율 */
+  regen?: number
+}
 
 export const LEGS: Record<string, Leg> = {
   hopper: { name: '메뚜기', load: 45, watt: 60, speed: 100, hp: 40, armor: 0, trait: '바위를 뛰어넘어요', desc: '싸고 빠른 다리' },
@@ -82,12 +87,18 @@ export const SUPPORTS: Record<string, Support> = {
   plate: { name: '장갑판', weight: 10, watt: 0, hp: 120, desc: '체력 +120' },
   amp: { name: '증폭기', weight: 10, watt: 0, attackBonus: 0.15, desc: '공격 +15%' },
   scope: { name: '망원경', weight: 5, watt: 0, sight: 3, desc: '시야 +3' },
+  repair: { name: '수리통', weight: 10, watt: 0, regen: 0.005, desc: '2초마다 체력 1% 회복' },
+  fin: { name: '방어핀', weight: 5, watt: 20, armor: 5, desc: '방어 +5' },
+  dash: { name: '질주기', weight: 5, watt: 0, speed: 20, intervalBonus: 0.08, desc: '속도 +20, 대신 공격 간격 +8%' },
+  overheat: { name: '과열기', weight: 10, watt: 20, intervalBonus: -0.2, speed: -15, desc: '공격 간격 -20%, 대신 속도 -15' },
+  barrel: { name: '긴 포신', weight: 10, watt: 0, range: 3, hp: -40, desc: '사거리 +3, 대신 체력 -40' },
+  kit: { name: '만능키트', weight: 15, watt: 40, hp: 60, attackBonus: 0.07, armor: 2, speed: 5, desc: '체력 +60, 공격 +7%, 방어 +2, 속도 +5' },
 }
 export const PARTS = { leg: LEGS, body: BODIES, weapon: WEAPONS, support: SUPPORTS }
 export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어깨형', tower: '탑형' }
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
-export const UNLOCK_ORDER = ['drill', 'scope', 'dragonfly', 'plate', 'sniper', 'shield', 'track', 'amp', 'granary', 'beetle']
+export const UNLOCK_ORDER = ['drill', 'scope', 'dragonfly', 'plate', 'sniper', 'shield', 'track', 'amp', 'granary', 'beetle', 'fin', 'dash', 'repair', 'barrel', 'overheat', 'kit']
 
 export const partName = (id: string): string =>
   (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id
