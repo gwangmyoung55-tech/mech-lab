@@ -22,7 +22,7 @@ export interface Support extends Base { weight: number; hp?: number; attackBonus
 }
 
 export const LEGS: Record<string, Leg> = {
-  hopper: { name: '메뚜기', load: 45, watt: 60, speed: 100, hp: 40, armor: 0, trait: '바위를 뛰어넘어요', desc: '싸고 빠른 다리' },
+  hopper: { name: '메뚜기', load: 45, watt: 60, speed: 100, hp: 40, armor: 0, trait: '장애물을 뛰어넘어요', desc: '싸고 빠른 다리' },
   biped: { name: '두발이', load: 60, watt: 90, speed: 80, hp: 80, armor: 3, trait: '걸으면서 쏴요', desc: '무난한 두 다리' },
   crab: { name: '꽃게', load: 90, watt: 130, speed: 55, hp: 120, armor: 0, attackBonus: 0.1, trait: '박히면 멀리 쏴요', desc: '느리지만 공격 +10%' },
   track: { name: '무한궤도', load: 80, watt: 150, speed: 70, hp: 150, armor: 10, trait: '달려들어 밀어내요', desc: '튼튼한 돌격용 다리' },

@@ -57,7 +57,13 @@ const flows = {
     await page.waitForTimeout(200)
     await page.mouse.click(base.x, base.y + 20, { button: 'right' })
     await until(page, 'w => w.units.some(u => u.side === 0 && u.order.t === "attack")')
-    await page.waitForSelector('.result', { timeout: 60000 })
+    // 첫 부대가 전멸해도 끝나도록 유닛을 보태 계속 보낸다
+    for (let i = 0; i < 20 && !(await page.locator('.result').count()); i++) {
+      await page.waitForTimeout(3000)
+      if (await sim(page, 'w => w.winner !== null').catch(() => true)) break
+      await page.keyboard.press('Digit2'); await page.keyboard.press('Space'); await page.mouse.click(base.x, base.y + 20, { button: 'right' })
+    }
+    await page.waitForSelector('.result', { timeout: 10000 })
     await page.screenshot({ path: 'shots/result.png' })
     const text = await page.textContent('.result')
     assert.match(text, /이겼어요/); assert.match(text, /드릴주먹/); assert.match(text, /망원경/)
