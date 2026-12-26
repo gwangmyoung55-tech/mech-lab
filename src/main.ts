@@ -1,7 +1,6 @@
 import './style.css'
 import type { Match } from './data/modes.ts'
 import { applyResult, loadSave, openStorage, writeSave, type Save } from './progress.ts'
-import { BASE_HP } from './sim/world.ts'
 import { mountBattle, type BattleOptions } from './ui/battle.ts'
 import { mountLab } from './ui/lab.ts'
 import { mountResult } from './ui/result.ts'
@@ -15,7 +14,7 @@ const keep = (s: Save): boolean => { save = s; return (saved = works && writeSav
 /** 자동 검사용 옵션. 개발 서버에서만 읽는다. */
 function options(): BattleOptions {
   const q = new URLSearchParams(import.meta.env.DEV ? location.search : '')
-  return { speed: Number(q.get('speed')) || 1, foeHp: Number(q.get('foeHp')) || BASE_HP }
+  return { speed: Number(q.get('speed')) || 1, foeHp: Number(q.get('foeHp')) || undefined }
 }
 function show(next: () => () => void): void { close(); close = next() }
 

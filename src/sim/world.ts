@@ -61,6 +61,7 @@ export const BASE_INTERVAL = 0.5
 export const BASE_RANGE = 7
 
 export const wattRate = (w: World, side: Side): number => WATT_RATE * w.rules.income[side]
+export const baseSight = (w: World): number => BASE_SIGHT * w.rules.sight
 export const hasBase = (w: World, side: Side): boolean => side === 0 || w.rules.foeBase
 export const other = (s: Side): Side => (s === 0 ? 1 : 0)
 export const baseId = (s: Side): number => -1 - s
@@ -78,7 +79,7 @@ function mulberry32(seed: number): () => number {
 
 export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: number, rules: Rules = DEFAULT_RULES): World {
   const player = (deck: (Build | null)[]): Player => ({
-    deck, watt: WATT_START, wattPausedUntil: 0, sp: 0, baseHp: BASE_HP, baseCooldown: 0,
+    deck, watt: WATT_START, wattPausedUntil: 0, sp: 0, baseHp: BASE_HP * rules.baseHp, baseCooldown: 0,
     tally: { dealtBySlot: new Array<number>(Math.max(DECK_SIZE, deck.length)).fill(0), takenFromWeapon: {}, lostToAir: 0 },
   })
   return {
@@ -91,7 +92,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
   const r = assemble(build)
   if (!r.ok) return null
   const u: Unit = {
-    id: w.nextId++, side, slot, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: r.stats,
+    id: w.nextId++, side, slot, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight },
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0,
     repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
@@ -109,7 +110,7 @@ function produce(w: World, side: Side, slot: number): void {
   const p = w.players[side], build = p.deck[slot]
   if (!build) return
   const r = assemble(build)
-  if (!r.ok || p.watt < r.stats.watt) return
+  if (!r.ok || p.watt < r.stats.watt || (w.rules.airOnly && !r.stats.air)) return
   if (w.units.filter(u => u.side === side).length >= w.rules.unitCap) return
   p.watt -= r.stats.watt
   spawnUnit(w, side, slot, build, rallyPoint(w, side))

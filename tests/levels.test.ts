@@ -8,7 +8,7 @@ import { createMatch } from '../src/sim/match.ts'
 import { step, type Command, type World } from '../src/sim/world.ts'
 import { deck, dist, put, SCOUT } from './helpers.ts'
 
-const siege = (enemy: EnemyId, level: LevelId): Match => ({ mode: 'siege', enemy, level })
+const siege = (enemy: EnemyId, level: LevelId): Match => ({ mode: 'siege', enemy, level, rule: 'rich' })
 const play = (w: World, foe: (w: World) => Command[], seconds: number, each: (c: Command[]) => void = () => {}) => {
   for (let i = 0; i < seconds * 20; i++) { const c = foe(w); each(c); step(w, [[], c]) }
 }

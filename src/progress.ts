@@ -1,5 +1,5 @@
 import { ENEMIES, type EnemyId } from './data/enemies.ts'
-import { LEVEL_IDS, MODE_IDS, type LevelId, type Match } from './data/modes.ts'
+import { LEVEL_IDS, MODE_IDS, RULE_IDS, type LevelId, type Match, type RuleId } from './data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from './data/parts.ts'
 import { assemble, type Build } from './sim/assembly.ts'
 import { DECK_SIZE, type World } from './sim/world.ts'
@@ -10,6 +10,8 @@ export type Save = {
   stars: Record<EnemyId, LevelId[]>
   /** 버티기에서 막아 낸 최고 횟수 */
   best: Record<LevelId, number>
+  /** 이겨 본 특별 규칙 */
+  rules: RuleId[]
   /** 마지막에 고른 전투 */
   last: Match
 }
@@ -17,8 +19,8 @@ const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[]
 const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
-  v: 1, owned: [...STARTING_PARTS], stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 },
-  last: { mode: 'siege', level: 'normal', enemy: 'air' },
+  v: 1, owned: [...STARTING_PARTS], stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [],
+  last: { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' },
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
     { leg: 'biped', body: 'porter', weapon: 'twin' },
@@ -42,7 +44,7 @@ const field = (x: unknown, key: string): unknown => (typeof x === 'object' && x 
 function cleanLast(x: unknown): Match {
   const base = defaultSave().last
   const one = <T extends string>(all: readonly T[], key: string, or: T): T => all.find(id => id === field(x, key)) ?? or
-  return { mode: one(MODE_IDS, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy) }
+  return { mode: one(MODE_IDS, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy), rule: one(RULE_IDS, 'rule', base.rule) }
 }
 
 export function loadSave(s: Storage): Save {
@@ -60,7 +62,7 @@ export function loadSave(s: Storage): Save {
       const n = field(field(x, 'best'), id)
       return [id, Number.isSafeInteger(n) && (n as number) > 0 ? n : 0]
     })) as Save['best']
-    return { v: 1, owned, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, last: cleanLast(field(x, 'last')) }
+    return { v: 1, owned, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, rules: pick(RULE_IDS, field(x, 'rules')), last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }
@@ -93,7 +95,12 @@ export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'> & Partia
     return { save: { ...x, owned: [...x.owned, ...unlocked], best: { ...x.best, [m.level]: cleared } }, unlocked, record: true }
   }
   if (w.winner !== 0) return { save: x, unlocked: [], record: false }
-  const won = x.stars[m.enemy], bonus = m.level === 'hard' || m.level === 'nightmare' ? 1 : 0
+  const bonus = m.level === 'hard' || m.level === 'nightmare' ? 1 : 0
+  if (m.mode === 'special') {
+    const unlocked = locked.slice(0, 1 + bonus)
+    return { save: { ...x, owned: [...x.owned, ...unlocked], rules: pick(RULE_IDS, [...x.rules, m.rule]) }, unlocked, record: !x.rules.includes(m.rule) }
+  }
+  const won = x.stars[m.enemy]
   const unlocked = locked.slice(0, (won.length ? 1 : 2) + bonus)
   const stars = { ...x.stars, [m.enemy]: pick(LEVEL_IDS, [...won, m.level]) }
   return { save: { ...x, owned: [...x.owned, ...unlocked], stars }, unlocked, record: !won.includes(m.level) }

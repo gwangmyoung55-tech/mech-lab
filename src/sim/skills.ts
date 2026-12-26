@@ -15,6 +15,7 @@ type SkillCommand = Extract<Command, { t: 'skill' }>
 /** 와트와 SP가 모자라면 그 이유. 대상을 고르기 전에도 알 수 있다. */
 export function costProblem(w: World, side: Side, skill: SkillId): string | null {
   const p = w.players[side], s = SKILLS[skill]
+  if (!w.rules.skills) return '이번 규칙에서는 스킬을 쓸 수 없어요.'
   if (p.sp + s.sp > SP_LIMIT) return '이번 판에 쓸 수 있는 SP가 모자라요.'
   return p.watt < s.watt ? '와트가 모자라요.' : null
 }

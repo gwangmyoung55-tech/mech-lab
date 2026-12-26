@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
 import { isVisible } from '../sim/vision.ts'
-import { BASE_RADIUS, BASE_SIGHT, hasBase, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
+import { BASE_RADIUS, baseSight, hasBase, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
 import { buildMech, releaseMechs, SIDE_COLOR } from './mech.ts'
 
 const AIR_Y = 1.7, SCALE = 0.9
@@ -200,7 +200,7 @@ export class BattleScene {
       f.addColorStop(0, '#000'); f.addColorStop(1, 'transparent')
       g.fillStyle = f; g.beginPath(); g.arc(p.x * k, p.y * k, r * k, 0, 7); g.fill()
     }
-    hole(this.w.map.bases[this.side], BASE_SIGHT)
+    hole(this.w.map.bases[this.side], baseSight(this.w))
     for (const u of this.w.units) if (u.side === this.side) hole(u.pos, u.stats.sight)
     this.fogTexture.needsUpdate = true
   }

@@ -4,7 +4,7 @@ import { STARTING_PARTS, UNLOCK_ORDER } from '../src/data/parts.ts'
 import { applyResult, defaultSave, loadSave, writeSave, type Save } from '../src/progress.ts'
 import { assemble } from '../src/sim/assembly.ts'
 
-const AIR: Match = { mode: 'siege', level: 'normal', enemy: 'air' }, WIN = { winner: 0 as const }
+const AIR: Match = { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, WIN = { winner: 0 as const }
 const storage = (value: string | null): Storage => {
   let v = value
   return { getItem: () => v, setItem: (_k: string, x: string) => { v = x } } as unknown as Storage
@@ -29,7 +29,7 @@ test.each([
   expect(loadSave(storage(raw))).toEqual(defaultSave())
 })
 test('저장한 내용을 그대로 읽는다', () => {
-  const st = storage(null), s: Save = { ...defaultSave(), owned: [...STARTING_PARTS, 'drill'], stars: { air: ['easy', 'hard'], sniper: [], swarm: ['normal'] }, best: { easy: 3, normal: 0, hard: 0, nightmare: 0 }, last: { mode: 'siege', level: 'hard', enemy: 'swarm' } }
+  const st = storage(null), s: Save = { ...defaultSave(), owned: [...STARTING_PARTS, 'drill'], stars: { air: ['easy', 'hard'], sniper: [], swarm: ['normal'] }, best: { easy: 3, normal: 0, hard: 0, nightmare: 0 }, rules: ['fog'], last: { mode: 'special', level: 'hard', enemy: 'swarm', rule: 'small' } }
   expect(writeSave(st, s)).toBe(true)
   expect(loadSave(st)).toEqual(s)
 })

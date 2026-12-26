@@ -26,7 +26,7 @@ const army = (name: string): Army => STARTERS[name] ?? ENEMIES[name as EnemyId]
 function play(j: Job): { win: number; time: number } {
   if (j.hold) {
     // 나가지 않고 기지를 지키는 플레이어 흉내. win 자리에 막아 낸 횟수를 담는다.
-    const me = army(j.a), { w, foe } = createMatch({ mode: 'survival', enemy: 'air', level: j.level! }, me.deck, j.seed), bot = createController({ ...me, wave: 99 }, 0, LEVELS.normal)
+    const me = army(j.a), { w, foe } = createMatch({ mode: 'survival', enemy: 'air', rule: 'rich', level: j.level! }, me.deck, j.seed), bot = createController({ ...me, wave: 99 }, 0, LEVELS.normal)
     while (w.winner === null && w.time < 2400) {
       const cmds = bot(w), shot = w.events.find(e => e.t === 'shot' && e.side === 1)
       // 화면을 보는 사람처럼, 포탄이 날아온 쪽으로 나가 맞선다.
@@ -37,7 +37,7 @@ function play(j: Job): { win: number; time: number } {
     return { win: w.survival!.cleared, time: w.time }
   }
   if (j.level) {
-    const me = army(j.a), { w, foe } = createMatch({ mode: 'siege', enemy: j.b as EnemyId, level: j.level }, me.deck, j.seed), bot = createController(me, 0, LEVELS.normal)
+    const me = army(j.a), { w, foe } = createMatch({ mode: 'siege', enemy: j.b as EnemyId, rule: 'rich', level: j.level }, me.deck, j.seed), bot = createController(me, 0, LEVELS.normal)
     while (w.winner === null && w.time < LIMIT) step(w, [bot(w), foe(w)])
     return { win: w.winner === 0 ? 1 : w.winner === 1 ? 0 : 0.5, time: w.time }
   }

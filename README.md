@@ -23,7 +23,14 @@ npm run dev
 | 휠 | 확대와 축소 |
 | Esc | 일시정지 |
 
+## 모드와 난이도
+- **기지전**: 상대 기지를 먼저 부수면 이깁니다. 상대마다 난이도별로 별이 남습니다.
+- **버티기**: 점점 커지는 공격을 막습니다. 5번째마다 큰 유닛이 오고, 막아 낸 최고 횟수가 남습니다.
+- **특별 규칙**: 공중전만, 와트 2배, 좁은 시야, 8기까지, 스킬 없음 중 하나로 싸웁니다.
+- 난이도는 쉬움, 보통, 어려움, 악몽입니다. 어려움까지는 상대도 같은 조건이거나 불리하고, 악몽만 상대 와트가 30% 빨리 찹니다.
+
 ## 고치기
+- 난이도와 규칙: `src/data/modes.ts` · 버티기 공격: `src/sim/survival.ts`
 - 부품 수치: `src/data/parts.ts` · AI 덱과 성향: `src/data/enemies.ts` · 맵: `src/data/map.ts`
 - 규칙은 `src/sim/`에 있고 화면 코드와 분리되어 있습니다.
 
@@ -32,6 +39,8 @@ npm run dev
 npm test                      # 규칙 테스트
 npm run balance               # AI끼리 자동 대전
 npm run balance -- --decks    # 시작 덱과 AI의 자동 대전
+npm run balance -- --levels    # 난이도별 승률
+npm run balance -- --survival  # 버티기에서 막아 내는 횟수
 npm run e2e                   # 실제 브라우저로 끝까지 조작 (Playwright 필요)
 npm run e2e -- 해금            # 이름에 '해금'이 든 검사만
 ```

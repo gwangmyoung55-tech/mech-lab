@@ -149,6 +149,33 @@ const flows = {
     assert.ok(b.nodes - a.nodes < 100 && b.listeners - a.listeners < 10, '화면 요소가 계속 쌓여요')
     assert.deepEqual(errors, [])
   },
+  async '버티기 기록이 남음'(open) {
+    const { page, errors } = await open('?speed=4')
+    await page.click('[data-mode=survival]'); await page.click('[data-level=easy]')
+    await page.click('.start .go'); await page.waitForSelector('.veil'); assert.match(await page.textContent('.veil'), /버티기 · 쉬움/)
+    await page.click('[data-act=resume]')
+    assert.match(await page.textContent('.waves'), /다음 \d+초 뒤/)
+    await page.keyboard.press('Digit1'); await page.keyboard.press('Digit1')
+    await until(page, 'w => w.survival.cleared >= 1')
+    await page.keyboard.press('Escape'); await page.click('[data-act=quit]') // 그만둬도 기록된다
+    await page.waitForSelector('.result'); assert.match(await page.textContent('.result'), /막아 냈어요.*새 최고 기록/s)
+    await page.click('.result .go'); await page.reload(); await page.waitForSelector('.lab')
+    assert.match(await page.textContent('.bests'), /쉬움 [1-9]\d*번/)
+    assert.deepEqual(errors, [])
+  },
+  async '특별 규칙'(open) {
+    const { page, errors } = await open('?speed=4&foeHp=100')
+    await page.click('[data-mode=special]')
+    assert.equal(await page.isDisabled('[data-rule=sky]'), true)
+    await page.click('[data-rule=noskill]'); await page.click('[data-foe=air]'); await page.click('[data-level=easy]')
+    await page.click('.start .go'); assert.match(await page.textContent('.veil'), /스킬 없음/); await page.click('[data-act=resume]')
+    await page.keyboard.press('KeyQ'); assert.match(await page.textContent('.toast'), /스킬을 쓸 수 없어요/)
+    await page.keyboard.press('Digit1'); await page.keyboard.press('Digit1'); await until(page, 'w => w.units.filter(u => u.side === 0).length >= 2')
+    await page.evaluate(() => { for (const u of window.__battle.w.units) if (u.side === 0) { u.pos = { x: 38, y: 16 }; u.order = { t: 'attack', target: -2 } } })
+    await page.waitForSelector('.result', { timeout: 30000 }); assert.match(await page.textContent('.result'), /이겼어요.*이 규칙에서 처음/s)
+    await page.click('.result .go'); assert.match(await page.textContent('[data-rule=noskill]'), /★/)
+    assert.deepEqual(errors, [])
+  },
 }
 let failed = 0
 const todo = Object.entries(flows).filter(([n]) => n.includes(process.argv[2] ?? ''))
