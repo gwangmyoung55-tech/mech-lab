@@ -7,7 +7,7 @@ import type { Side } from '../sim/world.ts'
 /** 앞은 +z, 바닥은 y=0. 유닛마다 하체와 상체 두 메시만 쓰도록 부품을 합친다. */
 export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
 const SIDE_DARK = [0x1f4a80, 0x8f2d1c] as const
-const STEEL = 0x55605c, DARK = 0x2a3330, PALE = 0xe9e4d0, BRASS = 0xe0a32e, GLASS = 0xbfe6ea
+const STEEL = 0x55605c, DARK = 0x2a3330, PALE = 0xe9e4d0, BRASS = 0xe0a32e, GLASS = 0xbfe6ea, HOT = 0xe0672e, GREEN = 0x3f9a5a
 
 type Shape = THREE.BufferGeometry
 type Rot = [number, number, number]
@@ -78,8 +78,14 @@ const WEAPON_SHAPE: Record<string, (size: Size, main: number, dark: number) => S
 const SUPPORT_SHAPE: Record<string, (size: Size) => Shape[]> = {
   saver: ({ h, back }) => [box(0.2, 0.24, 0.12, 0, h * 0.5, -back - 0.06, BRASS), box(0.08, 0.04, 0.06, 0, h * 0.5 + 0.14, -back - 0.06, DARK)],
   plate: ({ h, half }) => both(s => [box(0.05, h * 0.8, 0.42, s * (half + 0.02), h * 0.42, -0.04, PALE)]),
-  amp: ({ h, back }) => [cyl(0.05, 0.05, 0.36, 0, h * 0.6, -back - 0.1, DARK), ...[0.45, 0.65, 0.85].map(f => cyl(0.11, 0.11, 0.05, 0, h * f, -back - 0.1, 0xe0672e))],
+  amp: ({ h, back }) => [cyl(0.05, 0.05, 0.36, 0, h * 0.6, -back - 0.1, DARK), ...[0.45, 0.65, 0.85].map(f => cyl(0.11, 0.11, 0.05, 0, h * f, -back - 0.1, HOT))],
   scope: ({ h }) => [cyl(0.02, 0.02, 0.4, -0.14, h + 0.18, -0.18, DARK), cyl(0.09, 0.06, 0.24, -0.14, h + 0.4, -0.12, GLASS, FWD)],
+  repair: ({ h, back }) => [cyl(0.11, 0.11, 0.3, 0, h * 0.5, -back - 0.1, PALE), box(0.14, 0.05, 0.03, 0, h * 0.5, -back - 0.21, GREEN), box(0.05, 0.14, 0.03, 0, h * 0.5, -back - 0.21, GREEN)],
+  fin: ({ h, half }) => both(s => [box(0.04, 0.3, 0.26, s * (half + 0.06), h * 0.95, -0.12, BRASS, [-0.35, 0, -s * 0.5])]),
+  dash: ({ h, back }) => both(s => [cyl(0.06, 0.06, 0.24, s * 0.1, h * 0.4, -back - 0.1, STEEL, FWD), cyl(0.06, 0.1, 0.1, s * 0.1, h * 0.4, -back - 0.26, HOT, FWD)]),
+  overheat: ({ h, back }) => [box(0.28, 0.2, 0.1, 0, h * 0.5, -back - 0.05, DARK), ...[-0.09, 0, 0.09].map(x => box(0.04, 0.22, 0.08, x, h * 0.5, -back - 0.12, HOT)), ...both(s => [cyl(0.03, 0.03, 0.26, s * 0.1, h * 0.5 + 0.2, -back - 0.05, STEEL)])],
+  barrel: ({ h, half }) => [cyl(0.03, 0.03, 0.8, half * 0.5, h + 0.1, 0.4, STEEL, FWD), cyl(0.05, 0.05, 0.12, half * 0.5, h + 0.1, 0.82, BRASS, FWD), box(0.08, 0.08, 0.16, half * 0.5, h + 0.06, 0.02, DARK)],
+  kit: ({ h, back }) => [box(0.32, 0.26, 0.16, 0, h * 0.5, -back - 0.08, 0x5f8f4e), box(0.34, 0.04, 0.18, 0, h * 0.5 + 0.05, -back - 0.08, PALE), box(0.1, 0.04, 0.04, 0, h * 0.5 + 0.16, -back - 0.08, DARK)],
 }
 
 export const MECH_MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })

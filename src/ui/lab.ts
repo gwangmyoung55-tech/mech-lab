@@ -64,9 +64,9 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart:
     let html = `<div class="row load"><span>하중</span><div class="bar${weight > load ? ' over' : ''}"><i style="width:${load ? Math.min(100, (weight / load) * 100) : 0}%"></i></div><span>${weight}/${load || '–'}</span></div>`
     if (r?.ok) {
       const s = r.stats, aim = s.hitsGround && s.hitsAir ? '지상과 공중을 모두 공격해요.' : s.hitsAir ? '공중만 공격할 수 있어요.' : '지상만 공격할 수 있어요.'
-      html += row('와트', s.watt, 600) + row('체력', s.hp, 900) + row('방어', s.armor, 25) + row('공격', s.attack, 140) + row('공격 간격', s.interval, 3, `${s.interval}초`)
-        + row('사거리', s.range, 14, `${s.minRange ? `${s.minRange}–` : ''}${s.range}`) + row('시야', s.sight, 17) + row('속도', s.speed, 110)
-        + `<p>${s.air ? '공중 유닛이에요. ' : ''}${aim}${s.range > s.sight ? ' 시야보다 멀리 쏘니 앞에서 비춰 줄 유닛이 필요해요.' : ''}${s.pierce ? ` 상대 방어를 ${s.pierce}까지 무시해요.` : ''}</p>`
+      html += row('와트', s.watt, 600) + row('체력', s.hp, 900) + row('방어', s.armor, 25) + row('공격', s.attack, 140) + row('공격 간격', s.interval, 3, `${Number(s.interval.toFixed(2))}초`)
+        + row('사거리', s.range, 16, `${s.minRange ? `${s.minRange}–` : ''}${s.range}`) + row('시야', s.sight, 17) + row('속도', s.speed, 110)
+        + `<p>${s.air ? '공중 유닛이에요. ' : ''}${aim}${s.range > s.sight ? ' 시야보다 멀리 쏘니 앞에서 비춰 줄 유닛이 필요해요.' : ''}${s.pierce ? ` 상대 방어를 ${s.pierce}까지 무시해요.` : ''}${s.regen ? ` 1초마다 체력을 ${Number((s.hp * s.regen).toFixed(1))}씩 회복해요.` : ''}</p>`
     }
     $('.stats').innerHTML = `${html}${fired ? `<p>${fired}</p>` : ''}<button data-act="fire" ${r?.ok ? '' : 'disabled'}>시험 사격</button><button data-act="clear" style="margin-top:0" ${save.deck[slot] || Object.keys(draft).length ? '' : 'disabled'}>이 칸 비우기</button>`
   }
