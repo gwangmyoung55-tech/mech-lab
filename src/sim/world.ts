@@ -1,6 +1,6 @@
 import { MAP, type GameMap } from '../data/map.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
-import { act, baseFire, canOrderAttack, resolveHits, seenTargets, type Hit } from './combat.ts'
+import { act, baseFire, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import { useSkill } from './skills.ts'
 import { advance, goTo, separate, spreadOffset } from './movement.ts'
 
@@ -29,12 +29,16 @@ export type Command =
   | { t: 'order'; units: number[]; order: Order }
   | { t: 'skill'; skill: SkillId; at?: Vec; units?: number[] }
 export type SimEvent =
-  | { t: 'shot'; by: number | null; side: Side; weapon: string; from: Vec; to: Vec; fromAir: boolean; toAir: boolean; splash: number }
-  | { t: 'death'; side: Side; pos: Vec; air: boolean }
+  | { t: 'shot'; by: number | null; side: Side; weapon: string; from: Vec; to: Vec; fromAir: boolean; toAir: boolean; splash: number; target: number; flight: number }
+  /** side는 맞은 쪽. bounced는 방어에 막혀 거의 피해를 못 준 경우 */
+  | { t: 'hit'; target: number; side: Side; weapon: string; from: Vec; to: Vec; air: boolean; amount: number; bounced: boolean }
+  | { t: 'death'; id: number; side: Side; pos: Vec; air: boolean; watt: number }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
+/** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
+export type Shell = { at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; target: number; pos: Vec }
 export type World = {
   time: number; units: Unit[]; players: [Player, Player]; map: GameMap; winner: Side | null
-  events: SimEvent[]; rng: () => number; nextId: number
+  events: SimEvent[]; shells: Shell[]; rng: () => number; nextId: number
 }
 
 export const TICK = 0.05
@@ -43,8 +47,8 @@ export const UNIT_CAP = 20
 export const SP_LIMIT = 200
 export const WATT_START = 400
 export const WATT_MAX = 1000
-export const WATT_RATE = 10
-export const BASE_HP = 3000
+export const WATT_RATE = 20
+export const BASE_HP = 4500
 export const BASE_ARMOR = 10
 export const BASE_SIGHT = 12
 export const BASE_RADIUS = 2
@@ -73,7 +77,7 @@ export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: n
   })
   return {
     time: 0, units: [], players: [player(decks[0]), player(decks[1])], map: MAP, winner: null,
-    events: [], rng: mulberry32(seed), nextId: 1,
+    events: [], shells: [], rng: mulberry32(seed), nextId: 1,
   }
 }
 
@@ -145,5 +149,6 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   baseFire(w, 0, seen[0], hits)
   baseFire(w, 1, seen[1], hits)
   separate(w)
+  landShells(w, hits)
   resolveHits(w, hits)
 }

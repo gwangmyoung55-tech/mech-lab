@@ -169,7 +169,7 @@ export class BattleScene {
       if (e.side !== this.side && !see(e.at)) return
       const color = { charge: 0xe0a32e, refund: 0xe0a32e, recall: 0x7fc4ff, root: 0xb18cff }[e.skill]
       this.pulse(e.at, 0.12, e.skill === 'charge' ? 3 : e.skill === 'refund' ? 1.2 : 4, color, 0.8)
-    } else {
+    } else if (e.t === 'shot') {
       const v = e.by === null ? undefined : this.views.get(e.by)
       if (v) { v.aim = Math.atan2(e.to.x - e.from.x, e.to.y - e.from.y); v.aimUntil = this.clock + 1.1 }
       if (!see(e.from) && !see(e.to)) return

@@ -6,7 +6,7 @@ test('즉시 충전은 와트를 채우고 채운 양만큼 오래 쉰다', () =
   const w = world(), p = w.players[0]
   expect(useSkill(w, 0, { t: 'skill', skill: 'charge' })).toBe(true)
   expect(p).toMatchObject({ watt: 1000, sp: 20 })
-  expect(p.wattPausedUntil).toBeCloseTo(78)
+  expect(p.wattPausedUntil).toBeCloseTo(39)
   p.watt = 100
   run(w, 100)
   expect(p.watt).toBe(100)
