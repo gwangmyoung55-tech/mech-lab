@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BODIES, LEGS, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side } from '../sim/world.ts'
-import { attachModel, hasModel, releaseModels } from './models.ts'
+import { attachModel, hasModel, modelPieces, releaseModels } from './models.ts'
 
 /** 앞은 +z, 바닥은 y=0. 움직임이 다른 곳만 조각으로 나누고 나머지는 합쳐, 유닛 하나가 6덩어리를 넘지 않게 한다. */
 export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
@@ -184,8 +184,10 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   const leg = b.leg && LEGS[b.leg] ? b.leg : undefined
   if (leg) {
     const lower = group('lower', 0)
-    if (hasModel(leg)) attachModel(own(lower, 'hull', [0, 0, 0]), leg, main, 0, 0, 0)
-    else for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
+    if (hasModel(leg)) {
+      attachModel(own(lower, 'hull', [0, 0, 0]), leg, main, 0, 0, 0)
+      for (const [name, axis] of modelPieces(leg)) attachModel(own(lower, name, axis.toArray()), leg, main, 0, 0, 0, false, name)
+    } else for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
   }
   if (!b.body && !b.weapon && !b.support) return root
   const size = BODY_SIZE[b.body ?? ''] ?? { h: 0.2, half: 0.2, back: 0.2 }

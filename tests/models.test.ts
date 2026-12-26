@@ -123,3 +123,33 @@ test('맞아서 번쩍인 뒤 직접 만든 모델의 색으로 돌아온다', (
   v.update(0.01, 1, 2)
   expect(m.material).toBe(mine)
 })
+test('다리 모델의 legA와 legB 그룹은 걸을 때 제 축으로 움직인다', () => {
+  const g = block()
+  for (const [name, x] of [['legA', 0.2], ['legB', -0.2]] as const) { const p = block(); p.name = name; p.position.set(x, 0.5, 0); g.add(p) }
+  setPartModel('biped', g)
+  const lower = buildMech({ leg: 'biped' }, 0).getObjectByName('lower')!
+  expect(lower.children.map(c => c.name)).toEqual(['hull', 'legA', 'legB'])
+  const [hull, a, b] = lower.children
+  expect(a.position.toArray()).toEqual([0.2, 0.5, 0]); expect(b.position.toArray()).toEqual([-0.2, 0.5, 0])
+  expect(box(a).min.x).toBeCloseTo(0.2); expect(box(a).min.y).toBeCloseTo(0.5)
+  expect(custom(hull)).toHaveLength(1)
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0, { x: 5, y: 5 })
+  let swung = 0
+  for (let i = 1; i < 30; i++) { v.tick({ x: 5 + i * 0.1, y: 5 }); v.update(0.05, 1, i * 0.05); swung = Math.max(swung, Math.abs(v.mech.getObjectByName('legA')!.rotation.x)) }
+  expect(swung).toBeGreaterThan(0.1)
+})
+test('빛나는 team 재질은 진영색으로 빛난다', () => {
+  const g = block('team_glow', 0xffffff), src = (g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial
+  src.emissive.set(0xffffff)
+  setPartModel('biped', g)
+  const [m] = custom(buildMech({ leg: 'biped' }, 1))
+  expect((m.material as THREE.MeshLambertMaterial).emissive.getHex()).toBe(SIDE_COLOR[1])
+})
+test('매끈한 금속 재질은 햇빛에 반짝인다', () => {
+  const g = block(), src = (g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial
+  src.metalness = 1; src.roughness = 0.3
+  setPartModel('biped', g)
+  const m = custom(buildMech({ leg: 'biped' }, 0))[0].material
+  expect(m).toBeInstanceOf(THREE.MeshPhongMaterial)
+  expect((m as THREE.MeshPhongMaterial).specular.r).toBeGreaterThan(0.2)
+})
