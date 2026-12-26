@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest'
 import { TRAITS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
 import { assemble } from '../src/sim/assembly.ts'
+import { ENEMIES } from '../src/data/enemies.ts'
+import { WAVE_POOL } from '../src/sim/survival.ts'
 import { createWorld, step, type SimEvent, type Unit, type Vec, type World } from '../src/sim/world.ts'
 import { deck, put } from './helpers.ts'
 
@@ -91,4 +93,76 @@ test('화염방사기는 앞쪽 부채꼴의 지상 적을 모두 태우고, 맞
   const hit = lost(b), slot = w.players[0].tally.dealtBySlot[0]; run(w, 60)
   expect(lost(b) - hit).toBeCloseTo(TRAITS.scorchDps * TRAITS.scorchTime, 0)
   expect(w.players[0].tally.dealtBySlot[0] - slot).toBeGreaterThan(20)
+})
+
+test('광선포는 같은 적을 쏠수록 3초에 걸쳐 세지고, 표적을 바꾸면 처음부터 센다', () => {
+  const w = field(), a = shooter(w, 'beam'), b = foe(w, { x: 21, y: 12.5 }), c = foe(w, { x: 22, y: 13.5 })
+  a.order = { t: 'attack', target: b.id }
+  run(w, 1); expect(lost(b)).toBeCloseTo(WEAPONS.beam.attack)
+  run(w, 65); const before = lost(b); a.cooldown = 0; run(w, 1)
+  expect(lost(b) - before).toBeCloseTo(WEAPONS.beam.attack * TRAITS.focus)
+  a.order = { t: 'attack', target: c.id }; a.cooldown = 0; run(w, 1)
+  expect(lost(c)).toBeCloseTo(WEAPONS.beam.attack)
+})
+test('로켓다발은 세 발이 쏜 자리 둘레에 흩어져 떨어지고 움직이는 적을 쫓지 않는다', () => {
+  const w = field(), a = shooter(w, 'rockets'), b = foe(w, { x: 23, y: 12.5 })
+  const [s] = run(w, 1).filter(e => e.t === 'shot'); a.cooldown = 1e6
+  expect(s.aims).toHaveLength(3)
+  for (const x of s.aims) expect(Math.hypot(x.to.x - 23, x.to.y - 12.5)).toBeLessThanOrEqual(TRAITS.scatter + 1e-9)
+  expect(new Set(s.aims.map(x => x.to.x)).size).toBe(3)
+  b.pos = { x: 23, y: 20 }; run(w, 30)
+  expect(lost(b)).toBe(0); expect(w.shells).toHaveLength(0)
+  const v = field(), d = shooter(v, 'rockets'), t = foe(v, { x: 23, y: 12.5 }); run(v, 1); d.cooldown = 1e6; run(v, 30)
+  expect(lost(t)).toBeGreaterThan(WEAPONS.rockets.attack)
+})
+test('로켓다발과 공성포는 상대 기지도 부순다', () => {
+  for (const id of ['rockets', 'siege']) {
+    const v = field(), base = v.map.bases[1], b = put(v, 0, on(id, 'crab'), { x: base.x - 9, y: base.y }); b.cooldown = 0; v.players[1].baseCooldown = 1e6
+    put(v, 0, { leg: 'hopper', body: 'herald', weapon: 'flak' }, { x: base.x - 8, y: base.y + 2 }) // 비춰 줄 유닛
+    const hp = v.players[1].baseHp; run(v, 1); b.cooldown = 1e6; run(v, 40)
+    expect(hp - v.players[1].baseHp, id).toBeGreaterThan(WEAPONS[id].attack * 0.8)
+  }
+})
+test('공성포는 떨어질 자리를 먼저 알리고, 비켜선 적은 다치지 않는다', () => {
+  const w = field(), a = shooter(w, 'siege', 'crab'), b = foe(w, { x: 27, y: 12.5 }), c = foe(w, { x: 28.5, y: 12.5 })
+  put(w, 0, LIGHT, { x: 22, y: 10 }).cooldown = 1e6
+  a.order = { t: 'attack', target: b.id }
+  const warn = run(w, 1).filter(e => e.t === 'warn'); a.cooldown = 1e6
+  expect(warn).toHaveLength(1); expect(warn[0].pos).toEqual({ x: 27, y: 12.5 }); expect(warn[0].time).toBeCloseTo(TRAITS.siegeFall)
+  run(w, 20); expect(lost(b)).toBe(0)
+  b.pos = { x: 27, y: 16 }; run(w, 15)
+  expect(lost(b)).toBe(0); expect(lost(c)).toBeGreaterThan(100)
+})
+test('방벽탑은 둘레 아군에게 보호막을 씌우고, 보호막은 피해를 먼저 막다가 6초 뒤 사라진다', () => {
+  const w = field(), a = shooter(w, 'aegis', 'crab'), mate = put(w, 0, HEAVY, { x: 19, y: 12.5 }), far = put(w, 0, LIGHT, { x: 24, y: 12.5 }), bad = foe(w, { x: 18, y: 14 })
+  for (const u of [mate, far]) u.cooldown = 1e6
+  const ev = run(w, 1)
+  expect(ev.some(e => e.t === 'ward' && e.id === a.id)).toBe(true); expect(ev.some(e => e.t === 'shot')).toBe(false)
+  expect(mate.ward).toBe(TRAITS.ward); expect(far.ward).toBe(0); expect(bad.ward).toBe(0)
+  const v = field(), t = put(v, 0, LIGHT, { x: 21, y: 12.5 }), gun = put(v, 1, on('lance'), { x: 17, y: 12.5 }); t.cooldown = 1e6; gun.cooldown = 0; gun.dashReady = Infinity
+  t.ward = 20; t.wardUntil = v.time + 6; run(v, 1)
+  expect(t.ward).toBe(0); expect(t.hp).toBeCloseTo(t.stats.hp - (WEAPONS.lance.attack - 20))
+  a.cooldown = 1e6; run(w, 121)
+  expect(mate.ward).toBe(0)
+})
+test('방벽탑은 혼자면 보호막을 아끼고, 공격 이동할 때 앞장서지 않는다', () => {
+  const w = field(), a = shooter(w, 'aegis', 'biped')
+  expect(run(w, 5).some(e => e.t === 'ward')).toBe(false)
+  const mate = put(w, 0, on('mortar', 'crab'), { x: 15, y: 12.5 })
+  step(w, [[{ t: 'order', units: [a.id, mate.id], order: { t: 'attackMove', to: { x: 30, y: 12.5 } } }], []])
+  run(w, 80)
+  expect(mate.pos.x).toBeGreaterThan(17); expect(a.pos.x).toBeLessThanOrEqual(mate.pos.x + 0.2)
+})
+
+const NEW = ['shotgun', 'lance', 'flame', 'hammer', 'leech', 'jammer', 'beam', 'rockets', 'burst', 'frost', 'siege', 'aegis']
+test('새 무기는 어려움부터 상대가 쓰고, 보통까지의 덱과 버티기 초반에는 나오지 않는다', () => {
+  for (const e of Object.values(ENEMIES)) {
+    expect(e.deck.some(b => b && NEW.includes(b.weapon)), e.name).toBe(false)
+    const used = e.hard.deck.flatMap((b, i) => (b && NEW.includes(b.weapon) ? [i] : []))
+    expect(used.length, e.name).toBeGreaterThanOrEqual(1)
+    expect(e.hard.cycle.some(s => used.includes(s)), e.name).toBe(true)
+  }
+})
+test('버티기 후반에는 새 무기 열두 종이 모두 나올 수 있다', () => {
+  for (const id of NEW) expect(WAVE_POOL.some(b => b.weapon === id), id).toBe(true)
 })

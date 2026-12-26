@@ -135,6 +135,18 @@ const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => 
   }),
 }
 const MORE_WEAPONS: Record<string, (look: Look) => WeaponShape> = {
+  beam: s => shoulders(s, 0.04, 0.14, () => [box(0.15, 0.15, 0.32, 0, 0, -0.08, s.dark)], () => [cyl(0.05, 0.07, 0.26, 0, 0, 0.2, PALE, FWD), ball(0.055, 0, 0, 0.36, HOT)], 0.48),
+  rockets: s => shoulders(s, 0.07, 0.17, () => [box(0.06, 0.16, 0.1, 0, -0.1, 0, s.dark)], () => [cyl(0.14, 0.14, 0.34, 0, 0, 0, s.main, FWD, 9), ...[0, 1, 2].map(a => cyl(0, 0.045, 0.16, Math.sin(a * 2.1) * 0.066, Math.cos(a * 2.1) * 0.066, 0.24, PALE, FWD, 6))], 0.3),
+  siege: ({ h, main, dark }) => ({
+    fixed: [cyl(0.2, 0.23, 0.12, 0, h + 0.05, 0, dark)],
+    pieces: [{ name: 'gunA', at: [0, h + 0.23, 0], shapes: [box(0.26, 0.26, 0.4, 0, h + 0.2, -0.1, main, [-0.38, 0, 0]), cyl(0.1, 0.11, 0.9, 0, h + 0.42, 0.46, STEEL, [Math.PI / 2 - 0.38, 0, 0], 10), cyl(0.14, 0.14, 0.18, 0, h + 0.56, 0.8, DARK, [Math.PI / 2 - 0.38, 0, 0], 8)] }],
+    muzzles: [[0, h + 0.6, 0.92]],
+  }),
+  aegis: ({ h, main, dark }) => ({
+    fixed: [cyl(0.17, 0.21, 0.1, 0, h + 0.04, 0, dark, undefined, 8), cyl(0.06, 0.12, 0.26, 0, h + 0.2, 0, main, undefined, 8)],
+    pieces: [{ name: 'gunA', at: [0, h + 0.42, 0], shapes: [ball(0.1, 0, h + 0.45, 0, GLASS), cyl(0.22, 0.22, 0.05, 0, h + 0.4, 0, PALE, undefined, 12)] }],
+    muzzles: [[0, h + 0.45, 0]],
+  }),
   flame: s => arms(s, 0.12, () => [cyl(0.09, 0.09, 0.28, 0, 0.02, -0.12, HOT, FWD)], () => [cyl(0.04, 0.04, 0.2, 0, 0, 0.26, STEEL, FWD, 8), cyl(0.085, 0.04, 0.12, 0, 0, 0.4, DARK, FWD, 8)], 0.47),
   hammer: s => arms(s, 0.13, () => [box(0.17, 0.18, 0.28, 0, 0, 0, s.dark)], () => [cyl(0.06, 0.06, 0.24, 0, 0, 0.16, STEEL, FWD, 8), box(0.25, 0.28, 0.26, 0, 0, 0.34, s.main), box(0.21, 0.21, 0.06, 0, 0, 0.49, STEEL)], 0.52),
   jammer: s => shoulders(s, 0.04, 0.14, () => [box(0.13, 0.13, 0.22, 0, 0, -0.06, s.dark)], () => [cyl(0.15, 0.05, 0.08, 0, 0, 0.18, PALE, FWD), cyl(0.012, 0.03, 0.14, 0, 0, 0.27, 0x8f6cf0, FWD, 6)], 0.36),

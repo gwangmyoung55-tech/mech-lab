@@ -5,6 +5,7 @@ export const SOUNDS: Record<string, { gain: number; vary: number }> = {
   'shot-drill': { gain: 0.3, vary: 0.08 }, 'shot-rapid': { gain: 0.32, vary: 0.08 }, 'shot-twin': { gain: 0.45, vary: 0.07 },
   'shot-flak': { gain: 0.5, vary: 0.08 }, 'shot-sniper': { gain: 0.75, vary: 0.04 }, 'shot-mortar': { gain: 0.8, vary: 0.05 },
   'shot-shotgun': { gain: 0.6, vary: 0.06 }, 'shot-lance': { gain: 0.5, vary: 0.06 }, 'shot-leech': { gain: 0.4, vary: 0.06 }, 'shot-burst': { gain: 0.55, vary: 0.06 },
+  'shot-beam': { gain: 0.2, vary: 0.03 }, 'shot-rockets': { gain: 0.55, vary: 0.05 }, 'shot-siege': { gain: 0.9, vary: 0.03 }, 'shot-aegis': { gain: 0.45, vary: 0.03 },
   'shot-flame': { gain: 0.28, vary: 0.08 }, 'shot-hammer': { gain: 0.65, vary: 0.05 }, 'shot-jammer': { gain: 0.35, vary: 0.08 }, 'shot-frost': { gain: 0.55, vary: 0.05 }, freeze: { gain: 0.5, vary: 0.08 },
   hit: { gain: 0.22, vary: 0.12 }, bounce: { gain: 0.3, vary: 0.12 }, 'blast-small': { gain: 0.7, vary: 0.1 }, 'blast-big': { gain: 1, vary: 0.05 },
   produce: { gain: 0.5, vary: 0.04 }, 'skill-charge': { gain: 0.5, vary: 0 }, 'skill-refund': { gain: 0.5, vary: 0 }, 'skill-recall': { gain: 0.6, vary: 0 }, 'skill-root': { gain: 0.6, vary: 0 },

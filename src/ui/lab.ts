@@ -1,6 +1,6 @@
 import { ENEMIES, type EnemyId } from '../data/enemies.ts'
 import { LEVEL_IDS, LEVELS, MODE_IDS, MODES, RULE_IDS, RULES, type LevelId, type Match, type ModeId, type RuleId } from '../data/modes.ts'
-import { BODIES, LEGS, MOUNT_NAME, PARTS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS, type Mount, type PartKind } from '../data/parts.ts'
+import { BODIES, LEGS, MOUNT_NAME, PARTS, STARTING_PARTS, TRAITS, UNLOCK_ORDER, WEAPONS, type Mount, type PartKind } from '../data/parts.ts'
 import type { Save } from '../progress.ts'
 import { createPreview } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
@@ -20,6 +20,7 @@ function facts(kind: PartKind, id: string): string {
   if (kind === 'body') { const p = BODIES[id]; return `무게 ${p.weight} · 체력 ${p.hp} · 시야 ${p.sight} · 방어 ${p.armor}` }
   if (kind === 'support') return `무게 ${PARTS.support[id].weight}`
   const p = WEAPONS[id], aim = p.hitsGround && p.hitsAir ? '지상·공중' : p.hitsAir ? '공중만' : '지상만'
+  if (id === 'aegis') return `무게 ${p.weight} · 보호막 ${TRAITS.ward} · ${TRAITS.wardTime}초 · 간격 ${p.interval}초 · 둘레 ${p.range}칸`
   return `무게 ${p.weight} · 공격 ${p.attack}${p.salvo ? `×${p.salvo}` : ''} · 간격 ${p.interval}${p.fastest ? `→${p.fastest}` : ''}초 · 사거리 ${p.minRange ? `${p.minRange}–` : ''}${p.range} · ${aim}`
 }
 
@@ -65,7 +66,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     let html = next ? `<p class="trying"><b>${withRo(PARTS[kind][hover!].name)}</b> 바꾸면</p>${kind === 'support' && next.support2 ? '<p>장사는 보조 부품을 둘 달아요.</p>' : ''}${draft.support2 && !next.support2 ? `<p class="down">둘째 보조 부품(${PARTS.support[draft.support2].name})이 빠져요.</p>` : ''}` : ''
     html += `<div class="row load"><span>하중</span><div class="bar${weight > load ? ' over' : ''}"><i style="width:${load ? pct(weight, load) : 0}%"></i></div><span>${weight}/${load || '–'}</span></div>`
     if (r?.ok) {
-      const s = r.stats, aim = s.hitsGround && s.hitsAir ? '지상과 공중을 모두 공격해요.' : s.hitsAir ? '공중만 공격할 수 있어요.' : '지상만 공격할 수 있어요.'
+      const s = r.stats, aim = !s.hitsGround && !s.hitsAir ? '공격하지 않아요. 적이 가까우면 둘레 아군에게 보호막을 씌우고, 부대를 뒤따라가요.' : s.hitsGround && s.hitsAir ? '지상과 공중을 모두 공격해요.' : s.hitsAir ? '공중만 공격할 수 있어요.' : '지상만 공격할 수 있어요.'
       for (const x of compare(draft, d)) {
         const value = x.good !== null && x.from !== null ? `${n(x.from)} → ${n(x.to)}` : x.key === 'interval' ? (s.fastest < s.interval ? `${n(s.interval)} → ${n(s.fastest)}초` : `${n(x.to)}초`) : x.key === 'attack' && s.salvo > 1 && s.count === 1 ? `${n(s.attack)}×${s.salvo}` : x.key === 'range' && s.minRange ? `${s.minRange}–${s.range}` : n(x.to)
         const mark = x.good === null ? '' : `<em class="${x.good ? 'up' : 'down'}" title="${x.good ? '좋아져요' : '나빠져요'}">${x.delta > 0 ? '+' : '−'}${n(Math.abs(x.delta))} ${x.delta > 0 ? '▲' : '▼'}</em>`
@@ -77,7 +78,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     } else if (next) html += `<p class="down">${bad}</p>`
     const el = $('.stats')
     el.classList.toggle('cmp', !!next)
-    el.innerHTML = `${html}${fired && !next ? `<p class="fired">${fired}</p>` : ''}<button data-act="fire" ${problem(draft) === null ? '' : 'disabled'}>시험 사격</button><button data-act="clear" style="margin-top:0" ${save.deck[slot] || Object.keys(draft).length ? '' : 'disabled'}>이 칸 비우기</button>`
+    el.innerHTML = `${html}${fired && !next ? `<p class="fired">${fired}</p>` : ''}<button data-act="fire" ${problem(draft) === null && draft.weapon !== 'aegis' ? '' : 'disabled'}>시험 사격</button><button data-act="clear" style="margin-top:0" ${save.deck[slot] || Object.keys(draft).length ? '' : 'disabled'}>이 칸 비우기</button>`
   }
   const renderMatch = () => {
     const { mode, level } = match, canFly = save.owned.some(id => LEGS[id]?.air)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
 import { createRange, FIRE_SECONDS, RANGE_TARGET, type Firing } from '../sim/testfire.ts'
-import { explodes, heatOf } from '../sim/combat.ts'
+import { explodes, FIXED, steady, heatOf } from '../sim/combat.ts'
 import { step, TICK } from '../sim/world.ts'
 import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
@@ -100,19 +100,20 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
         if (a.heat > 0.8) r.fx.steam(points[0])
         e.aims.forEach((a, i) => {
           const p = points[i % points.length], end = at(a.target)
-          if (a.flight) return r.fx.shell(p, () => at(a.target), e.weapon, a.flight, e.splash, () => sound.play(e.weapon === 'frost' ? 'freeze' : 'blast-small', { gain: 0.7, pan: 0.3 }), e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
+          if (a.flight) return r.fx.shell(p, FIXED.has(e.weapon) ? () => new THREE.Vector3(a.to.x, 0.15, a.to.y) : () => at(a.target), e.weapon, a.flight, e.splash, () => sound.play(e.weapon === 'frost' ? 'freeze' : e.weapon === 'siege' ? 'blast-big' : 'blast-small', { gain: 0.7, pan: 0.3 }), e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
           if (e.weapon === 'sniper') end.x += 3
-          for (const q of e.aims.length > 1 ? [p] : points) r.fx.tracer(q, end, e.weapon)
+          for (const q of e.aims.length > 1 ? [p] : points) r.fx.tracer(q, end, e.weapon, r.as[0].heat)
         })
       } else if (e.t === 'hit') {
         const b = viewOf(e.target), p = at(e.target), aim = toward(e.to)
-        if (e.weapon !== 'flame') b.hit(e.from, r.clock, !e.bounced)
+        if (!steady(e.weapon)) b.hit(e.from, r.clock, !e.bounced)
         if (e.weapon === 'drill') b.hold(r.clock)
         damage(p.clone().setY(p.y + 0.6), e.amount, e.bounced)
         p.x -= 0.25
         if (e.weapon === 'flame') continue
-        if (e.bounced) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!explodes(e.weapon)) { r.fx.impact(p, aim, e.weapon); sound.play('hit') }
-      } else if (e.t === 'fire') { r.fx.burn(new THREE.Vector3(e.pos.x, 0.03, e.pos.y), e.radius, e.time); sound.play('burn') }
+        if (e.bounced && !steady(e.weapon)) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!explodes(e.weapon)) { r.fx.impact(p, aim, e.weapon); if (!steady(e.weapon)) sound.play('hit') }
+      } else if (e.t === 'warn') r.fx.warn(new THREE.Vector3(e.pos.x, 0, e.pos.y), e.radius, e.time, 0x6fb0f2)
+      else if (e.t === 'fire') { r.fx.burn(new THREE.Vector3(e.pos.x, 0.03, e.pos.y), e.radius, e.time); sound.play('burn') }
     }
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches

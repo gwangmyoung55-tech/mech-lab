@@ -42,10 +42,15 @@ const FRAMES: Record<Mount, Omit<Build, 'weapon'>[]> = {
   shoulder: [{ leg: 'biped', body: 'herald', support: S }, { leg: 'track', body: 'porter' }],
   tower: [{ leg: 'biped', body: 'watchtower', support: S }, { leg: 'crab', body: 'granary' }],
 }
+/** 방벽탑은 공격하지 못하니 함께 싸울 유닛을 섞는다. none은 방벽탑만 뺀 같은 덱 */
+const MATES: Build[] = [{ leg: 'track', body: 'shield', weapon: 'rapid' }, { leg: 'biped', body: 'porter', weapon: 'twin' }, { leg: 'crab', body: 'granary', weapon: 'mortar' }]
 const armed = (name: string): Army => {
-  const [, weapon] = name.split(':'), [a, b] = FRAMES[WEAPONS[weapon].mount].map(f => ({ ...f, weapon }))
+  const [, weapon] = name.split(':')
+  if (weapon === 'aegis' || weapon === 'none') return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, ...MATES, { leg: 'biped', body: 'watchtower', weapon: 'aegis' }, null], cycle: [0, 1, 2, 3, 1, 2, 3, ...(weapon === 'aegis' ? [4] : [])], wave: 5 }
+  const [a, b] = FRAMES[WEAPONS[weapon].mount].map(f => ({ ...f, weapon }))
   return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, a, b, null, null, null], cycle: [0, 1, 2, 1, 2], wave: 5 }
 }
+const gunName = (id: string): string => WEAPONS[id]?.name ?? '섞은 덱'
 const army = (name: string): Army => name.startsWith('w:') ? armed(name) : name.includes('|') ? equipped(name) : STARTERS[name] ?? ENEMIES[name as EnemyId]
 
 function play(j: Job): { win: number; time: number } {
@@ -80,10 +85,10 @@ if (!isMainThread) {
   const enemies = Object.keys(ENEMIES), decks = process.argv.includes('--decks')
   const levels = process.argv.includes('--levels'), hold = process.argv.includes('--survival')
   const supports = process.argv.includes('--supports'), weapons = process.argv.includes('--weapons')
-  const only = process.argv.slice(2).filter(a => WEAPONS[a]), guns = Object.keys(WEAPONS).filter(id => WEAPONS[id].hitsGround)
+  const only = process.argv.slice(2).filter(a => WEAPONS[a]), mixed = only.length ? only.includes('aegis') : true, fighters = Object.keys(WEAPONS).filter(id => WEAPONS[id].hitsGround), guns = weapons && mixed ? [...fighters, 'aegis', 'none'] : fighters
   const fits = (u: string) => Object.keys(SUPPORTS).filter(s => assemble({ ...UNITS[u], support: s }).ok).map(s => `${u}|${s}`)
   const pairs: [string, string, LevelId?][] = weapons
-    ? guns.flatMap((a, i) => guns.slice(i + 1).filter(b => !only.length || only.includes(a) || only.includes(b)).map((b): [string, string] => [`w:${a}`, `w:${b}`]))
+    ? guns.flatMap((a, i) => guns.slice(i + 1).filter(b => !(a === 'aegis' && b === 'none') && (!only.length || only.includes(a) || only.includes(b) || (mixed && b === 'none'))).map((b): [string, string] => [`w:${a}`, `w:${b}`]))
     : supports
     ? Object.keys(UNITS).flatMap(u => fits(u).flatMap((a, i, all) => all.slice(i + 1).map((b): [string, string] => [a, b])))
     : hold
@@ -102,11 +107,11 @@ if (!isMainThread) {
   })))).flat()
   if (weapons) {
     // 줄은 무기, 칸은 맞붙은 무기. 마지막은 평균
-    console.log(`무기\t${guns.map(g => WEAPONS[g].name.slice(0, 3)).join('\t')}\t평균`)
-    for (const a of only.length ? only : guns) {
+    console.log(`무기\t${guns.map(g => gunName(g).slice(0, 3)).join('\t')}\t평균`)
+    for (const a of only.length ? [...only, ...(mixed ? ['none'] : [])] : guns) {
       const row = guns.map(b => { const rs = done.flatMap(({ j, r }) => (j.a === `w:${a}` && j.b === `w:${b}` ? [r.win] : j.a === `w:${b}` && j.b === `w:${a}` ? [1 - r.win] : [])); return rs.length ? rs.reduce((x, y) => x + y, 0) / rs.length : null })
-      const known = row.filter(v => v !== null)
-      console.log(`${WEAPONS[a].name}\t${row.map(v => (v === null ? '–' : (v * 100).toFixed(0))).join('\t')}\t${((known.reduce((x, y) => x + y, 0) / known.length) * 100).toFixed(0)}%`)
+      const known = row.slice(0, fighters.length).filter(v => v !== null)
+      console.log(`${gunName(a)}\t${row.map(v => (v === null ? '–' : (v * 100).toFixed(0))).join('\t')}\t${((known.reduce((x, y) => x + y, 0) / known.length) * 100).toFixed(0)}%`)
     }
   } else if (supports) {
     // 줄은 유닛, 칸은 보조 부품. 나머지 보조 부품 모두와 싸운 평균 승률

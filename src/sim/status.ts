@@ -11,9 +11,11 @@ export type Ailments = {
   /** 냉각포: 이 시각까지 느려진다 */
   chilledUntil: number
   /** 화염방사기: 맞은 뒤에도 붙어 있는 불 */
+  /** 방벽탑: 남은 보호막과 사라지는 시각 */
+  ward: number; wardUntil: number
   scorch: { until: number; from: Unit['side']; slot: number } | null
 }
-export const healthy = (): Ailments => ({ stunnedUntil: 0, stunReady: 0, jammedUntil: 0, chilledUntil: 0, scorch: null })
+export const healthy = (): Ailments => ({ stunnedUntil: 0, stunReady: 0, jammedUntil: 0, chilledUntil: 0, ward: 0, wardUntil: 0, scorch: null })
 
 export const stunned = (w: World, u: Unit): boolean => w.time < u.stunnedUntil - 1e-9
 /** 움직이는 빠르기(배) */
@@ -38,9 +40,17 @@ export function afflict(w: World, h: Hit): void {
   else if (h.weapon === 'flame' && h.slot !== null) t.scorch = { until: w.time + TRAITS.scorchTime, from: h.from, slot: h.slot }
 }
 
-/** 붙은 불이 한 틱 태운다. */
-export function smoulder(w: World, hits: Hit[]): void {
+/** 보호막이 피해를 먼저 막고 남은 피해를 돌려준다. */
+export function soak(u: Unit, amount: number): number {
+  const held = Math.min(u.ward, amount)
+  u.ward -= held
+  return amount - held
+}
+
+/** 시간이 지난 보호막을 걷고, 붙은 불이 한 틱 태운다. */
+export function wear(w: World, hits: Hit[]): void {
   for (const u of w.units) {
+    if (u.ward && w.time >= u.wardUntil - 1e-9) u.ward = 0
     const s = u.scorch
     if (!s) continue
     if (w.time > s.until + 1e-9) { u.scorch = null; continue }
