@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
 import { createRange, FIRE_SECONDS, RANGE_TARGET, type Firing } from '../sim/testfire.ts'
-import { heatOf } from '../sim/combat.ts'
+import { explodes, FIXED, steady, heatOf } from '../sim/combat.ts'
 import { step, TICK } from '../sim/world.ts'
 import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
@@ -103,7 +103,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
   }
   const tick = (r: Range) => {
     if (r.w.time > FIRE_SECONDS) for (const u of r.shooters) u.cooldown = 1e6
-    step(r.w, [[], []]); r.as.forEach((a, i) => { a.sync(r.shooters[i], r.w.time); a.heat = heatOf(r.w, r.shooters[i]) }); r.bs.forEach((b, i) => b.tick(r.targets[i].pos))
+    step(r.w, [[], []]); r.as.forEach((a, i) => { a.sync(r.shooters[i], r.w.time); a.heat = heatOf(r.w, r.shooters[i]) }); r.bs.forEach((b, i) => b.sync(r.targets[i], r.w.time))
     for (const e of r.w.events) {
       const from = 'from' in e ? e.from : r.shooters[0].pos, toward = (p: { x: number; y: number }) => Math.atan2(p.x - from.x, p.y - from.y)
       const viewOf = (id: number) => r.bs[r.targets.findIndex(t => t.id === id)], at = (id: number) => { const b = viewOf(id); return new THREE.Vector3(b.root.position.x, b.air ? AIR_Y + 0.45 : 0.75, b.root.position.z) }
@@ -112,23 +112,25 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         if (!a) continue
         a.fire(aim, r.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
         const points = a.muzzles()
-        if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => r.fx.muzzle([points[i]], toward(a.to), e.weapon)); else r.fx.muzzle(points, aim, e.weapon)
+        if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => r.fx.muzzle([points[i % points.length]], toward(a.to), e.weapon)); else r.fx.muzzle(points, aim, e.weapon)
         sound.play(`shot-${e.weapon}`)
         if (a.heat > 0.8) r.fx.steam(points[0])
         e.aims.forEach((a, i) => {
           const p = points[i % points.length], end = at(a.target)
-          if (a.flight) return r.fx.shell(p, () => at(a.target), e.weapon, a.flight, e.splash, () => sound.play('blast-small', { gain: 0.7, pan: 0.3 }), e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
+          if (a.flight) return r.fx.shell(p, FIXED.has(e.weapon) ? () => new THREE.Vector3(a.to.x, 0.15, a.to.y) : () => at(a.target), e.weapon, a.flight, e.splash, () => sound.play(e.weapon === 'frost' ? 'freeze' : e.weapon === 'siege' ? 'blast-big' : 'blast-small', { gain: 0.7, pan: 0.3 }), e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
           if (e.weapon === 'sniper') end.x += 3
-          for (const q of e.aims.length > 1 ? [p] : points) r.fx.tracer(q, end, e.weapon)
+          for (const q of e.aims.length > 1 ? [p] : points) r.fx.tracer(q, end, e.weapon, r.as[0].heat)
         })
       } else if (e.t === 'hit') {
         const b = viewOf(e.target), p = at(e.target), aim = toward(e.to)
-        b.hit(e.from, r.clock, !e.bounced)
+        if (!steady(e.weapon)) b.hit(e.from, r.clock, !e.bounced)
         if (e.weapon === 'drill') b.hold(r.clock)
         damage(p.clone().setY(p.y + 0.6), e.amount, e.bounced)
         p.x -= 0.25
-        if (e.bounced) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!['mortar', 'flak'].includes(e.weapon)) { r.fx.impact(p, aim, e.weapon); sound.play('hit') }
-      } else if (e.t === 'fire') { r.fx.burn(new THREE.Vector3(e.pos.x, 0.03, e.pos.y), e.radius, e.time); sound.play('burn') }
+        if (e.weapon === 'flame') continue
+        if (e.bounced && !steady(e.weapon)) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!explodes(e.weapon)) { r.fx.impact(p, aim, e.weapon); if (!steady(e.weapon)) sound.play('hit') }
+      } else if (e.t === 'warn') r.fx.warn(new THREE.Vector3(e.pos.x, 0, e.pos.y), e.radius, e.time, 0x6fb0f2)
+      else if (e.t === 'fire') { r.fx.burn(new THREE.Vector3(e.pos.x, 0.03, e.pos.y), e.radius, e.time); sound.play('burn') }
     }
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -140,7 +142,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
       const r = range
       r.clock += dt; r.acc += dt
       while (r.acc >= TICK) { r.acc -= TICK; tick(r) }
-      for (const a of r.as) a.update(dt, r.acc / TICK, r.clock); for (const b of r.bs) { b.update(dt, r.acc / TICK, r.clock); if (b.held(r.clock)) r.fx.grind(new THREE.Vector3(b.root.position.x - 0.3, 0.75, b.root.position.z), dt) } r.fx.update(dt)
+      for (const a of r.as) a.update(dt, r.acc / TICK, r.clock); for (const b of r.bs) { b.update(dt, r.acc / TICK, r.clock); b.showAils(r.fx, dt, r.clock); if (b.held(r.clock)) r.fx.grind(new THREE.Vector3(b.root.position.x - 0.3, 0.75, b.root.position.z), dt) } r.fx.update(dt)
       renderer.render(r.scene, camera)
       if (r.w.time > FIRE_SECONDS && !r.w.shells.length && !r.w.fires.length && (r.quiet += dt) > 0.9) { stop(); r.onDone() }
       return

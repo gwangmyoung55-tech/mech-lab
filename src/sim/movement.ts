@@ -1,5 +1,6 @@
 import { leapNow, planLeap } from './legs.ts'
 import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
+import { stunned, tempo } from './status.ts'
 import { TICK, type Unit, type Vec, type World } from './world.ts'
 
 const SPACING = 0.7
@@ -21,14 +22,14 @@ export function spreadOffset(i: number): Vec {
 }
 
 /** 봉쇄되거나 붙잡혀 움직일 수 없는지 */
-export const pinned = (w: World, u: Unit): boolean => w.time < u.rootedUntil || w.time < u.heldUntil
+export const pinned = (w: World, u: Unit): boolean => w.time < u.rootedUntil || w.time < u.heldUntil || stunned(w, u)
 
 /** 길을 따라 한 틱 걷는다. */
 export function walk(w: World, u: Unit): void {
   if (pinned(w, u) || !u.path.length || leapNow(w, u)) return
   // 경유지를 정확히 밟을 필요는 없다. 다음 지점이 곧게 보이면 넘어간다.
   while (u.path.length > 1 && !u.stats.air && u.path[0] !== u.leap && clearLine(w.map, u.pos, u.path[1])) u.path.shift()
-  let left = (u.stats.speed / 25) * u.pace * TICK
+  let left = (u.stats.speed / 25) * u.pace * tempo(w, u) * TICK
   while (left > 0 && u.path.length && u.path[0] !== u.leap) {
     const p = u.path[0], d = Math.hypot(p.x - u.pos.x, p.y - u.pos.y)
     if (d <= left) { u.pos = { ...p }; u.path.shift(); left -= d; continue }

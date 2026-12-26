@@ -9,6 +9,7 @@ globalThis.FileReader ??= class { readAsArrayBuffer(b) { b.arrayBuffer().then(r 
 // 금속끼리 거칠기가 같아야 게임에서 한 번에 그릴 수 있다
 const mat = (name, color, metalness = 0, roughness = 1, glow = 0) => new T.MeshStandardMaterial({ name, color, metalness, roughness, emissive: glow, emissiveIntensity: 1 })
 const TEAM = mat('team', 0xc4c4c4, 1, 0.5), GLOW = mat('team_glow', 0xffffff, 0, 1, 0xffffff), ARMOR = mat('armor', 0x505a64, 1, 0.5), PANEL = mat('panel', 0x6a7580, 1, 0.5), FRAME = mat('frame', 0x171b20, 1, 0.5), STEEL = mat('steel', 0x3b444d, 1, 0.5), VISOR = mat('visor', 0x9ff4ff, 0, 1, 0x35c8e0)
+const VIOLET = mat('violet', 0xd8c4ff, 0, 1, 0x7c4dff)
 const { PI } = Math, H = PI / 2
 const AMBER = mat('amber', 0xffb066, 0, 1, 0xd9641e), LIME = mat('lime', 0xc8ffd8, 0, 1, 0x35b868)
 const raw = (to, name, g, m, x = 0, y = 0, z = 0, r = [0, 0, 0]) => {
@@ -207,6 +208,51 @@ const DETAIL = {
     const gun = root.getObjectByName('gun')
     for (const y of [1, -1]) fin(gun, [[0.98, y * 0.05], [1.2, y * 0.12], [1.19, y * 0.05]], 0, STEEL, 0.022)
     vent(root, 0, 0.245, -0.18, 0.08, 0.09, [-H, 0, 0], 4)
+  },
+  shotgun(root) {
+    fin(root, [[-0.12, 0.13], [-0.4, 0.2], [-0.18, 0.0]], 0.125, TEAM)
+    vent(root, 0.125, 0.142, -0.03, 0.1, 0.08, [-H, 0, 0], 3)
+  },
+  flame(root) {
+    fin(root, [[-0.22, 0.14], [-0.48, 0.24], [-0.28, 0.05]], 0.13, TEAM)
+    cable(root, [[0.13, -0.06, -0.2], [0.13, -0.15, -0.02], [0.12, -0.1, 0.2], [0.12, -0.04, 0.26]], 0.015)
+  },
+  hammer(root) {
+    fin(root, [[-0.12, 0.14], [-0.42, 0.24], [-0.2, 0.02]], 0.135, TEAM)
+    cable(root, [[0.08, 0.05, -0.1], [0.02, 0.11, 0.02], [0.08, 0.08, 0.14]], 0.014)
+    vent(root, 0.216, -0.03, -0.04, 0.1, 0.06, [0, H, 0])
+  },
+  jammer(root) {
+    fin(root, [[-0.12, 0.2], [-0.38, 0.27], [-0.2, 0.1]], 0.04, TEAM)
+    cable(root, [[0.09, 0.09, -0.12], [0.13, 0.05, -0.03], [0.05, 0.1, 0.08]])
+  },
+  frost(root) {
+    both(s => { fin(root, [[-0.04, 0.18], [-0.36, 0.3], [-0.12, 0.04]], s * 0.15, TEAM); cable(root, [[s * 0.11, 0.08, 0.02], [s * 0.19, 0.12, -0.08], [s * 0.12, 0.22, -0.15]], 0.014) })
+  },
+  beam(root) {
+    fin(root, [[-0.16, 0.24], [-0.44, 0.34], [-0.24, 0.13]], 0.04, TEAM)
+    cable(root, [[0.1, 0.09, -0.2], [0.15, 0.06, -0.06], [0.08, 0.1, 0.09]], 0.013)
+  },
+  rockets(root) {
+    const pod = root.getObjectByName('pod')
+    both(s => fin(pod, [[-0.1, 0.1], [-0.34, 0.2], [-0.16, 0.0]], s * 0.13, TEAM))
+  },
+  siege(root) {
+    both(s => { fin(root, [[-0.08, 0.27], [-0.42, 0.36], [-0.14, 0.1]], s * 0.2, TEAM); cable(root, [[s * 0.1, 0.08, -0.2], [s * 0.18, 0.16, -0.26], [s * 0.08, 0.24, -0.24]], 0.016) })
+  },
+  aegis(root) {
+    for (const a of [0, 1, 2, 3]) { const c = group(root, 'wire'); c.rotation.y = a * H; cable(c, [[0, 0.07, 0.15], [0, 0.16, 0.13], [0, 0.26, 0.06]], 0.011) }
+  },
+  lance(root) {
+    fin(root, [[-0.16, 0.11], [-0.5, 0.17], [-0.22, -0.02]], 0.115, TEAM)
+    cable(root, [[0.06, -0.04, -0.12], [0.03, -0.1, 0], [0.07, -0.08, 0.14]])
+  },
+  leech(root) {
+    fin(root, [[-0.14, 0.24], [-0.42, 0.34], [-0.22, 0.17]], 0.04, TEAM)
+    cable(root, [[0.11, 0.1, -0.2], [0.17, 0.12, -0.05], [0.09, 0.13, 0.09]], 0.013)
+  },
+  burst(root) {
+    both(s => { fin(root, [[0.0, 0.3], [-0.26, 0.42], [-0.04, 0.12]], s * 0.13, TEAM); cable(root, [[s * 0.18, 0.09, -0.1], [s * 0.14, 0.04, -0.17], [s * 0.05, 0.08, -0.15]], 0.013) })
   },
   mortar(root) {
     both(s => {
@@ -591,6 +637,184 @@ await part('sniper', (root, at) => {
   for (const z of [0.3, 0.55, 0.8]) put(g, 'clamp', cbox(0.075, 0.13 - z * 0.03, 0.035, 0.008), STEEL, 0, 0, z)
   put(g, 'muzzle', cbox(0.085, 0.12, 0.11, 0.014), FRAME, 0, 0, 1.13)
   put(g, 'muzzle_light', cbox(0.095, 0.02, 0.06, 0.004), GLOW, 0, 0, 1.13)
+})
+
+await part('shotgun', (root, at) => {
+  at('joint', cyl(0.07, 0.07, 0.1, 8), STEEL, 0.03, 0, 0, axle)
+  at('receiver', plate([[-0.17, -0.07], [-0.15, 0.08], [0.1, 0.1], [0.16, 0.07], [0.16, -0.08], [-0.08, -0.1]], 0.16), FRAME, 0.12)
+  at('receiver_armor', plate([[-0.2, 0.03], [-0.15, 0.125], [0.08, 0.14], [0.19, 0.09], [0.14, 0.03]], 0.2), TEAM, 0.125)
+  for (const z of [-0.09, -0.04, 0.01, 0.06]) at('shell', cyl(0.018, 0.018, 0.07, 6), AMBER, 0.212, -0.02, z)
+  const g = group(root, 'gun', 0.12, 0, 0)
+  both(s => {
+    put(g, 'barrel', cyl(0.052, 0.052, 0.24, 8), STEEL, s * 0.056, 0, 0.27, FWD)
+    put(g, 'mouth', cyl(0.07, 0.054, 0.07, 8), ARMOR, s * 0.056, 0, 0.4, FWD)
+    put(g, 'bore', cyl(0.045, 0.045, 0.012, 8), GLOW, s * 0.056, 0, 0.434, FWD)
+  })
+  put(g, 'pump', cbox(0.2, 0.06, 0.15), FRAME, 0, -0.065, 0.27)
+  put(g, 'pump_light', cbox(0.206, 0.014, 0.09, 0.004), GLOW, 0, -0.06, 0.27)
+})
+await part('lance', (root, at) => {
+  at('joint', cyl(0.06, 0.06, 0.1, 8), STEEL, 0.03, 0, 0, axle)
+  at('breech', plate([[-0.24, -0.04], [-0.2, 0.06], [0.1, 0.08], [0.18, 0.05], [0.18, -0.05], [-0.1, -0.08]], 0.12), FRAME, 0.11)
+  at('breech_armor', plate([[-0.28, 0.02], [-0.2, 0.1], [0.06, 0.125], [0.22, 0.07], [0.14, 0.02]], 0.16), TEAM, 0.115)
+  both(s => at('piston', cyl(0.018, 0.018, 0.3, 6), STEEL, 0.11 + s * 0.05, -0.075, 0.05, FWD))
+  const g = group(root, 'gun', 0.11, 0, 0)
+  put(g, 'shaft', cyl(0.028, 0.034, 0.5, 6), STEEL, 0, 0, 0.36, FWD)
+  put(g, 'shaft_light', cyl(0.038, 0.038, 0.05, 6), GLOW, 0, 0, 0.4, FWD)
+  for (const z of [0.22, 0.32, 0.5]) put(g, 'collar', cyl(0.056, 0.056, 0.035, 8), FRAME, 0, 0, z, FWD)
+  put(g, 'head', cyl(0.05, 0.07, 0.08, 4), ARMOR, 0, 0, 0.58, FWD)
+  put(g, 'point', cyl(0, 0.055, 0.24, 4), STEEL, 0, 0, 0.73, FWD)
+  for (const a of [0, 1]) put(g, 'barb', cbox(a ? 0.17 : 0.016, a ? 0.016 : 0.17, 0.05, 0.005), GLOW, 0, 0, 0.6)
+})
+await part('leech', (root, at) => {
+  at('mount', cyl(0.06, 0.08, 0.06, 8), STEEL, 0.03, 0.01, 0, OCT)
+  at('beam', cbox(0.17, 0.045, 0.1), STEEL, -0.03, -0.025, 0)
+  at('tank', cyl(0.075, 0.075, 0.2, 10), LIME, 0.04, 0.13, -0.13, FWD)
+  for (const z of [-0.24, -0.13, -0.03]) at('band', cyl(0.092, 0.092, 0.03, 10), FRAME, 0.04, 0.13, z, FWD)
+  at('hood', plate([[-0.22, 0.18], [-0.16, 0.25], [0.04, 0.25], [0.12, 0.17]], 0.14), TEAM, 0.04)
+  const g = group(root, 'gun', 0.04, 0.13, 0)
+  put(g, 'neck', cyl(0.05, 0.07, 0.14, 8), FRAME, 0, 0, 0.08, FWD)
+  put(g, 'cup', cyl(0.095, 0.06, 0.05, 8), ARMOR, 0, 0, 0.17, FWD)
+  put(g, 'orb', new T.IcosahedronGeometry(0.055, 1), LIME, 0, 0, 0.27)
+  for (const a of [0, 1, 2]) { // 빛을 움켜쥔 세 갈래 집게
+    const c = group(g, 'claw'); c.rotation.z = a * PI * 2 / 3
+    put(c, 'finger', plate([[0.16, 0.07], [0.2, 0.125], [0.33, 0.115], [0.43, 0.035], [0.34, 0.075], [0.22, 0.08]], 0.036, 0.007), a ? ARMOR : TEAM)
+  }
+})
+await part('burst', (root, at) => {
+  at('ring', cyl(0.17, 0.2, 0.06, 10), STEEL, 0, 0.02, 0)
+  at('cradle', plate([[-0.16, 0.04], [-0.12, 0.2], [0.04, 0.24], [0.12, 0.05]], 0.12), FRAME)
+  both(s => {
+    at('drum', cyl(0.1, 0.1, 0.09, 10), ARMOR, s * 0.2, 0.18, -0.06, axle)
+    at('drum_light', cyl(0.05, 0.05, 0.1, 8), GLOW, s * 0.2, 0.18, -0.06, axle)
+    at('shield', plate([[0.05, 0.04], [0.0, 0.3], [0.05, 0.32], [0.13, 0.06]], 0.11), TEAM, s * 0.12)
+  })
+  const g = group(root, 'gun', 0, 0.2, 0), t = group(g, 'tilt', 0, 0, 0, -0.35)
+  put(t, 'block', cbox(0.17, 0.17, 0.24, 0.016), FRAME)
+  both(s => { for (const y of [-0.045, 0.045]) {
+    put(t, 'barrel', cyl(0.022, 0.028, 0.46, 6), STEEL, s * 0.046, y, 0.33, FWD)
+    put(t, 'cooler', cyl(0.036, 0.036, 0.08, 6), ARMOR, s * 0.046, y, 0.24, FWD)
+    put(t, 'flash', cyl(0.042, 0.026, 0.07, 6), AMBER, s * 0.046, y, 0.58, FWD)
+  } })
+  put(t, 'roof', plate([[-0.14, 0.08], [-0.1, 0.13], [0.08, 0.13], [0.14, 0.085]], 0.15), TEAM)
+})
+
+await part('flame', (root, at) => {
+  at('joint', cyl(0.07, 0.07, 0.1, 8), STEEL, 0.03, 0, 0, axle)
+  at('tank', cyl(0.075, 0.075, 0.26, 10), AMBER, 0.13, 0.02, -0.12, FWD)
+  for (const z of [-0.25, -0.12, 0.0]) at('band', cyl(0.09, 0.09, 0.035, 10), FRAME, 0.13, 0.02, z, FWD)
+  at('hood', plate([[-0.3, 0.07], [-0.24, 0.14], [0.04, 0.15], [0.14, 0.08]], 0.19), TEAM, 0.13)
+  at('grip', cbox(0.12, 0.1, 0.16), FRAME, 0.12, -0.01, 0.1)
+  const g = group(root, 'gun', 0.12, 0, 0)
+  put(g, 'pipe', cyl(0.036, 0.042, 0.2, 8), STEEL, 0, 0, 0.26, FWD)
+  put(g, 'nozzle', cyl(0.085, 0.04, 0.12, 8), ARMOR, 0, 0, 0.4, FWD)
+  put(g, 'throat', cyl(0.06, 0.06, 0.012, 8), AMBER, 0, 0, 0.462, FWD)
+  put(g, 'pilot', cyl(0.014, 0.014, 0.12, 6), STEEL, 0, -0.1, 0.38, FWD)
+  put(g, 'pilot_light', cbox(0.024, 0.024, 0.03, 0.005), GLOW, 0, -0.1, 0.45)
+  for (const z of [0.2, 0.26, 0.32]) put(g, 'ring', cyl(0.056, 0.056, 0.016, 8), FRAME, 0, 0, z, FWD)
+})
+await part('hammer', (root, at) => {
+  at('joint', cyl(0.085, 0.085, 0.12, 8), STEEL, 0.03, 0, 0, axle)
+  at('sleeve', plate([[-0.18, -0.08], [-0.16, 0.09], [0.08, 0.1], [0.14, 0.05], [0.14, -0.08], [-0.06, -0.1]], 0.16), FRAME, 0.13)
+  at('shoulder_armor', plate([[-0.22, 0.03], [-0.17, 0.14], [0.06, 0.15], [0.16, 0.09], [0.1, 0.03]], 0.2), TEAM, 0.135)
+  const g = group(root, 'gun', 0.13, 0, 0)
+  both(s => put(g, 'piston', cyl(0.028, 0.028, 0.26, 6), STEEL, s * 0.045, 0, 0.18, FWD))
+  put(g, 'block', plate([[0.2, -0.13], [0.2, 0.13], [0.42, 0.15], [0.46, 0.12], [0.46, -0.12], [0.42, -0.15]], 0.25, 0.02), ARMOR)
+  put(g, 'cap', plate([[0.22, 0.1], [0.24, 0.16], [0.38, 0.175], [0.43, 0.13]], 0.21), TEAM)
+  put(g, 'face', cbox(0.21, 0.21, 0.05, 0.014), STEEL, 0, 0, 0.48)
+  put(g, 'seam', cbox(0.262, 0.03, 0.1, 0.006), GLOW, 0, 0, 0.31)
+  for (const x of [-0.055, 0.055]) for (const y of [-0.055, 0.055]) put(g, 'stud', cyl(0.012, 0.032, 0.03, 4), FRAME, x, y, 0.515, FWD)
+})
+await part('jammer', (root, at) => {
+  at('mount', cyl(0.055, 0.075, 0.07, 8), STEEL, 0.03, 0.015, 0, OCT)
+  at('beam', cbox(0.16, 0.045, 0.09), STEEL, -0.03, -0.025, 0)
+  at('box', plate([[-0.18, 0.06], [-0.16, 0.18], [0, 0.2], [0.06, 0.15], [0.05, 0.06]], 0.12), FRAME, 0.04)
+  at('box_armor', plate([[-0.2, 0.12], [-0.15, 0.21], [0.0, 0.225], [0.08, 0.16]], 0.15), TEAM, 0.04)
+  at('mast', cyl(0.008, 0.012, 0.26, 6), STEEL, 0.07, 0.31, -0.12)
+  at('mast_light', cyl(0.02, 0.02, 0.03, 6), VIOLET, 0.07, 0.44, -0.12)
+  const g = group(root, 'gun', 0.04, 0.14, 0)
+  put(g, 'neck', cyl(0.035, 0.045, 0.12, 8), FRAME, 0, 0, 0.1, FWD)
+  put(g, 'dish', cyl(0.15, 0.05, 0.07, 10), ARMOR, 0, 0, 0.18, FWD)
+  put(g, 'dish_rim', new T.TorusGeometry(0.146, 0.014, 6, 16), STEEL, 0, 0, 0.215)
+  put(g, 'dish_inner', cyl(0.11, 0.11, 0.012, 10), VIOLET, 0, 0, 0.212, FWD)
+  put(g, 'horn', cyl(0.012, 0.03, 0.13, 6), STEEL, 0, 0, 0.27, FWD)
+  put(g, 'horn_tip', new T.IcosahedronGeometry(0.03, 1), VIOLET, 0, 0, 0.345)
+})
+await part('frost', (root, at) => {
+  at('ring', cyl(0.15, 0.19, 0.06, 10), STEEL, 0, 0.02, 0)
+  at('cradle', plate([[-0.14, 0.04], [-0.1, 0.16], [0.06, 0.18], [0.12, 0.05]], 0.2), FRAME)
+  const g = group(root, 'gun', 0, 0.24, 0), t = group(g, 'tilt', 0, 0, 0, -0.3)
+  put(t, 'tank', new T.IcosahedronGeometry(0.15, 2), VISOR, 0, 0.02, -0.1)
+  for (const a of [0, 1]) put(t, 'cage', new T.TorusGeometry(0.162, 0.018, 6, 18), FRAME, 0, 0.02, -0.1, [0, a * H, 0])
+  put(t, 'cage', new T.TorusGeometry(0.162, 0.018, 6, 18), FRAME, 0, 0.02, -0.1, [H, 0, 0])
+  put(t, 'barrel', cyl(0.075, 0.09, 0.4, 8), ARMOR, 0, 0, 0.24, FWD)
+  for (const z of [0.16, 0.26, 0.36]) put(t, 'coil', cyl(0.1, 0.1, 0.028, 8), VISOR, 0, 0, z, FWD)
+  put(t, 'mouth', cyl(0.115, 0.085, 0.08, 8), STEEL, 0, 0, 0.46, FWD)
+  put(t, 'bore', cyl(0.08, 0.08, 0.012, 8), VISOR, 0, 0, 0.502, FWD)
+  both(s => put(t, 'side_armor', plate([[-0.06, -0.08], [-0.02, 0.1], [0.3, 0.09], [0.38, 0], [0.28, -0.08]], 0.035), TEAM, s * 0.112))
+})
+
+await part('beam', (root, at) => {
+  at('mount', cyl(0.06, 0.08, 0.06, 8), STEEL, 0.03, 0.01, 0, OCT)
+  at('beam', cbox(0.17, 0.045, 0.1), STEEL, -0.03, -0.025, 0)
+  at('body', plate([[-0.24, 0.07], [-0.2, 0.2], [0.02, 0.22], [0.1, 0.17], [0.1, 0.07]], 0.13), FRAME, 0.04)
+  at('body_armor', plate([[-0.27, 0.13], [-0.19, 0.235], [0.0, 0.25], [0.13, 0.18]], 0.16), TEAM, 0.04)
+  for (const z of [-0.17, -0.11, -0.05]) at('cell', cbox(0.168, 0.05, 0.03, 0.005), GLOW, 0.04, 0.12, z)
+  const g = group(root, 'gun', 0.04, 0.14, 0)
+  put(g, 'lens_tube', cyl(0.06, 0.07, 0.16, 8), ARMOR, 0, 0, 0.16, FWD)
+  put(g, 'lens', new T.IcosahedronGeometry(0.055, 1), GLOW, 0, 0, 0.27)
+  for (const a of [0, 1, 2, 3]) { // 렌즈 앞으로 뻗어 빛을 모으는 네 갈래
+    const c = group(g, 'prong'); c.rotation.z = PI / 4 + a * H
+    put(c, 'arm', plate([[0.14, 0.06], [0.2, 0.1], [0.46, 0.055], [0.52, 0.03], [0.44, 0.04], [0.22, 0.065]], 0.026, 0.006), a % 2 ? STEEL : ARMOR)
+  }
+  put(g, 'focus', cyl(0.02, 0.02, 0.05, 6), GLOW, 0, 0, 0.46, FWD)
+})
+await part('rockets', (root, at) => {
+  at('mount', cyl(0.06, 0.09, 0.06, 8), STEEL, 0.04, 0.015, 0, OCT)
+  at('beam', cbox(0.18, 0.045, 0.1), STEEL, -0.02, -0.025, 0)
+  at('yoke', plate([[-0.07, 0], [-0.05, 0.16], [0.05, 0.16], [0.08, 0]], 0.05), FRAME, 0.05)
+  const g = group(root, 'gun', 0.07, 0.17, 0), pod = group(g, 'pod', 0, 0, 0, -0.32)
+  put(pod, 'drum', cyl(0.13, 0.13, 0.34, 9), FRAME, 0, 0, 0, FWD)
+  for (const z of [-0.12, 0.1]) put(pod, 'hoop', cyl(0.146, 0.146, 0.045, 9), ARMOR, 0, 0, z, FWD)
+  put(pod, 'shell', plate([[-0.2, 0.08], [-0.15, 0.17], [0.1, 0.175], [0.2, 0.11]], 0.15), TEAM)
+  for (const a of [0, 1, 2]) {
+    const x = Math.sin(a * PI * 2 / 3) * 0.066, y = Math.cos(a * PI * 2 / 3) * 0.066
+    put(pod, 'tube', cyl(0.054, 0.054, 0.06, 8), STEEL, x, y, 0.18, FWD)
+    put(pod, 'rocket', cyl(0.012, 0.042, 0.13, 8), AMBER, x, y, 0.25, FWD)
+    put(pod, 'nozzle', cyl(0.045, 0.03, 0.05, 6), STEEL, x, y, -0.19, FWD)
+  }
+})
+await part('siege', (root, at) => {
+  at('ring', cyl(0.2, 0.23, 0.06, 12), STEEL, 0, 0.02, 0)
+  at('bed', plate([[-0.24, 0.04], [-0.26, 0.12], [-0.08, 0.2], [0.14, 0.16], [0.18, 0.04]], 0.16), FRAME)
+  both(s => {
+    at('trunnion', plate([[-0.12, 0.05], [-0.09, 0.28], [0.05, 0.3], [0.12, 0.06]], 0.06), TEAM, s * 0.17)
+    at('trunnion_light', cbox(0.012, 0.03, 0.09, 0.004), GLOW, s * 0.206, 0.17, -0.01)
+  })
+  const g = group(root, 'gun', 0, 0.23, 0), t = group(g, 'tilt', 0, 0, 0, -0.38)
+  put(t, 'breech', plate([[-0.32, -0.1], [-0.34, 0.08], [-0.24, 0.14], [0.1, 0.13], [0.1, -0.12], [-0.2, -0.13]], 0.24, 0.02), ARMOR)
+  put(t, 'breech_top', plate([[-0.28, 0.11], [-0.22, 0.17], [0.02, 0.17], [0.09, 0.12]], 0.18), TEAM)
+  put(t, 'barrel', cyl(0.08, 0.1, 0.74, 10), STEEL, 0, 0, 0.45, FWD)
+  for (const z of [0.18, 0.36, 0.54]) put(t, 'band', cyl(0.115, 0.115, 0.045, 10), FRAME, 0, 0, z, FWD)
+  put(t, 'band_light', cyl(0.108, 0.108, 0.02, 10), GLOW, 0, 0, 0.45, FWD)
+  both(s => put(t, 'recoil', cyl(0.025, 0.025, 0.4, 6), STEEL, s * 0.1, 0.09, 0.26, FWD))
+  put(t, 'brake', plate([[0.76, -0.13], [0.74, 0], [0.76, 0.13], [0.92, 0.13], [0.96, 0], [0.92, -0.13]], 0.26, 0.018), ARMOR)
+  for (const z of [0.8, 0.87]) put(t, 'brake_slot', cbox(0.268, 0.13, 0.026, 0.005), FRAME, 0, 0, z)
+  put(t, 'bore', cyl(0.075, 0.075, 0.012, 10), AMBER, 0, 0, 0.965, FWD)
+})
+await part('aegis', (root, at) => {
+  at('base', cyl(0.17, 0.21, 0.08, 8), STEEL, 0, 0.03, 0, OCT)
+  at('column', cyl(0.06, 0.12, 0.24, 8), FRAME, 0, 0.18, 0, OCT)
+  for (const a of [0, 1, 2, 3]) {
+    const c = group(root, 'brace'); c.rotation.y = PI / 4 + a * H
+    put(c, 'strut', plate([[0.08, 0.05], [0.2, 0.06], [0.2, 0.16], [0.12, 0.32], [0.09, 0.3]], 0.05), a % 2 ? ARMOR : TEAM)
+    put(c, 'strut_light', cbox(0.056, 0.08, 0.014, 0.004), GLOW, 0, 0.11, 0.196)
+  }
+  const g = group(root, 'gun', 0, 0.42, 0)
+  put(g, 'core', new T.OctahedronGeometry(0.1, 0), VISOR, 0, 0.03, 0)
+  put(g, 'halo', new T.TorusGeometry(0.21, 0.022, 6, 20), STEEL, 0, 0.03, 0, [H, 0, 0])
+  put(g, 'halo_light', new T.TorusGeometry(0.17, 0.012, 6, 20), VISOR, 0, 0.03, 0, [H, 0, 0])
+  for (const a of [0, 1, 2, 3]) { const c = group(g, 'emitter'); c.rotation.y = a * H; put(c, 'node', cbox(0.075, 0.065, 0.05), TEAM, 0, 0.03, 0.215) }
 })
 
 // ── 보조장치
