@@ -44,7 +44,7 @@ export const SUPPORTS: Record<string, Support> = {
   plate: { name: '장갑판', weight: 10, watt: 0, hp: 120, desc: '체력 +120' },
   amp: { name: '증폭기', weight: 10, watt: 0, attackBonus: 0.15, desc: '공격 +15%' },
   scope: { name: '망원경', weight: 5, watt: 0, sight: 3, desc: '시야 +3' },
-  repair: { name: '수리통', weight: 10, watt: 30, regen: 0.01, desc: '1초마다 체력 1% 회복' },
+  repair: { name: '수리통', weight: 10, watt: 0, regen: 0.005, desc: '2초마다 체력 1% 회복' },
   fin: { name: '방어핀', weight: 5, watt: 20, armor: 5, desc: '방어 +5' },
   dash: { name: '질주기', weight: 5, watt: 0, speed: 20, intervalBonus: 0.08, desc: '속도 +20, 대신 공격 간격 +8%' },
   overheat: { name: '과열기', weight: 10, watt: 20, intervalBonus: -0.2, speed: -15, desc: '공격 간격 -20%, 대신 속도 -15' },
