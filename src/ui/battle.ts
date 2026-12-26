@@ -261,18 +261,18 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     $('.sel').textContent = selected.size ? `${selected.size}기 선택 · 유닛 ${count}/${cap}` : `유닛 ${count}/${cap}`
 
     const { width: W, blocked, bases } = w.map, k = mini.width / W
-    mg.fillStyle = '#c2cad1'; mg.fillRect(0, 0, mini.width, mini.height)
-    mg.fillStyle = '#59646e'
+    mg.fillStyle = '#2b353e'; mg.fillRect(0, 0, mini.width, mini.height)
+    mg.fillStyle = '#66737f'
     for (let i = 0; i < blocked.length; i++) if (blocked[i]) mg.fillRect((i % W) * k, Math.floor(i / W) * k, k, k)
-    bases.forEach((b, i) => { if (!hasBase(w, i as 0 | 1)) return; mg.fillStyle = i ? '#c9472e' : '#2f6db5'; mg.fillRect((b.x - 2) * k, (b.y - 2) * k, 4 * k, 4 * k) })
+    bases.forEach((b, i) => { if (!hasBase(w, i as 0 | 1)) return; mg.fillStyle = i ? '#ec6245' : '#4b93e6'; mg.fillRect((b.x - 2) * k, (b.y - 2) * k, 4 * k, 4 * k) })
     for (const u of w.units) {
       if (u.side === FOE && !spotted(w, ME, u)) continue
-      mg.fillStyle = selected.has(u.id) ? '#fff' : u.side ? '#c9472e' : '#2f6db5'
+      mg.fillStyle = selected.has(u.id) ? '#fff' : u.side ? '#ec6245' : '#4b93e6'
       mg.beginPath(); mg.arc(u.pos.x * k, u.pos.y * k, 5.5, 0, 7); mg.fill()
     }
     const c = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([x, y]) => scene.groundAt(x * el.clientWidth, y * el.clientHeight))
     if (c.every(v => v !== null)) {
-      mg.strokeStyle = '#22302b'; mg.lineWidth = 2.5; mg.beginPath()
+      mg.strokeStyle = '#ffd9a0'; mg.lineWidth = 2.5; mg.beginPath()
       c.forEach((v, i) => (i ? mg.lineTo(v!.x * k, v!.y * k) : mg.moveTo(v!.x * k, v!.y * k))); mg.closePath(); mg.stroke()
     }
   }

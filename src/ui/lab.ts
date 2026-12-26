@@ -28,14 +28,15 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
   let slot = Math.max(0, save.deck.findIndex(b => b !== null)), kind: PartKind = 'leg'
   const match = save.last
   let draft: Partial<Build> = { ...save.deck[slot] }, fired = ''
-  root.innerHTML = `<div class="lab">
+  root.innerHTML = `<div class="lab"><div class="stage"></div>
     <header><h1>메카 조립소</h1><span class="intro"></span><span class="num"></span><div class="vol"></div></header>
     <section class="parts" aria-label="부품"><div class="tabs" role="tablist"></div><div class="plist"></div></section>
-    <section class="stage"><div class="title"></div><div class="note" role="status"></div></section>
+    <section class="view"><div class="title"></div><div class="note" role="status"></div></section>
     <section class="stats num" aria-label="능력치"></section>
     <footer><div class="deck" aria-label="덱"></div><div class="match"><div class="pick"></div><div class="foes" aria-label="상대"></div><div class="hint"></div></div><div class="start"></div></footer></div>`
   const $ = (q: string) => root.querySelector<HTMLElement>(q)!
-  const preview = createPreview($('.stage'), sound)
+  const preview = createPreview($('.stage'), $('.view'), sound)
+  const shot = (b: Partial<Build>) => { const src = preview?.snap(b); return src ? `<img src="${src}" alt="">` : '' }
   mountVolume($('.vol'), sound); mountFullscreen($('.vol'))
   $('header .num').textContent = `부품 ${save.owned.length} / ${TOTAL}`
 
@@ -48,7 +49,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
       const clash = !!mount && !!need && mount !== need
       const tag = [mount && MOUNT_NAME[mount], `와트 ${p.watt}`].filter(Boolean).join(' · ')
       return `<button class="part${clash ? ' clash' : ''}" data-part="${id}" aria-pressed="${worn(id)}" ${locked ? 'disabled' : ''}>
-        <b>${locked ? '🔒 ' : ''}${p.name}</b><i>${tag}</i>${'trait' in p ? `<strong>${p.trait}</strong>` : ''}<small>${'trait' in p ? '' : `${p.desc}<br>`}${locked ? '전투에서 이기면 열려요' : facts(kind, id)}</small></button>`
+        <span class="pic">${shot({ [kind]: id })}</span><b>${locked ? '🔒 ' : ''}${p.name}</b><i>${tag}</i>${'trait' in p ? `<strong>${p.trait}</strong>` : ''}<small>${'trait' in p ? '' : `${p.desc}<br>`}${locked ? '전투에서 이기면 열려요' : facts(kind, id)}</small></button>`
     }
     const all = Object.entries(PARTS[kind])
     // 무기는 종류가 많아 형태별로 묶는다. 지금 몸통에 맞는 묶음이 맨 위에 온다.
@@ -105,12 +106,12 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     $('.deck').innerHTML = save.deck.map((b, i) => {
       const r = b && assemble(b)
       return `<button class="slot" data-slot="${i}" aria-pressed="${i === slot}">${b && r?.ok
-        ? `<span class="num">${i + 1} · ${roleOf(b)}</span><b>${buildName(b)}</b><span>${WEAPONS[b.weapon].name}</span><span class="num">와트 ${r.stats.watt}</span>`
-        : `<span>${i + 1}</span><b>빈 칸</b><span>눌러서 조립</span>`}</button>`
+        ? `<span class="num">${i + 1} · ${roleOf(b)}</span><span class="pic">${shot(b)}</span><b>${buildName(b)}</b><span>${WEAPONS[b.weapon].name}</span><span class="num">와트 ${r.stats.watt}</span>`
+        : `<span>${i + 1}</span><span class="pic none">+</span><b>빈 칸</b><span>눌러서 조립</span>`}</button>`
     }).join('')
     renderMatch()
     const why = matchProblem(save.deck, match)
-    $('.start').innerHTML = `<button class="go" data-act="start" ${why ? 'disabled' : ''}>전투 시작</button>${why ?? ''}`
+    $('.start').innerHTML = `<button class="go" data-act="start" ${why ? 'disabled' : ''}>전투 시작<small>${match.mode === 'survival' ? MODES.survival.name : ENEMIES[match.enemy].name} · ${LEVELS[match.level].name}</small></button>${why ?? ''}`
   }
   const renderStage = () => {
     const bad = problem(draft), note = $('.note')
