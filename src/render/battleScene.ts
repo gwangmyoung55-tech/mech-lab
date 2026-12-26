@@ -1,6 +1,8 @@
 import * as THREE from 'three'
+import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import { heatOf } from '../sim/combat.ts'
+import { reach } from '../sim/legs.ts'
 import { isVisible } from '../sim/vision.ts'
 import { BASE_RADIUS, baseSight, hasBase, type Aim, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
 import { Effects } from './effects.ts'
@@ -28,6 +30,7 @@ export class BattleScene {
   private bases: THREE.Group[] = []
   private baseHitAt = [-Infinity, -Infinity]
   private smokeAt = 0
+  private dropping: { id: number; unit: UnitView; at: number; spin: number }[] = []
   private fallen: { side: number; at: number; bursts: number }[] = []
   private fullHp: number[]
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -132,10 +135,10 @@ export class BattleScene {
     for (const u of this.w.units) {
       alive.add(u.id)
       const v = this.views.get(u.id)
-      if (v) { v.unit.tick(u.pos); v.unit.heat = heatOf(this.w, u) } else this.addView(u, decks[u.side][u.slot]!)
+      if (v) { v.unit.sync(u, this.w.time); v.unit.heat = heatOf(this.w, u) } else this.addView(u, decks[u.side][u.slot]!)
     }
     for (const e of this.w.events) this.showEvent(e)
-    for (const [id, v] of this.views) if (!alive.has(id)) { this.scene.remove(v.unit.root); (v.ring.material as THREE.Material).dispose(); this.views.delete(id) }
+    for (const [id, v] of this.views) if (!alive.has(id)) { if (this.w.wrecks.some(f => f.id === id)) { this.drop(id, v.unit); v.ring.visible = false } else this.scene.remove(v.unit.root); (v.ring.material as THREE.Material).dispose(); this.views.delete(id) }
     if (this.w.winner !== null && !this.fallen.length) this.fallen = this.bases.flatMap((_, side) => (this.w.players[side].baseHp <= 0 ? [{ side, at: this.clock, bursts: 0 }] : []))
   }
 
@@ -152,7 +155,7 @@ export class BattleScene {
   private bodyOf(id: number, pos: Vec, air: boolean): THREE.Vector3 {
     if (id < 0) return new THREE.Vector3(pos.x, 1.2, pos.y)
     const v = this.views.get(id)?.unit, p = v?.root.position, k = v?.size ?? 1
-    return new THREE.Vector3(p?.x ?? pos.x, air ? AIR_Y + 0.45 * k : 0.75 * k, p?.z ?? pos.y)
+    return new THREE.Vector3(p?.x ?? pos.x, (air ? AIR_Y + 0.45 * k : 0.75 * k) + (v?.lift ?? 0), p?.z ?? pos.y)
   }
   private onScreen(at: THREE.Vector3): boolean {
     const p = this.project(at.x, at.y, at.z)
@@ -182,12 +185,36 @@ export class BattleScene {
       this.fx.explode(at, boss ? 1 : Math.max(0, Math.min(0.75, (e.watt - 150) / 500)), SIDE_COLOR[e.side])
       if (boss || e.watt >= HEAVY) this.shake(at, boss ? 0.8 : 0.5)
     } else if (e.t === 'fire') this.fx.burn(new THREE.Vector3(e.pos.x, 0, e.pos.y), e.radius, e.time, () => this.see(e.pos))
+    else if (e.t === 'leg') this.showLeg(e)
     else {
       if (e.side !== this.side && !this.see(e.at)) return
       const color = { charge: 0xe0a32e, refund: 0xe0a32e, recall: 0x7fc4ff, root: 0xb18cff }[e.skill]
       this.fx.pulse(new THREE.Vector3(e.at.x, 0.12, e.at.y), e.skill === 'charge' ? 3 : e.skill === 'refund' ? 1.2 : 4, color, 0.8)
     }
   }
+  private showLeg(e: Extract<SimEvent, { t: 'leg' }>): void {
+    const unit = this.views.get(e.id)?.unit
+    if (e.act === 'land') unit?.land(this.clock)
+    if (e.side !== this.side && !this.see(e.pos)) return
+    const at = new THREE.Vector3(e.pos.x, 0.1, e.pos.y)
+    if (e.act === 'crash') { this.fx.explode(at.setY(0.4), 0.7, SIDE_COLOR[e.side]); this.fx.pulse(at.clone().setY(0.12), TRAITS.crashRadius, 0xe0672e, 0.5); this.shake(at, 0.6) }
+    else if (e.act === 'ram') { this.fx.slam(at.setY(0.6), unit?.heading ?? 0); this.shake(at, 0.4) }
+    else this.fx.puff(at, e.act === 'land' ? 12 : e.act === 'dig' ? 9 : 7)
+  }
+  /** 격추된 풍뎅이는 연기를 끌며 떨어진다. */
+  private drop(id: number, unit: UnitView): void { this.dropping.push({ id, unit, at: this.clock, spin: Math.random() < 0.5 ? 1 : -1 }); this.views.delete(id) }
+  private animateDrops(): void {
+    this.dropping = this.dropping.filter(d => {
+      const k = (this.clock - d.at) / TRAITS.crashTime, p = d.unit.root.position
+      if (k >= 1) { this.scene.remove(d.unit.root); return false }
+      d.unit.root.visible = this.see({ x: p.x, y: p.z }) || this.side === d.unit.side
+      d.unit.mech.position.y = (AIR_Y - 0.3) * (1 - k * k)
+      d.unit.mech.rotation.set(k * 0.9, d.spin * k * 5, d.spin * k * 0.6)
+      if (d.unit.root.visible) this.fx.smoulder(new THREE.Vector3(p.x, d.unit.mech.position.y + 0.4, p.z))
+      return true
+    })
+  }
+
   private showShot(e: Extract<SimEvent, { t: 'shot' }>): void {
     const v = e.by === null ? undefined : this.views.get(e.by), toward = (to: Vec) => Math.atan2(to.x - e.from.x, to.y - e.from.y), aim = toward(e.to)
     v?.unit.fire(aim, this.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
@@ -204,7 +231,7 @@ export class BattleScene {
       const end = this.bodyOf(a.target, a.to, a.air)
       if (a.flight) return this.showShell(e, a, points[i % points.length], end, e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
       if (e.weapon === 'sniper' && a.target >= 0 && v) { // 빛줄기는 표적을 지나 최대 사거리까지 뻗는다
-        const range = this.w.units.find(u => u.id === e.by)?.stats.range ?? 0, d = Math.hypot(a.to.x - e.from.x, a.to.y - e.from.y)
+        const by = this.w.units.find(u => u.id === e.by), range = by ? reach(by) : 0, d = Math.hypot(a.to.x - e.from.x, a.to.y - e.from.y)
         if (range > d) end.add(new THREE.Vector3(Math.sin(aim), 0, Math.cos(aim)).multiplyScalar(range - d))
       }
       for (const p of e.aims.length > 1 ? [points[i % points.length]] : points) this.fx.tracer(p, end, e.weapon)
@@ -281,7 +308,7 @@ export class BattleScene {
       v.unit.update(dt, alpha, this.clock)
       if (v.unit.root.visible && v.unit.held(this.clock)) this.fx.grind(new THREE.Vector3(v.unit.root.position.x, 0.75, v.unit.root.position.z), dt)
       if (v.unit.build.leg === 'track' && v.unit.stride > 0.4 && v.unit.root.visible && this.clock > v.dustAt) {
-        v.dustAt = this.clock + 0.09
+        v.dustAt = this.clock + (v.unit.rushing ? 0.02 : 0.09)
         const p = v.unit.root.position, h = v.unit.heading, s = Math.random() < 0.5 ? 0.32 : -0.32
         this.fx.dust(new THREE.Vector3(p.x - Math.sin(h) * 0.4 + Math.cos(h) * s, 0.1, p.z - Math.cos(h) * 0.4 - Math.sin(h) * s))
       }
@@ -289,6 +316,7 @@ export class BattleScene {
       v.ring.visible = rooted || selected.has(u.id)
       mat.color.setHex(rooted ? 0x9a6cf0 : 0xffffff)
     }
+    this.animateDrops()
     this.animateBases()
     this.fx.update(dt)
     if (this.fx.shake > 0) {

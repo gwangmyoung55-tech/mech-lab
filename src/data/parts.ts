@@ -2,7 +2,7 @@ export type Mount = 'arm' | 'shoulder' | 'tower'
 export type PartKind = 'leg' | 'body' | 'weapon' | 'support'
 
 interface Base { name: string; watt: number; desc: string }
-export interface Leg extends Base { load: number; speed: number; hp: number; armor: number; attackBonus?: number; air?: boolean }
+export interface Leg extends Base { load: number; speed: number; hp: number; armor: number; attackBonus?: number; air?: boolean; trait: string }
 export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number }
 export interface Weapon extends Base {
   mount: Mount; weight: number; attack: number; interval: number; minRange: number; range: number
@@ -17,12 +17,12 @@ export interface Weapon extends Base {
 export interface Support extends Base { weight: number; hp?: number; attackBonus?: number; sight?: number }
 
 export const LEGS: Record<string, Leg> = {
-  hopper: { name: '메뚜기', load: 45, watt: 60, speed: 100, hp: 40, armor: 0, desc: '싸고 빠른 다리' },
-  biped: { name: '두발이', load: 60, watt: 90, speed: 80, hp: 80, armor: 3, desc: '무난한 두 다리' },
-  crab: { name: '꽃게', load: 90, watt: 130, speed: 55, hp: 120, armor: 0, attackBonus: 0.1, desc: '느리지만 공격 +10%' },
-  track: { name: '무한궤도', load: 80, watt: 150, speed: 70, hp: 150, armor: 10, desc: '튼튼한 돌격용 다리' },
-  dragonfly: { name: '잠자리', load: 40, watt: 115, speed: 105, hp: 40, armor: 0, air: true, desc: '가볍고 빠른 비행체' },
-  beetle: { name: '풍뎅이', load: 65, watt: 210, speed: 80, hp: 90, armor: 3, air: true, desc: '많이 싣는 비행체' },
+  hopper: { name: '메뚜기', load: 45, watt: 60, speed: 100, hp: 40, armor: 0, trait: '바위를 뛰어넘어요', desc: '싸고 빠른 다리' },
+  biped: { name: '두발이', load: 60, watt: 90, speed: 80, hp: 80, armor: 3, trait: '걸으면서 쏴요', desc: '무난한 두 다리' },
+  crab: { name: '꽃게', load: 90, watt: 130, speed: 55, hp: 120, armor: 0, attackBonus: 0.1, trait: '박히면 멀리 쏴요', desc: '느리지만 공격 +10%' },
+  track: { name: '무한궤도', load: 80, watt: 150, speed: 70, hp: 150, armor: 10, trait: '달려들어 밀어내요', desc: '튼튼한 돌격용 다리' },
+  dragonfly: { name: '잠자리', load: 40, watt: 115, speed: 105, hp: 40, armor: 0, air: true, trait: '쏘고 물러나요', desc: '가볍고 빠른 비행체' },
+  beetle: { name: '풍뎅이', load: 65, watt: 210, speed: 80, hp: 90, armor: 3, air: true, trait: '격추되면 떨어져 터져요', desc: '많이 싣는 비행체' },
 }
 export const BODIES: Record<string, Body> = {
   sentry: { name: '보초', mount: 'arm', weight: 15, hp: 220, sight: 9, armor: 2, watt: 70, desc: '값싼 기본 몸통' },
@@ -40,7 +40,7 @@ export const WEAPONS: Record<string, Weapon> = {
   sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },
   mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 60, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, trait: '떨어진 자리가 불타요', desc: '뭉친 지상 유닛을 공격' },
 }
-/** 무기 고유 행동의 수치. 거리는 칸, 시간은 초 */
+/** 무기와 다리 고유 행동의 수치. 거리는 칸, 시간은 초 */
 export const TRAITS = {
   /** 드릴주먹이 붙잡는 시간 */
   hold: 1,
@@ -54,6 +54,18 @@ export const TRAITS = {
   lineHalf: 0.4, lineDamage: 0.6,
   /** 박격포 불의 반지름, 시간, 초당 피해 */
   fireRadius: 1.5, fireTime: 3, fireDps: 10,
+  /** 메뚜기가 떠 있는 시간, 내린 뒤 못 쏘는 시간, 다음 점프까지, 뛰는 최대 거리, 이만큼 짧아져야 뛴다 */
+  hopTime: 0.6, hopRest: 0.5, hopEvery: 4, hopFar: 5, hopSaves: 0.7,
+  /** 두발이가 걸으며 쏠 때의 속도(배) */
+  strafe: 0.8,
+  /** 꽃게가 박히는 데와 뽑는 데 걸리는 시간, 박혔을 때의 사거리(배) */
+  digAfter: 1, digOut: 0.7, dugRange: 1.2,
+  /** 무한궤도의 돌진 거리, 웅크리는 시간, 속도(배), 피해, 미는 거리, 다음 돌진까지 */
+  dashNear: 3, dashFar: 6, dashWind: 0.25, dashSpeed: 2.2, dashDamage: 25, dashPush: 1.5, dashEvery: 8,
+  /** 잠자리가 물러나는 거리와 간격 */
+  sway: 1.2, swayEvery: 1,
+  /** 격추된 풍뎅이가 떨어지는 시간, 반지름, 피해 */
+  crashTime: 0.6, crashRadius: 1.5, crashDamage: 80,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },

@@ -4,7 +4,8 @@ import { assemble, type Build, type UnitStats } from './assembly.ts'
 import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
 import { useSkill } from './skills.ts'
-import { advance, goTo, separate, spreadOffset } from './movement.ts'
+import { busy, crash, move, settle } from './legs.ts'
+import { goTo, separate, spreadOffset } from './movement.ts'
 
 export type Side = 0 | 1
 export type Vec = { x: number; y: number }
@@ -14,12 +15,26 @@ export type Order =
   /** target은 유닛 id 또는 baseId(side) */
   | { t: 'attack'; target: number }
 export type Unit = {
-  id: number; side: Side; slot: number; weapon: string; pos: Vec; hp: number; stats: UnitStats
+  id: number; side: Side; slot: number; leg: string; weapon: string; pos: Vec; hp: number; stats: UnitStats
   order: Order; path: Vec[]; cooldown: number; rootedUntil: number
   /** 드릴주먹에 붙잡혀 있는 시각 */
   heldUntil: number
   /** 속사포가 쉬지 않고 쏜 발수와 마지막으로 쏜 시각 */
   heat: number; firedAt: number
+  /** 이 시각까지 쏘지 못한다 */
+  quietUntil: number
+  /** 메뚜기: 길에서 뛰어넘어 내릴 곳, 지금 뛰는 중, 다시 뛸 수 있는 시각 */
+  leap: Vec | null; hop: { from: Vec; to: Vec; at: number } | null; hopReady: number
+  /** 두발이: 이번 틱의 속도(배) */
+  pace: number
+  /** 꽃게: 박혔는지, 멈춰 있던 시간, 다 뽑는 시각(0이면 안 뽑는 중) */
+  dug: boolean; still: number; riseAt: number
+  /** 무한궤도: 돌진 */
+  dash: { target: number; go: number; until: number } | null; dashReady: number
+  /** 들이받혀 밀리는 중 */
+  knock: { x: number; y: number; left: number } | null
+  /** 잠자리: 쏘고 물러났다 돌아오기 */
+  sway: { home: Vec; out: Vec; back: boolean } | null; swayReady: number
   repathAt: number
   /** 버티기의 큰 유닛 */
   boss: boolean
@@ -45,16 +60,20 @@ export type SimEvent =
   | { t: 'fire'; side: Side; pos: Vec; radius: number; time: number }
   /** side는 맞은 쪽. bounced는 방어에 막혀 거의 피해를 못 준 경우 */
   | { t: 'hit'; target: number; side: Side; weapon: string; from: Vec; to: Vec; air: boolean; amount: number; bounced: boolean }
-  | { t: 'death'; id: number; side: Side; pos: Vec; air: boolean; watt: number }
+  | { t: 'death'; id: number; side: Side; pos: Vec; air: boolean; watt: number; leg: string }
+  /** 다리 고유 행동. id는 그 행동을 한 유닛 */
+  | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash'; id: number; side: Side; pos: Vec }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
 export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; target: number; pos: Vec }
 export type Fire = { until: number; from: Side; slot: number; pos: Vec }
+/** 떨어지는 중인 풍뎅이 */
+export type Wreck = { id: number; at: number; from: Side; slot: number; pos: Vec }
 export type World = {
   time: number; units: Unit[]; players: [Player, Player]; map: GameMap
   /** 두 기지가 같은 순간에 부서지면 'draw' */
   winner: Side | 'draw' | null
-  events: SimEvent[]; shells: Shell[]; fires: Fire[]; rules: Rules
+  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; rules: Rules
   /** 버티기 진행 상황. 다른 모드에서는 null */
   survival: Survival | null
   rng: () => number; nextId: number
@@ -98,7 +117,7 @@ export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: n
   })
   return {
     time: 0, units: [], players: [player(decks[0]), player(decks[1])], map: MAP, winner: null,
-    events: [], rules, survival: null, shells: [], fires: [], rng: mulberry32(seed), nextId: 1,
+    events: [], rules, survival: null, shells: [], fires: [], wrecks: [], rng: mulberry32(seed), nextId: 1,
   }
 }
 
@@ -106,8 +125,9 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
   const r = assemble(build)
   if (!r.ok) return null
   const u: Unit = {
-    id: w.nextId++, side, slot, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight },
+    id: w.nextId++, side, slot, leg: build.leg, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight },
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity,
+    quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0,
     repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
@@ -137,6 +157,7 @@ function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
     if (order.t === 'attack' && !canOrderAttack(w, u, order.target)) continue
     u.chasing = null
     u.repathAt = 0
+    settle(u)
     if (order.t === 'move' || order.t === 'attackMove') {
       const o = spreadOffset(i++), to = { x: order.to.x + o.x, y: order.to.y + o.y }
       u.order = { t: order.t, to }
@@ -166,7 +187,8 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   for (const c of cmds[1]) apply(w, 1, c)
   const seen = [seenTargets(w, 0), seenTargets(w, 1)], hits: Hit[] = []
   for (const u of w.units) {
-    if (act(w, u, seen[u.side], hits)) advance(w, u)
+    u.cooldown = Math.max(0, u.cooldown - TICK)
+    if (!busy(w, u, hits)) move(w, u, act(w, u, seen[u.side], hits))
     if (u.chasing === null && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
   baseFire(w, 0, seen[0], hits)
@@ -174,5 +196,6 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   separate(w)
   landShells(w, hits)
   burn(w, hits)
+  crash(w, hits)
   resolveHits(w, hits)
 }

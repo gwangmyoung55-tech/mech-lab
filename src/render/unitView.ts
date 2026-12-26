@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { LEGS, TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
-import type { Side, Vec } from '../sim/world.ts'
+import type { Side, Unit, Vec } from '../sim/world.ts'
 import { buildMech, MECH_MATERIAL, releaseMechs } from './mech.ts'
 import { drive, follow, kick, MAX_LAG, poseMech, PUSH, type Follow, type Motion } from './motion.ts'
 
@@ -22,6 +22,10 @@ export const turn = (from: number, to: number, max: number): number => {
   const d = between(from, to)
   return from + Math.max(-max, Math.min(max, d))
 }
+
+/** 바위(높이 1.5칸)를 넉넉히 넘는다. */
+const HOP_HEIGHT = 2.3
+const near = (v: number): number => (Math.abs(v) < 1e-3 ? 0 : v)
 
 /** 로봇 하나의 화면 모습. 규칙 위치를 부드럽게 따라가고 걸음, 반동, 피격을 더한다. */
 export class UnitView {
@@ -47,11 +51,16 @@ export class UnitView {
   private spread: [number, number] = [0, 0]
   /** 총열이 달아오른 정도 0–1 */
   heat = 0
+  /** 뛰어오른 높이(칸) */
+  lift = 0
+  private hop: [number, number] = [0, 0]
+  private stance = { dug: 0, rush: 0, backing: false }
+  private landedAt = -Infinity
 
   /** 보통 유닛의 몇 배 크기인지. 버티기의 큰 유닛에 쓴다. */
   readonly size: number
 
-  constructor(readonly build: Build, side: Side, pos: Vec, { size = 1, heading = side === 0 ? Math.PI / 2 : -Math.PI / 2 } = {}) {
+  constructor(readonly build: Build, readonly side: Side, pos: Vec, { size = 1, heading = side === 0 ? Math.PI / 2 : -Math.PI / 2 } = {}) {
     this.size = size
     this.mech = buildMech(build, side)
     this.mech.scale.setScalar(SCALE * size)
@@ -70,6 +79,16 @@ export class UnitView {
     this.cur = { ...pos }
     if (Math.hypot(pos.x - this.prev.x, pos.y - this.prev.y) > 2) { this.prev = this.cur; this.at = { ...pos, vx: 0, vy: 0 } }
   }
+  /** 규칙의 유닛 상태를 받는다: 위치와 뛰기, 박히기, 돌진 */
+  sync(u: Unit, time: number): void {
+    this.tick(u.pos)
+    this.hop = [this.hop[1], u.hop ? Math.min(1, Math.max(0, (time - u.hop.at) / TRAITS.hopTime)) : this.hop[1] > 0 && this.hop[1] < 1 ? 1 : 0]
+    if (this.hop[0] === 1 && this.hop[1] === 0) this.hop[0] = 0
+    this.stance = { dug: u.dug ? 1 : 0, rush: u.dash ? (time < u.dash.go ? -1 : 1) : 0, backing: !!u.sway || !!u.knock }
+  }
+  get rushing(): boolean { return this.stance.rush > 0 }
+  /** 땅에 내린 순간 */
+  land(clock: number): void { this.landedAt = clock }
   /** other는 쌍발포의 남은 포가 겨눈 방향. 그쪽에 가까운 포신이 돌아가 서로 엇갈리지 않는다. */
   fire(aim: number, clock: number, other = aim): void {
     const d = between(aim, other)
@@ -100,13 +119,18 @@ export class UnitView {
     m.sinceShot = clock - this.firedAt
 
     const aiming = m.sinceShot < 1.1
-    if (speed > full * 0.25) this.heading = turn(this.heading, Math.atan2(this.at.vx, this.at.vy), dt * 9)
+    if (speed > full * 0.25 && !this.stance.backing) this.heading = turn(this.heading, Math.atan2(this.at.vx, this.at.vy), dt * 9)
     else if (aiming) this.heading = turn(this.heading, this.aim, dt * 6)
     const lower = this.mech.getObjectByName('lower'), upper = this.mech.getObjectByName('upper')
     if (lower) lower.rotation.y = this.heading
     if (upper) upper.rotation.y = turn(upper.rotation.y, aiming ? this.aim : this.heading, dt * 14)
     const ease = 1 - Math.exp(-dt * 24), yaw = this.motion.yaw ?? [0, 0]
     m.yaw = [0, 1].map(i => { const to = aiming ? this.spread[i] : 0, v = yaw[i] + (to - yaw[i]) * ease; return Math.abs(v) < 1e-3 ? 0 : v }) as [number, number]
+    const settle = 1 - Math.exp(-dt * 12), k = this.hop[0] + (this.hop[1] - this.hop[0]) * alpha
+    m.hop = k > 0 && k < 1 ? k : 0
+    m.rush = near((m.rush ?? 0) + (this.stance.rush - (m.rush ?? 0)) * settle)
+    m.dug = this.build.leg === 'hopper' ? kick(clock - this.landedAt, 0.35) : near((m.dug ?? 0) + (this.stance.dug - (m.dug ?? 0)) * settle)
+    this.lift = 4 * m.hop * (1 - m.hop) * HOP_HEIGHT
     poseMech(this.mech, this.build.leg, this.build.weapon, m, clock + this.root.id)
 
     const back = -drive(this.build.weapon, m.sinceShot) * (PUSH[this.build.weapon] ?? 0), shove = kick(clock - this.hitAt, NUDGE_TIME) * NUDGE
@@ -115,7 +139,7 @@ export class UnitView {
     const d = Math.hypot(ox, oy)
     if (d > MAX_LAG) { ox *= MAX_LAG / d; oy *= MAX_LAG / d }
     this.root.position.set(goal.x + ox, 0, goal.y + oy)
-    this.mech.position.y = this.air ? AIR_Y - 0.3 : 0
+    this.mech.position.y = (this.air ? AIR_Y - 0.3 : 0) + this.lift
 
     const look = clock - this.flashAt < FLASH ? -1 : Math.ceil(Math.min(1, this.heat) * HOT_MATERIALS.length)
     if (look !== this.look) { this.look = look; this.paint() }

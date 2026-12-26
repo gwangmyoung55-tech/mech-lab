@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { BODIES, LEGS, WEAPONS } from '../src/data/parts.ts'
 import { buildMech } from '../src/render/mech.ts'
 import { follow, MAX_LAG, poseMech, RECOIL, REST, type Follow, type Motion } from '../src/render/motion.ts'
+import { createWorld, spawnUnit, type Unit } from '../src/sim/world.ts'
 import { isShared, UnitView } from '../src/render/unitView.ts'
 import { TICK } from '../src/sim/world.ts'
 
@@ -144,4 +145,27 @@ test('드릴은 다음 타격까지 박힌 채 돌고, 멈추면 제자리로 �
   v.fire(0, 1.1); v.update(0.02, 1, 1.8)
   expect(z() - rest).toBeGreaterThan(0.12)
   v.update(0.02, 1, 2.6); expect(z()).toBeCloseTo(rest)
+})
+test('뛰면 떠올랐다 내려오고, 박히면 내려앉고, 돌진 앞에는 웅크렸다 숙인다', () => {
+  const world = createWorld([[], []], 1), at = { x: 10, y: 10 }
+  const show = (leg: string, body: string, change: (u: Unit, t: number) => void) => {
+    const b = { leg, body, weapon: 'twin' }, u = spawnUnit(world, 0, 0, b, at)!, v = new UnitView(b, 0, at)
+    return (t: number) => { change(u, t); for (let i = 0; i < 20; i++) { v.sync(u, t); v.update(0.05, 1, t + i * 0.05) } return { y: v.mech.position.y, low: v.mech.getObjectByName('lower')!.position.y, pitch: v.mech.getObjectByName('lower')!.rotation.x } }
+  }
+  const hop = show('hopper', 'herald', (u, t) => { u.hop = t < 0.6 ? { from: at, to: at, at: 0 } : null })
+  expect(hop(0.3).y).toBeGreaterThan(1.6); expect(hop(0.05).y).toBeLessThan(0.9); expect(hop(0.7).y).toBeCloseTo(0)
+  const crab = show('crab', 'porter', (u, t) => { u.dug = t > 1 }), up = crab(0).low
+  expect(crab(2).low).toBeLessThan(up - 0.08); expect(crab(0).low).toBeCloseTo(up, 2)
+  const track = show('track', 'porter', (u, t) => { u.dash = t < 1 ? { target: 1, go: 0.25, until: 2 } : null })
+  expect(track(0).pitch).toBeLessThan(-0.05); expect(track(0.5).pitch).toBeGreaterThan(0.05); expect(track(3).pitch).toBeCloseTo(0, 1)
+})
+test('물러나거나 밀릴 때는 등을 돌리지 않는다', () => {
+  const world = createWorld([[], []], 1), b = { leg: 'dragonfly', body: 'herald', weapon: 'twin' }
+  for (const how of ['sway', 'knock', 'walk']) {
+    const u = spawnUnit(world, 0, 0, b, { x: 10, y: 10 })!, v = new UnitView(b, 0, u.pos), was = v.heading
+    if (how === 'sway') u.sway = { home: { x: 10, y: 10 }, out: { x: 8, y: 10 }, back: false }
+    if (how === 'knock') u.knock = { x: -1, y: 0, left: 1 }
+    for (let i = 0; i < 8; i++) { u.pos = { x: u.pos.x - 0.2, y: 10 }; v.sync(u, 1); v.update(0.05, 1, 1 + i * 0.05) }
+    expect(Math.abs(v.heading - was) < 0.01, how).toBe(how !== 'walk')
+  }
 })

@@ -15,7 +15,7 @@ const TOTAL = STARTING_PARTS.length + UNLOCK_ORDER.length
 const IDS = Object.keys(ENEMIES) as EnemyId[]
 
 function facts(kind: PartKind, id: string): string {
-  if (kind === 'leg') { const p = LEGS[id]; return `하중 ${p.load} · 속도 ${p.speed} · 체력 ${p.hp} · 방어 ${p.armor}` }
+  if (kind === 'leg') { const p = LEGS[id]; return `하중 ${p.load} · 속도 ${p.speed} · 체력 ${p.hp} · 방어 ${p.armor}${p.attackBonus ? ` · 공격 +${Math.round(p.attackBonus * 100)}%` : ''}${p.air ? ' · 공중' : ''}` }
   if (kind === 'body') { const p = BODIES[id]; return `무게 ${p.weight} · 체력 ${p.hp} · 시야 ${p.sight} · 방어 ${p.armor}` }
   if (kind === 'support') return `무게 ${PARTS.support[id].weight}`
   const p = WEAPONS[id], aim = p.hitsGround && p.hitsAir ? '지상·공중' : p.hitsAir ? '공중만' : '지상만'

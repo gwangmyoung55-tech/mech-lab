@@ -1,3 +1,4 @@
+import { settle } from './legs.ts'
 import { isVisible } from './vision.ts'
 import { other, rallyPoint, SP_LIMIT, WATT_MAX, wattRate, type Command, type Side, type SkillId, type Vec, type World } from './world.ts'
 
@@ -50,7 +51,7 @@ export function useSkill(w: World, side: Side, cmd: SkillCommand): boolean {
     w.units = w.units.filter(u => !mine.includes(u))
   } else if (cmd.skill === 'recall') {
     const mine = w.units.filter(u => u.side === side && near(u.pos, at, s.radius))
-    for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = null; u.heldUntil = 0 }
+    for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = null; u.heldUntil = 0; u.hop = u.leap = u.knock = null; u.dug = false; u.still = 0; settle(u) }
   } else {
     const foes = w.units.filter(u => u.side === other(side) && near(u.pos, at, s.radius))
     for (const u of foes) u.rootedUntil = w.time + ROOT_TIME

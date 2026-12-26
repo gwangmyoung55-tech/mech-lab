@@ -77,7 +77,7 @@ export function createPreview(host: HTMLElement, sound: Sound): Preview | null {
   }
   const tick = (r: Range) => {
     if (r.w.time > FIRE_SECONDS) r.shooter.cooldown = 1e6
-    step(r.w, [[], []]); r.a.tick(r.shooter.pos); r.bs.forEach((b, i) => b.tick(r.targets[i].pos)); r.a.heat = heatOf(r.w, r.shooter)
+    step(r.w, [[], []]); r.a.sync(r.shooter, r.w.time); r.bs.forEach((b, i) => b.tick(r.targets[i].pos)); r.a.heat = heatOf(r.w, r.shooter)
     for (const e of r.w.events) {
       const from = r.shooter.pos, toward = (p: { x: number; y: number }) => Math.atan2(p.x - from.x, p.y - from.y)
       const viewOf = (id: number) => r.bs[r.targets.findIndex(t => t.id === id)], at = (id: number) => { const b = viewOf(id); return new THREE.Vector3(b.root.position.x, b.air ? AIR_Y + 0.45 : 0.75, b.root.position.z) }

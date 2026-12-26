@@ -12,6 +12,12 @@ export type Motion = {
   shots: number
   /** 쌍발포가 다른 적을 겨눌 때 두 포신(+x쪽, −x쪽)이 몸통에서 돌아간 각도 */
   yaw?: [number, number]
+  /** 메뚜기가 뛴 정도 0–1. 땅에 있으면 0 */
+  hop?: number
+  /** 내려앉은 정도 0–1. 박힌 꽃게와 막 착지한 메뚜기 */
+  dug?: number
+  /** 무한궤도의 웅크림(−1)과 돌진(+1) */
+  rush?: number
 }
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
@@ -41,6 +47,13 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
   const swing = (p: Part, angle: number, lift = 0) => { if (p) { p.rotation.x = angle; p.position.y += lift } }
   const flap = (angle: number) => { if (wa) wa.rotation.z = angle; if (wb) wb.rotation.z = -angle }
   if (leg === 'hopper') {
+    if (m.hop) { // 힘껏 차고, 접고, 앞으로 내민다
+      swing(a, cos(m.hop * PI) * 0.9)
+      if (a) a.scale.y = 1 + abs(cos(m.hop * PI)) * 0.25
+      return { y: 0, pitch: cos(m.hop * PI) * -0.3, roll: 0 }
+    }
+    if (m.dug && a) a.scale.y = 1 - m.dug * 0.35
+    if (m.dug) return { y: -m.dug * 0.22, pitch: 0.15 * m.dug, roll: 0 }
     const t = m.walk * 3.4, up = abs(sin(t)), y = up * 0.2 * s
     swing(a, sin(2 * t) * 0.5 * s) // 뛰어오를 때 뒤로 차고 내려올 때 앞으로 내민다
     if (a) a.scale.y = 1 + (up - 0.5) * 0.24 * s // 땅에서 움츠리고 공중에서 뻗는다
@@ -54,10 +67,12 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
   if (leg === 'crab') {
     const t = m.walk * 12
     for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z -= f * sin(t) * 0.13 * s; g.position.y += max(0, -f * cos(t)) * 0.08 * s }
-    return { y: 0, pitch: 0, roll: sin(t) * 0.015 * s }
+    const dug = m.dug ?? 0
+    for (const g of [a, b]) if (g) g.scale.x = 1 + dug * 0.28 // 다리를 벌리며 땅에 박는다
+    return { y: -dug * 0.17, pitch: 0, roll: sin(t) * 0.015 * s }
   }
   if (leg === 'track') {
-    return { y: (sin(m.walk * 38) * 0.012 + sin(m.walk * 23) * 0.008) * s, pitch: -m.lean * 0.16, roll: sin(m.walk * 9) * 0.012 * s }
+    return { y: (sin(m.walk * 38) * 0.012 + sin(m.walk * 23) * 0.008) * s, pitch: -m.lean * 0.16 * (1 - abs(m.rush ?? 0)) + (m.rush ?? 0) * 0.17, roll: sin(m.walk * 9) * 0.012 * s }
   }
   if (leg === 'dragonfly') {
     flap(sin(time * 62) * 0.55)

@@ -117,6 +117,12 @@ export class Effects {
     this.pulse(at.clone().setY(0.1), size * 1.1, HOT, 0.35)
   }
   dust(at: THREE.Vector3, n = 1): void { this.smoke(at, n, 0.22, DUST, 0.55) }
+  /** 바닥에서 고리 모양으로 퍼지는 흙먼지 */
+  puff(at: THREE.Vector3, n: number): void {
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.28, v = rand(1.4, 2.4); this.add(at.clone(), new THREE.Vector3(Math.sin(a) * v, rand(0.2, 0.6), Math.cos(a) * v), DUST, rand(0.4, 0.65), rand(0.2, 0.32), { ball: true, grow: 0.8, drag: 4 }) }
+  }
+  /** 들이받은 자리 */
+  slam(at: THREE.Vector3, aim: number): void { this.flash(at, 0.9); this.sparks(at, aim, 16, HOT, 7, 1.1, 0.05); this.puff(at.clone().setY(0.1), 10); this.pulse(at.clone().setY(0.12), 1.1, 0xfff1c9, 0.35) }
   smoulder(at: THREE.Vector3): void { this.smoke(at, 1, 0.55, 0x4c534d, 1.5) }
   pulse(at: THREE.Vector3, radius: number, color: number, life = 0.45): void {
     if (this.rings.length >= 80) return
