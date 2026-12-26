@@ -23,6 +23,27 @@ const sim = (page, f) => page.evaluate(`(() => { const { w, scene, selected } = 
 const until = (page, f) => page.waitForFunction(`(() => { const b = window.__battle; return b && (${f})(b.w, b.scene, b.selected) })()`, null, { timeout: 50000 })
 
 const flows = {
+  async '전체화면'(open) {
+    const { page, errors } = await open(), full = () => page.evaluate(() => !!document.fullscreenElement), label = t => page.waitForFunction(t => document.querySelector('.full')?.textContent === t, t, { timeout: 5000 })
+    await label('전체화면'); await page.click('.full')
+    await label('전체화면 끄기'); assert.equal(await full(), true)
+    await page.screenshot({ path: 'shots/full-lab.png' })
+    // 전투로 넘어가도 그대로이고, 전투가 멈추지 않는다
+    await page.click('.start .go'); await page.waitForSelector('.battle')
+    await label('전체화면 끄기'); assert.equal(await full(), true)
+    await page.screenshot({ path: 'shots/full-battle.png' })
+    await page.click('.full'); await label('전체화면'); assert.equal(await full(), false)
+    // 버튼이 아니라 브라우저가 전체화면을 바꿔도 글자가 맞는다
+    await page.click('.full'); await label('전체화면 끄기')
+    await page.evaluate(() => document.exitFullscreen()); await label('전체화면')
+    assert.deepEqual(errors, [])
+  },
+  async '전체화면을 막은 곳에서는 안내'(open) {
+    const { page, errors } = await open('', () => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('막힘')) })
+    await page.click('.full'); await page.waitForFunction(() => document.querySelector('.full').disabled)
+    assert.match(await page.textContent('.full'), /쓸 수 없어요/)
+    assert.deepEqual(errors, [])
+  },
   async '조립 → 승리 → 해금 → 새로고침'(open) {
     const { page, errors } = await open('?speed=4&foeHp=150')
     await page.click('[data-slot="3"]')

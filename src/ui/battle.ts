@@ -14,6 +14,7 @@ import { hear, type Sound } from '../sound.ts'
 import { playEvents } from './battleSound.ts'
 import { roleOf } from './labels.ts'
 import { advance } from './loop.ts'
+import { mountFullscreen } from './fullscreen.ts'
 import { mountVolume } from './volume.ts'
 
 const SKILL_KEYS: [string, SkillId][] = [['Q', 'charge'], ['W', 'refund'], ['E', 'recall'], ['R', 'root']]
@@ -45,7 +46,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     $('.go').onclick = onQuit
     return () => { root.innerHTML = '' }
   }
-  mountVolume($('.vol'), sound)
+  mountVolume($('.vol'), sound); mountFullscreen($('.vol'))
   scene.onBlast = (_, p) => { if (isVisible(w, ME, p)) sound.play('blast-small', hear(p, { x: scene.focus.x, y: scene.focus.z }, scene.distance)) }
   const overlay = $<HTMLCanvasElement>('.overlay'), og = overlay.getContext('2d')!, mini = $<HTMLCanvasElement>('.map canvas'), mg = mini.getContext('2d')!
   const costs = decks[0].map(b => { const r = b && assemble(b); return r?.ok ? r.stats.watt : 0 })
