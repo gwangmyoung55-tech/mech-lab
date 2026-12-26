@@ -8,6 +8,7 @@ import { testFire } from '../sim/testfire.ts'
 import type { Sound } from '../sound.ts'
 import { compare, problem, targetChange, weightOf, withRo } from './compare.ts'
 import { buildName, matchProblem, NOT_SAVED, roleOf } from './labels.ts'
+import { mountFullscreen } from './fullscreen.ts'
 import { mountVolume } from './volume.ts'
 
 const KINDS: [PartKind, string][] = [['leg', '다리'], ['body', '몸통'], ['weapon', '무기'], ['support', '보조']]
@@ -34,7 +35,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     <footer><div class="deck" aria-label="덱"></div><div class="match"><div class="pick"></div><div class="foes" aria-label="상대"></div><div class="hint"></div></div><div class="start"></div></footer></div>`
   const $ = (q: string) => root.querySelector<HTMLElement>(q)!
   const preview = createPreview($('.stage'), sound)
-  mountVolume($('.vol'), sound)
+  mountVolume($('.vol'), sound); mountFullscreen($('.vol'))
   $('header .num').textContent = `부품 ${save.owned.length} / ${TOTAL}`
 
   const renderParts = () => {
