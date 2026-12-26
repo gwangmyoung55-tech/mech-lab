@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import * as THREE from 'three'
 import { BODIES, LEGS, STARTING_PARTS, SUPPORTS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
@@ -84,4 +85,15 @@ test('직접 만든 3D 모델은 새 보조 부품 자리에도 붙는다', () =
 test('부품을 바꿔 볼 때 공격 간격은 소수 둘째 자리까지만 차이가 난다', () => {
   const row = compare({ leg: 'crab', body: 'watchtower', weapon: 'sniper' }, { leg: 'crab', body: 'watchtower', weapon: 'sniper', support: 'overheat' }).find(r => r.key === 'interval')!
   expect(row).toMatchObject({ delta: -0.56, good: true })
+})
+test('모든 부품에 SF 모델 파일이 있고, 진영색과 빛나는 부분이 들어 있다', () => {
+  for (const id of [...STARTING_PARTS, ...UNLOCK_ORDER]) {
+    const f = new URL(`../src/models/${id}.glb`, import.meta.url)
+    expect(existsSync(f), id).toBe(true)
+    if (!NEW.includes(id)) continue
+    const b = readFileSync(f), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { materials: { name: string; emissiveFactor?: number[] }[] }
+    expect(j.materials.some(m => m.name === 'team'), id).toBe(true)
+    expect(j.materials.some(m => m.emissiveFactor?.some(v => v > 0)), id).toBe(true)
+    expect(b.length, id).toBeLessThan(80_000)
+  }
 })
