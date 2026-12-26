@@ -89,7 +89,7 @@ export const SUPPORTS: Record<string, Support> = {
   scope: { name: '망원경', weight: 5, watt: 0, sight: 3, desc: '시야 +3' },
   repair: { name: '수리통', weight: 10, watt: 0, regen: 0.005, desc: '2초마다 체력 1% 회복' },
   fin: { name: '방어핀', weight: 5, watt: 20, armor: 5, desc: '방어 +5' },
-  dash: { name: '질주기', weight: 5, watt: 0, speed: 20, intervalBonus: 0.08, desc: '속도 +20, 대신 공격 간격 +8%' },
+  dash: { name: '질주기', weight: 5, watt: 0, speed: 20, hp: 60, intervalBonus: 0.04, desc: '속도 +20, 체력 +60, 대신 공격 간격 +4%' },
   overheat: { name: '과열기', weight: 10, watt: 20, intervalBonus: -0.2, speed: -15, desc: '공격 간격 -20%, 대신 속도 -15' },
   barrel: { name: '긴 포신', weight: 10, watt: 0, range: 3, hp: -40, desc: '사거리 +3, 대신 체력 -40' },
   kit: { name: '만능키트', weight: 15, watt: 40, hp: 60, attackBonus: 0.07, armor: 2, speed: 5, desc: '체력 +60, 공격 +7%, 방어 +2, 속도 +5' },

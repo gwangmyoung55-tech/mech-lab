@@ -24,9 +24,9 @@ test('방어핀은 방어를 올린다', () => {
   expect(b.armor).toBeGreaterThan(a.armor)
   expect({ ...b, armor: a.armor, weight: a.weight, watt: a.watt }).toEqual(a)
 })
-test('질주기는 빨라지는 대신 느리게 쏜다', () => {
+test('질주기는 빨라지고 튼튼해지는 대신 느리게 쏜다', () => {
   const { a, b } = diff('dash')
-  expect(b.speed).toBeGreaterThan(a.speed); expect(b.interval).toBeGreaterThan(a.interval)
+  expect(b.speed).toBe(a.speed + 20); expect(b.hp).toBe(a.hp + 60); expect(b.interval).toBeCloseTo(a.interval * 1.04)
 })
 test('과열기는 빨리 쏘는 대신 느려진다', () => {
   const { a, b } = diff('overheat')
@@ -64,7 +64,7 @@ test('어떤 조합도 체력, 속도, 공격 간격이 0 이하가 되지 않�
 })
 test('장사가 보조 부품 둘을 달면 장단점이 모두 더해진다', () => {
   const a = stats(CRAB), b = stats({ ...CRAB, support: 'dash', support2: 'overheat' })
-  expect(b.speed).toBe(a.speed + 5); expect(b.interval).toBeCloseTo(a.interval * 0.88)
+  expect(b.speed).toBe(a.speed + 5); expect(b.interval).toBeCloseTo(a.interval * 0.84)
   for (const leg in LEGS) for (const weapon of ['twin', 'flak']) for (const support in SUPPORTS) for (const support2 in SUPPORTS) {
     const r = assemble({ leg, body: 'porter', weapon, support, support2 })
     if (r.ok) for (const k of ['hp', 'speed', 'interval', 'watt'] as const) expect(r.stats[k]).toBeGreaterThan(0)
