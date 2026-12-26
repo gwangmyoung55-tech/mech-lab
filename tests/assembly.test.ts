@@ -25,7 +25,7 @@ test('몸통과 무기의 형태가 다르면 거부한다', () => {
   expect(errors({ leg: 'crab', body: 'sentry', weapon: 'mortar' })).toEqual(['mount-mismatch'])
 })
 test('공격 보너스는 서로 더한 뒤 한 번 곱한다', () => {
-  expect(stats({ leg: 'crab', body: 'sentry', weapon: 'drill', support: 'amp' }).attack).toBeCloseTo(45 * 1.25)
+  expect(stats({ leg: 'crab', body: 'sentry', weapon: 'drill', support: 'amp' }).attack).toBeCloseTo(45 * 1.25 * 0.6)
 })
 test('비행 다리는 공중 유닛이 된다', () => {
   expect(stats({ leg: 'dragonfly', body: 'herald', weapon: 'twin' }).air).toBe(true)

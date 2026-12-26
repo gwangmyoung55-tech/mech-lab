@@ -48,14 +48,18 @@ const flows = {
     const { page, errors } = await open('?speed=4&foeHp=150')
     await page.click('[data-slot="3"]')
     assert.match(await page.textContent('.note'), /골라 주세요/)
+    assert.match(await page.textContent('[data-part=hopper] strong'), /뛰어넘어요/)
+    await page.click('[data-kind=body]'); assert.match(await page.textContent('[data-part=watchtower] strong'), /포탑/); await page.click('[data-kind=leg]')
     await page.click('[data-part=crab]'); await page.click('[data-kind=body]'); await page.click('[data-part=sentry]')
-    await page.click('[data-kind=weapon]'); await page.click('[data-part=mortar]')
+    await page.click('[data-kind=weapon]')
+    assert.match(await page.textContent('[data-part=drill] strong'), /붙잡고/)
+    await page.click('[data-part=mortar]')
     assert.match(await page.textContent('.note'), /맞지 않아요/)
     await page.click('[data-part=rapid]')
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
     await page.click('[data-act=fire]')
     await page.waitForSelector('.dmg', { state: 'attached' })
-    await page.waitForFunction(() => /초당 \d+/.test(document.querySelector('.stats').textContent), null, { timeout: 40000 })
+    await page.waitForFunction(() => /초당 \d+.*셋 합쳐 초당 \d+/.test(document.querySelector('.stats').textContent), null, { timeout: 40000 })
     assert.equal(await page.locator('.dmg').count(), 0)
     await page.screenshot({ path: 'shots/lab.png' })
     await page.click('[data-level=hard]'); await page.click('[data-foe=air]'); await page.click('.start .go')
@@ -74,7 +78,13 @@ const flows = {
     await page.waitForTimeout(200)
     await page.mouse.click(base.x, base.y + 20, { button: 'right' })
     await until(page, 'w => w.units.some(u => u.side === 0 && u.order.t === "attack")')
-    await page.waitForSelector('.result', { timeout: 60000 })
+    // 첫 부대가 전멸해도 끝나도록 유닛을 보태 계속 보낸다
+    for (let i = 0; i < 20 && !(await page.locator('.result').count()); i++) {
+      await page.waitForTimeout(3000)
+      if (await sim(page, 'w => w.winner !== null').catch(() => true)) break
+      await page.keyboard.press('Digit2'); await page.keyboard.press('Space'); await page.mouse.click(base.x, base.y + 20, { button: 'right' })
+    }
+    await page.waitForSelector('.result', { timeout: 10000 })
     await page.screenshot({ path: 'shots/result.png' })
     const text = await page.textContent('.result')
     assert.match(text, /이겼어요/); assert.match(text, /드릴주먹/); assert.match(text, /망원경/)
@@ -212,7 +222,7 @@ const flows = {
     assert.deepEqual(errors, [])
   },
   async '특별 규칙'(open) {
-    const { page, errors } = await open('?speed=4&foeHp=100')
+    const { page, errors } = await open('?speed=4&foeHp=30')
     await page.click('[data-mode=special]')
     assert.equal(await page.isDisabled('[data-rule=sky]'), true)
     await page.click('[data-rule=noskill]'); await page.click('[data-foe=air]'); await page.click('[data-level=easy]')

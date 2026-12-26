@@ -9,7 +9,7 @@ const FLYER = { leg: 'dragonfly', body: 'herald', weapon: 'twin' }
 const move = (ids: number[], x: number, y: number): Command[] => [{ t: 'order', units: ids, order: { t: 'move', to: { x, y } } }]
 
 test('벽을 돌아가며 막힌 타일을 밟지 않는다', () => {
-  const w = world(), u = put(w, 0, SCOUT, { x: 24, y: 5 })
+  const w = world(), u = put(w, 0, { leg: 'biped', body: 'porter', weapon: 'twin' }, { x: 24, y: 5 })
   run(w, 1, move([u.id], 24, 12.5))
   for (let i = 0; i < 400; i++) { run(w, 1); expect(blockedAt(u.pos.x, u.pos.y)).toBe(false) }
   expect(dist(u.pos, { x: 24, y: 12.5 })).toBeLessThan(0.3)

@@ -1,3 +1,4 @@
+import { leapNow, planLeap } from './legs.ts'
 import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
 import { TICK, type Unit, type Vec, type World } from './world.ts'
 
@@ -6,7 +7,10 @@ const SPACING = 0.7
 const STALL_TIME = 1.5, STALL_MOVE = 0.5, NEAR_GOAL = 4
 
 export function goTo(w: World, u: Unit, to: Vec): void {
-  u.path = u.stats.air ? [clampToMap(w.map, to)] : findPath(w.map, u.pos, to)
+  const from = u.hop?.to ?? u.pos // 떠 있으면 내린 뒤의 길을 찾는다
+  u.leap = null
+  u.path = u.stats.air ? [clampToMap(w.map, to)] : findPath(w.map, from, to)
+  if (u.leg === 'hopper') planLeap(w, u, from)
 }
 
 /** 여러 기에 같은 목적지를 줄 때 나선으로 흩어 놓는 간격 */
@@ -16,12 +20,16 @@ export function spreadOffset(i: number): Vec {
   return { x: Math.cos(a) * r, y: Math.sin(a) * r }
 }
 
-export function advance(w: World, u: Unit): void {
-  if (w.time < u.rootedUntil || !u.path.length) return
+/** 봉쇄되거나 붙잡혀 움직일 수 없는지 */
+export const pinned = (w: World, u: Unit): boolean => w.time < u.rootedUntil || w.time < u.heldUntil
+
+/** 길을 따라 한 틱 걷는다. */
+export function walk(w: World, u: Unit): void {
+  if (pinned(w, u) || !u.path.length || leapNow(w, u)) return
   // 경유지를 정확히 밟을 필요는 없다. 다음 지점이 곧게 보이면 넘어간다.
-  while (u.path.length > 1 && !u.stats.air && clearLine(w.map, u.pos, u.path[1])) u.path.shift()
-  let left = (u.stats.speed / 25) * TICK
-  while (left > 0 && u.path.length) {
+  while (u.path.length > 1 && !u.stats.air && u.path[0] !== u.leap && clearLine(w.map, u.pos, u.path[1])) u.path.shift()
+  let left = (u.stats.speed / 25) * u.pace * TICK
+  while (left > 0 && u.path.length && u.path[0] !== u.leap) {
     const p = u.path[0], d = Math.hypot(p.x - u.pos.x, p.y - u.pos.y)
     if (d <= left) { u.pos = { ...p }; u.path.shift(); left -= d; continue }
     u.pos = { x: u.pos.x + ((p.x - u.pos.x) / d) * left, y: u.pos.y + ((p.y - u.pos.y) / d) * left }
@@ -46,13 +54,13 @@ function unjam(w: World, u: Unit): void {
 /** 같은 층(지상끼리, 공중끼리)의 유닛이 겹치지 않게 밀어낸다. */
 export function separate(w: World): void {
   const nudge = (u: Unit, dx: number, dy: number) => {
-    if (w.time < u.rootedUntil) return
+    if (pinned(w, u) || u.hop || u.dug || u.turretUntil) return
     const p = clampToMap(w.map, { x: u.pos.x + dx, y: u.pos.y + dy })
     if (u.stats.air || !isBlocked(w.map, p.x, p.y)) u.pos = p
   }
   for (let i = 0; i < w.units.length; i++) for (let j = i + 1; j < w.units.length; j++) {
     const a = w.units[i], b = w.units[j]
-    if (a.stats.air !== b.stats.air) continue
+    if (a.stats.air !== b.stats.air || a.hop || b.hop) continue
     let dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, d = Math.hypot(dx, dy)
     if (d >= SPACING) continue
     if (d < 1e-6) { const t = (a.id * 7 + b.id) % 6.28; dx = Math.cos(t); dy = Math.sin(t); d = 1 }

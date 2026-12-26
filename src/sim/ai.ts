@@ -1,10 +1,11 @@
 import { ENEMIES, type EnemyId, type Style } from '../data/enemies.ts'
 import { LEVELS, type Brain } from '../data/modes.ts'
+import { isTurret } from './bodies.ts'
 import { assemble, type UnitStats } from './assembly.ts'
 import { damage } from './damage.ts'
 import { costProblem, SKILLS } from './skills.ts'
 import { visibleEnemies } from './vision.ts'
-import { BASE_ARMOR, other, SP_LIMIT, TICK, WATT_MAX, type Command, type Side, type Unit, type Vec, type World } from './world.ts'
+import { BASE_ARMOR, other, SP_LIMIT, TICK, WATT_MAX, type Command, type Side, type Unit, type Vec, type World, seats } from './world.ts'
 
 const THINK = 0.5
 /** 이만큼(초) 지난 정찰 기록은 잊는다. */
@@ -14,9 +15,10 @@ const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** 지금까지 본 적을 상대로 와트당 얼마나 잘 싸울지. 상대 기지도 표적 하나로 친다. */
 function worth(s: UnitStats, foes: UnitStats[]): number {
-  const dps = (armor: number, air: boolean) => ((air ? s.hitsAir : s.hitsGround) ? (damage(s.attack, s.pierce, armor) / s.interval) * (s.splash ? 1.6 : 1) : 0)
+  const rate = (x: UnitStats) => (x.salvo * 3) / (x.interval + x.fastest * 2) // 속사포는 대체로 달아오른 채 싸운다
+  const dps = (armor: number, air: boolean) => ((air ? s.hitsAir : s.hitsGround) ? damage(s.attack, s.pierce, armor) * rate(s) * (s.splash ? 1.6 : 1) : 0)
   const deal = (dps(BASE_ARMOR, false) + foes.reduce((n, f) => n + dps(f.armor, f.air), 0)) / (foes.length + 1)
-  const take = foes.reduce((n, f) => n + ((s.air ? f.hitsAir : f.hitsGround) ? (damage(f.attack, f.pierce, s.armor) / f.interval) * (f.splash ? 1.6 : 1) : 0), 4) / (foes.length + 1)
+  const take = foes.reduce((n, f) => n + ((s.air ? f.hitsAir : f.hitsGround) ? damage(f.attack, f.pierce, s.armor) * rate(f) * (f.splash ? 1.6 : 1) : 0), 4) / (foes.length + 1)
   return Math.sqrt((deal * s.hp) / take) * (1 + s.range / 20) / s.watt
 }
 
@@ -41,7 +43,7 @@ export function createController(style: Style, side: Side, brain: Brain = LEVELS
     if (w.time + TICK / 2 < thinkAt) return []
     thinkAt = w.time + THINK
     const p = w.players[side], home = w.map.bases[side], goal = w.map.bases[other(side)]
-    const mine = w.units.filter(u => u.side === side), foes = visibleEnemies(w, side)
+    const mine = w.units.filter(u => u.side === side && !isTurret(u)), foes = visibleEnemies(w, side)
     const out: Command[] = [], skills = brain.skills && w.rules.skills
     const send = (us: Unit[], to: Vec) => { if (us.length) out.push({ t: 'order', units: us.map(u => u.id), order: { t: 'attackMove', to } }) }
     const flip = (v: Vec): Vec => (side === 0 ? v : { x: w.map.width - v.x, y: v.y })
@@ -53,7 +55,7 @@ export function createController(style: Style, side: Side, brain: Brain = LEVELS
     }
 
     // 생산
-    for (let n = mine.length; n < w.rules.unitCap; n++) {
+    for (let n = Math.ceil(seats(mine)); n < w.rules.unitCap; n++) {
       if (slot < 0) slot = choose(w)
       const build = p.deck[slot], r = build && assemble(build)
       if (!r || !r.ok || r.stats.watt > watt) break
@@ -64,7 +66,7 @@ export function createController(style: Style, side: Side, brain: Brain = LEVELS
 
     // 봉쇄: 교전 중 뭉친 적에게
     if (skills && w.time >= rootAt && watt >= SKILLS.root.watt && p.sp + SKILLS.root.sp <= SP_LIMIT) {
-      const hot = foes.find(f => foes.filter(g => gap(f.pos, g.pos) <= SKILLS.root.radius).length >= 3 && mine.filter(m => gap(m.pos, f.pos) < 9).length >= 3)
+      const hot = foes.find(f => seats(foes.filter(g => gap(f.pos, g.pos) <= SKILLS.root.radius)) >= 3 && seats(mine.filter(m => gap(m.pos, f.pos) < 9)) >= 3)
       if (hot) { out.push({ t: 'skill', skill: 'root', at: { ...hot.pos } }); watt -= SKILLS.root.watt; rootAt = w.time + 25 }
     }
     // 즉시 충전: 와트가 바닥났고 이미 쉬는 중이 아닐 때, SP의 절반까지만
@@ -86,7 +88,7 @@ export function createController(style: Style, side: Side, brain: Brain = LEVELS
     const threat = foes.filter(f => gap(f.pos, home) < 15).sort((a, b) => gap(a.pos, home) - gap(b.pos, home))[0]
     if (threat) send(idleHome.filter(u => u.order.t === 'idle'), threat.pos)
     // 첫 부대로 떠본 뒤, 범위 공격을 본 적이 없으면 더 크게 모아서 간다.
-    else if (idleHome.length >= wave + (brain.smart && !wary && waves > 0 ? 3 : 0) && w.time >= brain.marchFrom) {
+    else if (seats(idleHome) >= wave + (brain.smart && !wary && waves > 0 ? 3 : 0) && w.time >= brain.marchFrom) {
       const via = style.via?.length ? [flip(style.via[waves % style.via.length])] : []
       const route = [...via, goal]
       waves++

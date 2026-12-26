@@ -1,6 +1,6 @@
 import { ENEMIES, type EnemyId } from '../data/enemies.ts'
 import { assemble, type Build } from './assembly.ts'
-import { spawnUnit, WATT_MAX, type Command, type Vec, type World } from './world.ts'
+import { spawnBuild, WATT_MAX, type Command, type Vec, type World } from './world.ts'
 
 const FIRST = 25, EVERY = 50, REST = 12, BONUS = 100, FOE_CAP = 30
 /** 나오는 곳을 바꿔 한자리만 막고 설 수 없게 한다. */
@@ -43,12 +43,13 @@ export function createSurvival(w: World, scale: number): (w: World) => Command[]
     const tough = 1 + Math.max(0, n - 10) * 0.06
     const put = (slot: number, boss: boolean): boolean => {
       const r = assemble(WAVE_POOL[slot])
-      if (!r.ok || room <= 0) return false
-      const u = spawnUnit(w, 1, slot, WAVE_POOL[slot], { x: at.x - w.rng() * 3, y: at.y + (w.rng() - 0.5) * 5 })!
+      if (!r.ok || room < r.stats.count) return false
+      for (const u of spawnBuild(w, 1, slot, WAVE_POOL[slot], { x: at.x - w.rng() * 3, y: at.y + (w.rng() - 0.5) * 5 })) {
       u.stats = { ...u.stats, hp: u.stats.hp * tough * (boss ? 2.2 : 1), attack: u.stats.attack * (boss ? 1.3 : 1) }
       u.hp = u.stats.hp; u.boss = boss
       waveOf.set(u.id, n)
-      budget -= r.stats.watt * (boss ? 1.5 : 1); room--
+      }
+      budget -= r.stats.watt * (boss ? 1.5 : 1); room -= r.stats.count
       return true
     }
     if (n % 5 === 0) put(WAVE_POOL.length - BOSSES.length + ((n / 5 - 1) % BOSSES.length), true)

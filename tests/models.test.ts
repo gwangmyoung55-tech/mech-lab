@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { afterEach, expect, test, vi } from 'vitest'
 import { buildMech, SIDE_COLOR } from '../src/render/mech.ts'
-import { UnitView } from '../src/render/unitView.ts'
+import { isShared, UnitView } from '../src/render/unitView.ts'
 import { clearPartModels, loadPartModels, setPartModel } from '../src/render/models.ts'
 
 afterEach(() => { clearPartModels(); vi.restoreAllMocks() })
@@ -174,15 +174,35 @@ test('무기 모델에 gun 그룹이 있으면 그 부분만 제 축으로 움�
   expect(still).toHaveLength(1)
   expect(box(still[0]).max.x).toBeCloseTo(0.32); expect(box(still[0]).min.x).toBeCloseTo(-0.32)
 })
-test('한 덩어리로 움직이는 어깨 무기와 탑 무기도 gun 그룹의 자리를 지킨다', () => {
+test('쌍발포는 두 포가 따로 움직이고, 탑 무기는 한 덩어리로 움직인다', () => {
   setPartModel('twin', gunModel(0.02, 0.1)); setPartModel('sniper', gunModel(0, 0.1))
-  const twin = buildMech({ leg: 'biped', body: 'porter', weapon: 'twin' }, 0).getObjectByName('gunA')!
-  expect(custom(twin)).toHaveLength(1)
-  expect(box(twin).max.x).toBeCloseTo(0.46); expect(box(twin).min.x).toBeCloseTo(-0.46)
-  expect(box(twin).min.y).toBeCloseTo(0.66 + 0.44 + 0.1)
+  const upper = buildMech({ leg: 'biped', body: 'porter', weapon: 'twin' }, 0).getObjectByName('upper')!
+  const a = upper.children.find(c => c.name === 'gunA')!, b = upper.children.find(c => c.name === 'gunB')!
+  expect(custom(a)).toHaveLength(1); expect(custom(b)).toHaveLength(1)
+  expect(box(a).max.x).toBeCloseTo(0.46); expect(box(b).min.x).toBeCloseTo(-0.46)
+  expect(box(a).min.y).toBeCloseTo(0.66 + 0.44 + 0.1)
   const sniper = buildMech({ leg: 'biped', body: 'granary', weapon: 'sniper' }, 0).getObjectByName('gunA')!
   expect(custom(sniper)).toHaveLength(1)
   expect(box(sniper).min.y).toBeCloseTo(0.66 + 0.56 + 0.1)
+})
+test('직접 만든 속사포도 총열만 달아올랐다가 제 색으로 돌아온다', () => {
+  setPartModel('sentry', block()); setPartModel('rapid', gunModel(0.1, 0))
+  const v = new UnitView({ leg: 'biped', body: 'sentry', weapon: 'rapid' }, 0, { x: 5, y: 5 }), of = (n: string) => v.mech.getObjectByName('upper')!.children.filter(c => c.name.startsWith(n)).flatMap(custom).map(m => m.material)
+  const gun = of('gun'), torso = of('torso')
+  v.heat = 1; v.update(0.01, 1, 10)
+  expect(of('gun').every((m, i) => m !== gun[i] && isShared(m))).toBe(true); expect(of('torso')).toEqual(torso)
+  v.heat = 0; v.update(0.01, 1, 10.1); expect(of('gun')).toEqual(gun)
+})
+test('같은 자리에 붙는 보조 부품 둘은 나란히 놓여 겹치지 않는다', () => {
+  for (const id of ['amp', 'saver']) setPartModel(id, block(id, id === 'amp' ? RED : 0x00ff00))
+  const torso = custom(buildMech({ body: 'porter', support: 'amp', support2: 'saver' }, 0))[0], one = custom(buildMech({ body: 'porter', support: 'amp' }, 0))[0]
+  const width = (m: THREE.Mesh) => { const b = box(m); return b.max.x - b.min.x }
+  expect(width(torso)).toBeCloseTo(width(one) + 0.34)
+})
+test('장사의 보조 부품 둘은 직접 만든 모델도 모두 붙는다', () => {
+  setPartModel('amp', block('amp', RED)); setPartModel('plate', block('plate', 0x00ff00))
+  const seen = custom(buildMech({ body: 'porter', support: 'amp', support2: 'plate' }, 0)).flatMap(m => colorsOf(m))
+  expect(seen).toContain(RED); expect(seen).toContain(0x00ff00)
 })
 test('함께 움직이는 부품은 색이 달라도 한 메시로 그린다', () => {
   setPartModel('sentry', block('armor', RED)); setPartModel('saver', block('frame', 0x00ff00)); setPartModel('rapid', gunModel(0.1, 0))

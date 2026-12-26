@@ -10,6 +10,14 @@ export type Motion = {
   /** 마지막으로 쏜 뒤 지난 시간(초) */
   sinceShot: number
   shots: number
+  /** 쌍발포가 다른 적을 겨눌 때 두 포신(+x쪽, −x쪽)이 몸통에서 돌아간 각도 */
+  yaw?: [number, number]
+  /** 메뚜기가 뛴 정도 0–1. 땅에 있으면 0 */
+  hop?: number
+  /** 내려앉은 정도 0–1. 박힌 꽃게와 막 착지한 메뚜기 */
+  dug?: number
+  /** 무한궤도의 웅크림(−1)과 돌진(+1) */
+  rush?: number
 }
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
@@ -24,6 +32,13 @@ export const kick = (since: number, length: number): number => {
   return k < 0 || k >= 1 ? 0 : k < 0.12 ? k / 0.12 : (1 - (k - 0.12) / 0.88) ** 2
 }
 
+const GRIP = 1.2
+/** 무기가 움직인 정도 0–1. 드릴은 다음 타격까지 박힌 채로 버틴다. */
+export const drive = (weapon: string, since: number): number => {
+  const k = kick(since, RECOIL[weapon])
+  return weapon === 'drill' && since > 0.05 && since < GRIP ? Math.max(k, Math.min(0.7, (GRIP - since) * 3)) : k
+}
+
 const { sin, cos, abs, max, PI } = Math
 type Part = THREE.Object3D | undefined
 
@@ -32,6 +47,13 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
   const swing = (p: Part, angle: number, lift = 0) => { if (p) { p.rotation.x = angle; p.position.y += lift } }
   const flap = (angle: number) => { if (wa) wa.rotation.z = angle; if (wb) wb.rotation.z = -angle }
   if (leg === 'hopper') {
+    if (m.hop) { // 힘껏 차고, 접고, 앞으로 내민다
+      swing(a, cos(m.hop * PI) * 0.9)
+      if (a) a.scale.y = 1 + abs(cos(m.hop * PI)) * 0.25
+      return { y: 0, pitch: cos(m.hop * PI) * -0.3, roll: 0 }
+    }
+    if (m.dug && a) a.scale.y = 1 - m.dug * 0.35
+    if (m.dug) return { y: -m.dug * 0.22, pitch: 0.15 * m.dug, roll: 0 }
     const t = m.walk * 3.4, up = abs(sin(t)), y = up * 0.2 * s
     swing(a, sin(2 * t) * 0.5 * s) // 뛰어오를 때 뒤로 차고 내려올 때 앞으로 내민다
     if (a) a.scale.y = 1 + (up - 0.5) * 0.24 * s // 땅에서 움츠리고 공중에서 뻗는다
@@ -45,10 +67,12 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
   if (leg === 'crab') {
     const t = m.walk * 12
     for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z -= f * sin(t) * 0.13 * s; g.position.y += max(0, -f * cos(t)) * 0.08 * s }
-    return { y: 0, pitch: 0, roll: sin(t) * 0.015 * s }
+    const dug = m.dug ?? 0
+    for (const g of [a, b]) if (g) g.scale.x = 1 + dug * 0.42 // 다리를 벌리며 땅에 박는다
+    return { y: -dug * 0.25, pitch: 0, roll: sin(t) * 0.015 * s }
   }
   if (leg === 'track') {
-    return { y: (sin(m.walk * 38) * 0.012 + sin(m.walk * 23) * 0.008) * s, pitch: -m.lean * 0.16, roll: sin(m.walk * 9) * 0.012 * s }
+    return { y: (sin(m.walk * 38) * 0.012 + sin(m.walk * 23) * 0.008) * s, pitch: -m.lean * 0.16 * (1 - abs(m.rush ?? 0)) + (m.rush ?? 0) * 0.17, roll: sin(m.walk * 9) * 0.012 * s }
   }
   if (leg === 'dragonfly') {
     flap(sin(time * 62) * 0.55)
@@ -75,18 +99,18 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
     if (upper) { upper.position.y += b.y + (1 - m.stride) * sin(time * 2.2) * 0.008; upper.rotation.x = b.pitch; upper.rotation.z = b.roll }
   }
   if (!upper || !weapon) return
-  const k = kick(m.sinceShot, RECOIL[weapon])
-  if (k === 0) return
+  const k = drive(weapon, m.sinceShot), yaw = m.yaw ?? [0, 0]
+  if (k === 0 && !yaw[0] && !yaw[1]) return
   const a = upper.children.find(c => c.name === 'gunA'), b = upper.children.find(c => c.name === 'gunB')
   if (weapon === 'drill') {
-    // 여섯 모 드릴이 두 바퀴 돌고 제자리에 선다
-    for (const [g, dir] of [[a, 1], [b, -1]] as const) if (g) { g.position.z += k * 0.26; g.rotation.z = dir * (m.sinceShot / RECOIL.drill) * PI * 4 }
+    // 여섯 모 드릴이 네 바퀴 돌고 제자리에 선다
+    for (const [g, dir] of [[a, 1], [b, -1]] as const) if (g) { g.position.z += k * 0.48; g.rotation.z = dir * (m.sinceShot / GRIP) * PI * 8 }
     upper.rotation.x += k * 0.12
   } else if (weapon === 'rapid') {
     const g = m.shots % 2 ? a : b
     if (g) g.position.z -= k * 0.13
   } else if (weapon === 'twin') {
-    if (a) a.position.z -= k * 0.2
+    for (const [g, turn] of [[a, yaw[0]], [b, yaw[1]]] as const) if (g) { g.rotation.y = turn; g.position.x -= sin(turn) * k * 0.2; g.position.z -= cos(turn) * k * 0.2 }
     upper.rotation.x -= k * 0.06
   } else if (weapon === 'flak') {
     if (a) { a.rotation.x = -k * 0.35; a.position.y += k * 0.05 }

@@ -32,6 +32,7 @@ h1, h2, p { margin: 0; }
 .part { text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; padding: 7px 10px; }
 .part b { font-size: 15px; }
 .part small { color: var(--soft); font-size: 12.5px; grid-column: 1 / -1; line-height: 1.4; }
+.part strong { grid-column: 1 / -1; font-size: 14px; color: var(--ink); }
 .part i { font-style: normal; font-size: 12.5px; color: var(--soft); }
 .part[aria-pressed=true] { border-color: var(--ally); box-shadow: inset 0 0 0 1.5px var(--ally); }
 .part.clash i { color: var(--bad); }

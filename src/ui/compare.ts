@@ -1,9 +1,19 @@
-import { BODIES, LEGS, MOUNT_NAME, PARTS, WEAPONS } from '../data/parts.ts'
+import { BODIES, LEGS, MOUNT_NAME, PARTS, WEAPONS, type PartKind } from '../data/parts.ts'
 import { assemble, type Build, type UnitStats } from '../sim/assembly.ts'
 
 type Draft = Partial<Build>
 export const weightOf = (d: Draft): number =>
-  (BODIES[d.body ?? '']?.weight ?? 0) + (WEAPONS[d.weapon ?? '']?.weight ?? 0) + (PARTS.support[d.support ?? '']?.weight ?? 0)
+  (BODIES[d.body ?? '']?.weight ?? 0) + (WEAPONS[d.weapon ?? '']?.weight ?? 0) + (PARTS.support[d.support ?? '']?.weight ?? 0) + (PARTS.support[d.support2 ?? '']?.weight ?? 0)
+
+/** 부품 하나를 골랐을 때의 조합. 단 보조 부품을 다시 고르면 떼고, 장사는 둘째 칸에 더 단다. */
+export function swap(d: Draft, kind: PartKind, id: string): Draft {
+  const { support, support2, ...rest } = d
+  const wear = (...ids: (string | undefined)[]): Draft => { const [a, b] = ids.filter(x => x !== undefined); return { ...rest, ...(a && { support: a }), ...(b && { support2: b }) } }
+  if (kind !== 'support') return { ...(kind === 'body' && id !== 'porter' ? wear(support) : d), [kind]: id }
+  if (id === support) return wear(support2)
+  if (id === support2) return wear(support)
+  return d.body === 'porter' && support ? wear(support, id) : wear(id)
+}
 
 /** 이 조합을 만들 수 없는 이유. 만들 수 있으면 null */
 export function problem(d: Draft): string | null {
@@ -36,7 +46,7 @@ export function compare(now: Draft, next: Draft): Row[] {
   const a = statsOf(now), b = statsOf(next)
   if (!b) return []
   return STATS.map(([key, label, max, low]) => {
-    const to = b[key] as number, from = a ? a[key] as number : null, delta = from === null ? 0 : Math.round((to - from) * 100) / 100
+    const of = (s: UnitStats) => (s[key] as number) * (key === 'attack' ? s.salvo * s.count : key === 'hp' ? s.count : 1), to = of(b), from = a ? of(a) : null, delta = from === null ? 0 : Math.round((to - from) * 100) / 100
     return { key, label, max, from, to, delta, good: delta === 0 ? null : delta > 0 !== !!low }
   })
 }

@@ -2,11 +2,17 @@ export type Mount = 'arm' | 'shoulder' | 'tower'
 export type PartKind = 'leg' | 'body' | 'weapon' | 'support'
 
 interface Base { name: string; watt: number; desc: string }
-export interface Leg extends Base { load: number; speed: number; hp: number; armor: number; attackBonus?: number; air?: boolean }
-export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number }
+export interface Leg extends Base { load: number; speed: number; hp: number; armor: number; attackBonus?: number; air?: boolean; trait: string }
+export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number; trait: string }
 export interface Weapon extends Base {
   mount: Mount; weight: number; attack: number; interval: number; minRange: number; range: number
   splash: number; pierce: number; hitsGround: boolean; hitsAir: boolean
+  /** 싸우는 모습. 부품 카드 첫 줄에 크게 쓴다. */
+  trait: string
+  /** 계속 쏘면 줄어드는 간격의 끝(초) */
+  fastest?: number
+  /** 한 번에 나가는 발수. 적이 여럿이면 나뉘어 날아간다. */
+  salvo?: number
 }
 export interface Support extends Base { weight: number; hp?: number; attackBonus?: number; sight?: number; armor?: number; speed?: number; range?: number
   /** 공격 간격에 더하는 비율. 음수면 빨리 쏜다 */
@@ -16,28 +22,65 @@ export interface Support extends Base { weight: number; hp?: number; attackBonus
 }
 
 export const LEGS: Record<string, Leg> = {
-  hopper: { name: '메뚜기', load: 45, watt: 60, speed: 100, hp: 40, armor: 0, desc: '싸고 빠른 다리' },
-  biped: { name: '두발이', load: 60, watt: 90, speed: 80, hp: 80, armor: 3, desc: '무난한 두 다리' },
-  crab: { name: '꽃게', load: 90, watt: 130, speed: 55, hp: 120, armor: 0, attackBonus: 0.1, desc: '느리지만 공격 +10%' },
-  track: { name: '무한궤도', load: 80, watt: 150, speed: 70, hp: 150, armor: 10, desc: '튼튼한 돌격용 다리' },
-  dragonfly: { name: '잠자리', load: 40, watt: 115, speed: 105, hp: 40, armor: 0, air: true, desc: '가볍고 빠른 비행체' },
-  beetle: { name: '풍뎅이', load: 65, watt: 210, speed: 80, hp: 90, armor: 3, air: true, desc: '많이 싣는 비행체' },
+  hopper: { name: '메뚜기', load: 45, watt: 60, speed: 100, hp: 40, armor: 0, trait: '장애물을 뛰어넘어요', desc: '싸고 빠른 다리' },
+  biped: { name: '두발이', load: 60, watt: 90, speed: 80, hp: 80, armor: 3, trait: '걸으면서 쏴요', desc: '무난한 두 다리' },
+  crab: { name: '꽃게', load: 90, watt: 130, speed: 55, hp: 120, armor: 0, attackBonus: 0.1, trait: '박히면 멀리 쏴요', desc: '느리지만 공격 +10%' },
+  track: { name: '무한궤도', load: 80, watt: 150, speed: 70, hp: 150, armor: 10, trait: '달려들어 밀어내요', desc: '튼튼한 돌격용 다리' },
+  dragonfly: { name: '잠자리', load: 40, watt: 115, speed: 105, hp: 40, armor: 0, air: true, trait: '쏘고 물러나요', desc: '가볍고 빠른 비행체' },
+  beetle: { name: '풍뎅이', load: 65, watt: 210, speed: 80, hp: 90, armor: 3, air: true, trait: '격추되면 떨어져 터져요', desc: '많이 싣는 비행체' },
 }
 export const BODIES: Record<string, Body> = {
-  sentry: { name: '보초', mount: 'arm', weight: 15, hp: 220, sight: 9, armor: 2, watt: 70, desc: '값싼 기본 몸통' },
-  shield: { name: '방패', mount: 'arm', weight: 35, hp: 520, sight: 7, armor: 14, watt: 190, desc: '가장 단단한 몸통' },
-  herald: { name: '전령', mount: 'shoulder', weight: 10, hp: 160, sight: 13, armor: 0, watt: 60, desc: '멀리 보는 정찰 몸통' },
-  porter: { name: '장사', mount: 'shoulder', weight: 25, hp: 380, sight: 8, armor: 6, watt: 130, desc: '균형 잡힌 몸통' },
-  watchtower: { name: '망루', mount: 'tower', weight: 10, hp: 180, sight: 10, armor: 0, watt: 80, desc: '포를 얹기 좋은 가벼운 몸통' },
-  granary: { name: '곳간', mount: 'tower', weight: 35, hp: 620, sight: 7, armor: 8, watt: 200, desc: '체력이 가장 높은 몸통' },
+  sentry: { name: '보초', mount: 'arm', weight: 15, hp: 220, sight: 9, armor: 2, watt: 70, trait: '둘이 한 조로 나와요', desc: '값싼 기본 몸통' },
+  shield: { name: '방패', mount: 'arm', weight: 35, hp: 520, sight: 7, armor: 14, watt: 190, trait: '뒤의 아군을 막아 줘요', desc: '가장 단단한 몸통' },
+  herald: { name: '전령', mount: 'shoulder', weight: 10, hp: 160, sight: 13, armor: 0, watt: 60, trait: '맞힌 적을 계속 보여 줘요', desc: '멀리 보는 정찰 몸통' },
+  porter: { name: '장사', mount: 'shoulder', weight: 25, hp: 380, sight: 8, armor: 6, watt: 130, trait: '보조 부품을 둘 달아요', desc: '균형 잡힌 몸통' },
+  watchtower: { name: '망루', mount: 'tower', weight: 10, hp: 180, sight: 10, armor: 0, watt: 80, trait: '부서져도 포탑으로 남아요', desc: '포를 얹기 좋은 가벼운 몸통' },
+  granary: { name: '곳간', mount: 'tower', weight: 35, hp: 620, sight: 7, armor: 8, watt: 200, trait: '다친 아군을 고쳐요', desc: '체력이 가장 높은 몸통' },
 }
 export const WEAPONS: Record<string, Weapon> = {
-  drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, desc: '붙어서 뚫는 돌격 무기' },
-  rapid: { name: '속사포', mount: 'arm', weight: 12, attack: 14, interval: 0.5, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, desc: '싸고 빠른 연사, 방어에 약함' },
-  twin: { name: '쌍발포', mount: 'shoulder', weight: 15, attack: 26, interval: 1, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 90, desc: '지상과 공중을 모두 상대' },
-  flak: { name: '대공미사일', mount: 'shoulder', weight: 15, attack: 40, interval: 1.2, minRange: 0, range: 9, splash: 1.5, hitsGround: false, hitsAir: true, pierce: 10, watt: 100, desc: '공중 전용 범위 공격' },
-  sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, desc: '시야보다 멀리 쏘는 한 방' },
-  mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 68, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, desc: '뭉친 지상 유닛을 공격' },
+  drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
+  rapid: { name: '속사포', mount: 'arm', weight: 12, attack: 14, interval: 0.6, fastest: 0.3, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, trait: '쏠수록 빨라져요', desc: '싸고 빠른 연사, 방어에 약함' },
+  twin: { name: '쌍발포', mount: 'shoulder', weight: 15, attack: 26, interval: 1, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 90, trait: '두 적을 따로 쏴요', desc: '지상과 공중을 모두 상대' },
+  flak: { name: '대공미사일', mount: 'shoulder', weight: 15, attack: 12, salvo: 4, interval: 1.2, minRange: 0, range: 9, splash: 0, hitsGround: false, hitsAir: true, pierce: 10, watt: 100, trait: '네 발이 갈라져 쫓아가요', desc: '공중 전용 유도 미사일' },
+  sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },
+  mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 60, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, trait: '떨어진 자리가 불타요', desc: '뭉친 지상 유닛을 공격' },
+}
+/** 부품 고유 행동의 수치. 거리는 칸, 시간은 초 */
+export const TRAITS = {
+  /** 드릴주먹이 붙잡는 시간 */
+  hold: 1,
+  /** 속사포가 한 발마다 줄이는 간격과, 이만큼 쉬면 식는 시간 */
+  heatStep: 0.05, heatRest: 1,
+  /** 쌍발포가 나눠 쏠 때 한 발의 공격력(함께 쏠 때의 배) */
+  split: 16 / 26,
+  /** 미사일이 표적을 잃으면 다시 찾는 거리와, 발마다 늦어지는 시간 */
+  seek: 3, stagger: 0.1,
+  /** 저격포가 꿰뚫는 줄의 반폭과 뒤쪽 피해(배) */
+  lineHalf: 0.4, lineDamage: 0.6,
+  /** 박격포 불의 반지름, 시간, 초당 피해 */
+  fireRadius: 1.5, fireTime: 3, fireDps: 10,
+  /** 메뚜기가 떠 있는 시간, 내린 뒤 못 쏘는 시간, 다음 점프까지, 뛰는 최대 거리, 이만큼 짧아져야 뛴다 */
+  hopTime: 0.6, hopRest: 0.5, hopEvery: 4, hopFar: 5, hopSaves: 0.7,
+  /** 두발이가 걸으며 쏠 때의 속도(배) */
+  strafe: 0.8,
+  /** 꽃게가 박히는 데와 뽑는 데 걸리는 시간, 박혔을 때의 사거리(배) */
+  digAfter: 1, digOut: 0.7, dugRange: 1.2,
+  /** 무한궤도의 돌진 거리, 웅크리는 시간, 속도(배), 피해, 미는 거리, 다음 돌진까지 */
+  dashNear: 3, dashFar: 6, dashWind: 0.25, dashSpeed: 2.2, dashDamage: 25, dashPush: 1.5, dashEvery: 8,
+  /** 잠자리가 물러나는 거리와 간격 */
+  sway: 1.2, swayEvery: 1,
+  /** 격추된 풍뎅이가 떨어지는 시간, 반지름, 피해 */
+  crashTime: 0.6, crashRadius: 1.5, crashDamage: 80,
+  /** 보초 한 기의 체력과 공격(배) */
+  twinPart: 0.6,
+  /** 방패가 지켜 주는 거리, 앞쪽 각도(도), 대신 받는 피해(배) */
+  guardReach: 2, guardArc: 120, guardPart: 0.7,
+  /** 전령의 표식이 남는 시간 */
+  markTime: 6,
+  /** 망루가 포탑으로 버티는 시간과 체력(배) */
+  turretTime: 6, turretHp: 0.3,
+  /** 곳간이 고치는 거리와 초당 회복 */
+  healReach: 4, healRate: 12,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },
@@ -46,7 +89,7 @@ export const SUPPORTS: Record<string, Support> = {
   scope: { name: '망원경', weight: 5, watt: 0, sight: 3, desc: '시야 +3' },
   repair: { name: '수리통', weight: 10, watt: 0, regen: 0.005, desc: '2초마다 체력 1% 회복' },
   fin: { name: '방어핀', weight: 5, watt: 20, armor: 5, desc: '방어 +5' },
-  dash: { name: '질주기', weight: 5, watt: 0, speed: 20, intervalBonus: 0.08, desc: '속도 +20, 대신 공격 간격 +8%' },
+  dash: { name: '질주기', weight: 5, watt: 0, speed: 20, hp: 60, intervalBonus: 0.04, desc: '속도 +20, 체력 +60, 대신 공격 간격 +4%' },
   overheat: { name: '과열기', weight: 10, watt: 20, intervalBonus: -0.2, speed: -15, desc: '공격 간격 -20%, 대신 속도 -15' },
   barrel: { name: '긴 포신', weight: 10, watt: 0, range: 3, hp: -40, desc: '사거리 +3, 대신 체력 -40' },
   kit: { name: '만능키트', weight: 15, watt: 40, hp: 60, attackBonus: 0.07, armor: 2, speed: 5, desc: '체력 +60, 공격 +7%, 방어 +2, 속도 +5' },

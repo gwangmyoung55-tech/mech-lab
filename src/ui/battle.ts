@@ -5,11 +5,11 @@ import { BattleScene } from '../render/battleScene.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { createMatch } from '../sim/match.ts'
 import { costProblem, SKILLS, skillProblem } from '../sim/skills.ts'
-import { isVisible, visibleEnemies } from '../sim/vision.ts'
+import { isTurret } from '../sim/bodies.ts'
+import { isVisible, spotted, visibleEnemies } from '../sim/vision.ts'
 import {
   baseId, hasBase, SP_LIMIT, step, WATT_MAX,
-  type Command, type Order, type SkillId, type Unit, type Vec, type World,
-} from '../sim/world.ts'
+  type Command, type Order, type SkillId, type Unit, type Vec, type World , unitsUsed } from '../sim/world.ts'
 import { hear, type Sound } from '../sound.ts'
 import { playEvents } from './battleSound.ts'
 import { roleOf } from './labels.ts'
@@ -60,7 +60,8 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   let aim: Aim | null = null, mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }, drag: { x: number; y: number } | null = null
   let toastTimer = 0, endTimer = 0, hudAt = 0, warnedAt = -99, waveSeen = 0, baseHpSeen = myFull, lastClick = { t: 0, slot: -1 }
 
-  const mine = (): Unit[] => w.units.filter(u => u.side === ME)
+  const mine = (): Unit[] => w.units.filter(u => u.side === ME && !isTurret(u))
+  const used = (): number => Math.ceil(unitsUsed(w, ME))
   const chosen = (): Unit[] => mine().filter(u => selected.has(u.id))
   const toast = (s: string) => {
     const t = $('.toast'); t.textContent = s; t.classList.add('on')
@@ -78,7 +79,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     const b = decks[0][slot]
     if (!b) return
     if (!usable(b)) return deny('이번 규칙에서는 공중 유닛만 만들 수 있어요.')
-    if (mine().length >= cap) return deny(`유닛은 ${cap}기까지 만들 수 있어요.`)
+    if (used() >= cap) return deny(`유닛은 ${cap}기까지 만들 수 있어요.`)
     if (w.players[ME].watt < costs[slot]) return deny('와트가 모자라요.')
     queue.push({ t: 'produce', slot }); sound.play('produce')
   }
@@ -221,7 +222,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const drawOverlay = () => {
     og.clearRect(0, 0, el.clientWidth, el.clientHeight)
     for (const u of w.units) {
-      if (u.side === FOE && !isVisible(w, ME, u.pos)) continue
+      if (u.side === FOE && !spotted(w, ME, u)) continue
       if (!u.boss && u.hp >= u.stats.hp && !selected.has(u.id)) continue
       const s = scene.screenOf(u, u.boss ? 2.2 : 1)
       if (s.behind) continue
@@ -248,7 +249,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     $('.watt .bar i').style.width = pct(p.watt / WATT_MAX)
     const rest = p.wattPausedUntil - w.time
     $('.watt span').textContent = rest > 0 ? `${Math.floor(p.watt)} · 충전 멈춤 ${Math.ceil(rest)}초` : `${Math.floor(p.watt)} / ${WATT_MAX}`
-    const count = mine().length
+    const count = used()
     for (const b of el.querySelectorAll<HTMLElement>('.make[data-slot]')) {
       const c = costs[Number(b.dataset.slot)]
       b.classList.toggle('ready', p.watt >= c && count < cap && usable(decks[0][Number(b.dataset.slot)]))
@@ -264,7 +265,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     for (let i = 0; i < blocked.length; i++) if (blocked[i]) mg.fillRect((i % W) * k, Math.floor(i / W) * k, k, k)
     bases.forEach((b, i) => { if (!hasBase(w, i as 0 | 1)) return; mg.fillStyle = i ? '#c9472e' : '#2f6db5'; mg.fillRect((b.x - 2) * k, (b.y - 2) * k, 4 * k, 4 * k) })
     for (const u of w.units) {
-      if (u.side === FOE && !isVisible(w, ME, u.pos)) continue
+      if (u.side === FOE && !spotted(w, ME, u)) continue
       mg.fillStyle = selected.has(u.id) ? '#fff' : u.side ? '#c9472e' : '#2f6db5'
       mg.beginPath(); mg.arc(u.pos.x * k, u.pos.y * k, 5.5, 0, 7); mg.fill()
     }
@@ -286,7 +287,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
         playEvents(sound, w, ME, { x: scene.focus.x, y: scene.focus.z }, scene.distance)
       }
       scroll(dt)
-      const alive = new Set(w.units.map(u => u.id))
+      const alive = new Set(mine().map(u => u.id))
       for (const id of selected) if (!alive.has(id)) selected.delete(id)
       const hp = w.players[ME].baseHp
       if (hp < baseHpSeen && w.time - warnedAt > 10) { warnedAt = w.time; toast('기지가 공격받고 있어요!'); sound.play('alarm') }

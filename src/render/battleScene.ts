@@ -1,18 +1,24 @@
 import * as THREE from 'three'
+import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
-import { isVisible } from '../sim/vision.ts'
-import { BASE_RADIUS, baseSight, hasBase, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
+import { heatOf } from '../sim/combat.ts'
+import { reach } from '../sim/legs.ts'
+import { isVisible, spotted } from '../sim/vision.ts'
+import { BASE_RADIUS, baseSight, hasBase, type Aim, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
 import { Effects } from './effects.ts'
 import { SIDE_COLOR } from './mech.ts'
 import { baseModel, blocks, paintGround } from './scenery.ts'
 import { AIR_Y, isShared, releaseUnits, UnitView } from './unitView.ts'
 
-type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number }
+type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number; mark: THREE.Mesh; beam: THREE.Mesh | null }
 /** 이보다 비싼 유닛이 부서지면 화면이 흔들린다. */
 const HEAVY = 400
 export type ScreenPoint = { x: number; y: number; behind: boolean }
 
 const ringGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2)
+/** 전령의 표식과 곳간의 광선. 모양과 재질은 모든 유닛이 함께 쓴다. */
+const markGeo = new THREE.ConeGeometry(0.16, 0.3, 4).rotateX(Math.PI), beamGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 6, 1, true).rotateX(Math.PI / 2)
+const markMat = new THREE.MeshBasicMaterial({ color: 0xffc62e }), beamMat = new THREE.MeshBasicMaterial({ color: 0x57e07a, transparent: true, opacity: 0.6, depthWrite: false })
 
 export class BattleScene {
   readonly canvas: HTMLCanvasElement
@@ -28,6 +34,7 @@ export class BattleScene {
   private bases: THREE.Group[] = []
   private baseHitAt = [-Infinity, -Infinity]
   private smokeAt = 0
+  private dropping: { id: number; unit: UnitView; at: number; spin: number }[] = []
   private fallen: { side: number; at: number; bursts: number }[] = []
   private fullHp: number[]
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -101,10 +108,10 @@ export class BattleScene {
     for (const u of this.w.units) {
       alive.add(u.id)
       const v = this.views.get(u.id)
-      if (v) v.unit.tick(u.pos); else this.addView(u, decks[u.side][u.slot]!)
+      if (v) { v.unit.sync(u, this.w.time); v.unit.heat = heatOf(this.w, u) } else this.addView(u, decks[u.side][u.slot]!)
     }
     for (const e of this.w.events) this.showEvent(e)
-    for (const [id, v] of this.views) if (!alive.has(id)) { this.scene.remove(v.unit.root); (v.ring.material as THREE.Material).dispose(); this.views.delete(id) }
+    for (const [id, v] of this.views) if (!alive.has(id)) { if (this.w.wrecks.some(f => f.id === id)) { this.drop(id, v.unit); v.ring.visible = false } else this.scene.remove(v.unit.root); if (v.beam) this.scene.remove(v.beam); (v.ring.material as THREE.Material).dispose(); this.views.delete(id) }
     if (this.w.winner !== null && !this.fallen.length) this.fallen = this.bases.flatMap((_, side) => (this.w.players[side].baseHp <= 0 ? [{ side, at: this.clock, bursts: 0 }] : []))
   }
 
@@ -112,16 +119,19 @@ export class BattleScene {
     const unit = new UnitView(b, u.side, u.pos, { size: u.boss ? 1.9 : 1 })
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }))
     ring.scale.setScalar(u.boss ? 1.2 : 0.62); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
-    unit.root.add(ring); this.scene.add(unit.root)
-    this.views.set(u.id, { unit, ring, dustAt: 0 })
+    const mark = new THREE.Mesh(markGeo, markMat); mark.name = 'model'; mark.visible = false
+    unit.root.add(ring, mark); this.scene.add(unit.root)
+    this.views.set(u.id, { unit, ring, dustAt: 0, mark, beam: null })
   }
 
   private see(p: Vec): boolean { return isVisible(this.w, this.side, p) }
+  /** 그 자리가 보이거나, 그 유닛에 표식이 붙어 있는지 */
+  private seeUnit(id: number | null, p: Vec): boolean { return (id !== null && !!this.views.get(id)?.unit.marked && this.views.get(id)!.unit.side !== this.side) || this.see(p) }
   /** 유닛이나 기지에서 맞는 자리. 화면에 보이는 위치를 따른다. */
   private bodyOf(id: number, pos: Vec, air: boolean): THREE.Vector3 {
     if (id < 0) return new THREE.Vector3(pos.x, 1.2, pos.y)
     const v = this.views.get(id)?.unit, p = v?.root.position, k = v?.size ?? 1
-    return new THREE.Vector3(p?.x ?? pos.x, air ? AIR_Y + 0.45 * k : 0.75 * k, p?.z ?? pos.y)
+    return new THREE.Vector3(p?.x ?? pos.x, (air ? AIR_Y + 0.45 * k : 0.75 * k) + (v?.lift ?? 0), p?.z ?? pos.y)
   }
   private onScreen(at: THREE.Vector3): boolean {
     const p = this.project(at.x, at.y, at.z)
@@ -132,46 +142,108 @@ export class BattleScene {
   private showEvent(e: SimEvent): void {
     if (e.t === 'shot') this.showShot(e)
     else if (e.t === 'hit') {
-      if (e.side !== this.side && !this.see(e.to)) return
+      if (e.side !== this.side && !this.seeUnit(e.target, e.to)) return
       const at = this.bodyOf(e.target, e.to, e.air), aim = Math.atan2(e.to.x - e.from.x, e.to.y - e.from.y)
       if (e.target < 0) { // 기지는 크니 쏜 쪽 벽면에 맞은 것으로 그린다
         at.x -= Math.sin(aim) * 1.3; at.z -= Math.cos(aim) * 1.3
         this.baseHitAt[e.side] = this.clock
       } else {
         at.x -= Math.sin(aim) * 0.25; at.z -= Math.cos(aim) * 0.25
-        this.views.get(e.target)?.unit.hit(e.from, this.clock, !e.bounced)
+        const unit = this.views.get(e.target)?.unit
+        unit?.hit(e.from, this.clock, !e.bounced)
+        if (e.weapon === 'drill' && unit?.size === 1) unit.hold(this.clock)
       }
       if (e.bounced) this.fx.bounce(at, aim)
       else if (e.weapon !== 'mortar' && e.weapon !== 'flak') this.fx.impact(at, aim, e.weapon) // 포탄은 터지는 효과가 따로 있다
     } else if (e.t === 'death') {
-      if (e.side !== this.side && !this.see(e.pos)) return
+      if (e.side !== this.side && !this.seeUnit(e.id, e.pos)) return
       const at = new THREE.Vector3(e.pos.x, e.air ? AIR_Y : 0.5, e.pos.y), boss = (this.views.get(e.id)?.unit.size ?? 1) > 1
       this.fx.explode(at, boss ? 1 : Math.max(0, Math.min(0.75, (e.watt - 150) / 500)), SIDE_COLOR[e.side])
       if (boss || e.watt >= HEAVY) this.shake(at, boss ? 0.8 : 0.5)
-    } else {
+    } else if (e.t === 'fire') this.fx.burn(new THREE.Vector3(e.pos.x, 0, e.pos.y), e.radius, e.time, () => this.see(e.pos))
+    else if (e.t === 'leg') this.showLeg(e)
+    else if (e.t === 'body') this.showBody(e)
+    else {
       if (e.side !== this.side && !this.see(e.at)) return
       const color = { charge: 0xe0a32e, refund: 0xe0a32e, recall: 0x7fc4ff, root: 0xb18cff }[e.skill]
       this.fx.pulse(new THREE.Vector3(e.at.x, 0.12, e.at.y), e.skill === 'charge' ? 3 : e.skill === 'refund' ? 1.2 : 4, color, 0.8)
     }
   }
+  private showBody(e: Extract<SimEvent, { t: 'body' }>): void {
+    const unit = this.views.get(e.id)?.unit
+    if (e.act === 'guard') unit?.block(e.from, this.clock)
+    if (e.side !== this.side && !this.seeUnit(e.id, e.pos)) return
+    const at = new THREE.Vector3(e.pos.x, 0.12, e.pos.y)
+    if (e.act === 'guard') this.fx.guard(this.bodyOf(e.id, e.pos, !!unit?.air), Math.atan2(e.from.x - e.pos.x, e.from.y - e.pos.y))
+    else if (e.act === 'mark') this.fx.pulse(at, 1.1, 0xffc62e, 0.6)
+    else { this.fx.explode(at.setY(0.4), 0.15, SIDE_COLOR[e.side]); this.fx.puff(at.clone().setY(0.1), 10) }
+  }
+  /** 머리 위 표식과, 곳간에서 고치는 유닛까지 이어지는 광선 */
+  private showLinks(u: Unit, v: View, dt: number): void {
+    v.mark.visible = v.unit.marked // 내 유닛에 붙었으면 상대가 보고 있다는 뜻이다
+    if (v.mark.visible) { v.mark.position.y = (u.stats.air ? AIR_Y : 0) + 1.65 * v.unit.size + Math.sin(this.clock * 5) * 0.06; v.mark.rotation.y = this.clock * 3 }
+    const t = u.healing === null ? undefined : this.views.get(u.healing)
+    if (!t || !v.unit.root.visible || !t.unit.root.visible) { if (v.beam) v.beam.visible = false; return }
+    if (!v.beam) { v.beam = new THREE.Mesh(beamGeo, beamMat); v.beam.name = 'model'; v.beam.renderOrder = 3; this.scene.add(v.beam) }
+    const a = this.bodyOf(u.id, u.pos, u.stats.air), b = this.bodyOf(u.healing!, u.pos, t.unit.air), k = 1 + Math.sin(this.clock * 14) * 0.3
+    v.beam.visible = true
+    v.beam.position.copy(a).lerp(b, 0.5); v.beam.lookAt(b); v.beam.scale.set(k, k, Math.max(0.01, a.distanceTo(b)))
+    this.fx.mend(b, dt)
+  }
+  private showLeg(e: Extract<SimEvent, { t: 'leg' }>): void {
+    const unit = this.views.get(e.id)?.unit
+    if (e.act === 'land') unit?.land(this.clock)
+    if (e.side !== this.side && !this.see(e.pos)) return
+    const at = new THREE.Vector3(e.pos.x, 0.1, e.pos.y)
+    if (e.act === 'crash') { this.fx.explode(at.setY(0.4), 0.7, SIDE_COLOR[e.side]); this.fx.pulse(at.clone().setY(0.12), TRAITS.crashRadius, 0xe0672e, 0.5); this.shake(at, 0.6) }
+    else if (e.act === 'ram') { this.fx.slam(at.setY(0.6), unit?.heading ?? 0); this.shake(at, 0.4) }
+    else this.fx.puff(at, e.act === 'land' ? 12 : e.act === 'dig' ? 14 : 7)
+  }
+  /** 격추된 풍뎅이는 연기를 끌며 떨어진다. */
+  private drop(id: number, unit: UnitView): void { unit.fall(); this.dropping.push({ id, unit, at: this.clock, spin: Math.random() < 0.5 ? 1 : -1 }); this.views.delete(id) }
+  private animateDrops(): void {
+    this.dropping = this.dropping.filter(d => {
+      const k = (this.clock - d.at) / TRAITS.crashTime, p = d.unit.root.position
+      if (k >= 1) { this.scene.remove(d.unit.root); return false }
+      d.unit.root.visible = this.see({ x: p.x, y: p.z }) || this.side === d.unit.side
+      d.unit.mech.position.y = (AIR_Y - 0.3) * (1 - k * k)
+      d.unit.mech.rotation.set(k * 0.9, d.spin * k * 5, d.spin * k * 0.6)
+      if (d.unit.root.visible) this.fx.smoulder(new THREE.Vector3(p.x, d.unit.mech.position.y + 0.4, p.z))
+      return true
+    })
+  }
+
   private showShot(e: Extract<SimEvent, { t: 'shot' }>): void {
-    const v = e.by === null ? undefined : this.views.get(e.by), aim = Math.atan2(e.to.x - e.from.x, e.to.y - e.from.y)
-    v?.unit.fire(aim, this.clock)
-    const from = e.side === this.side || this.see(e.from), to = e.side !== this.side || this.see(e.to)
-    if (!from && !to) return
+    const v = e.by === null ? undefined : this.views.get(e.by), toward = (to: Vec) => Math.atan2(to.x - e.from.x, to.y - e.from.y), aim = toward(e.to)
+    v?.unit.fire(aim, this.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
+    const from = e.side === this.side || this.seeUnit(e.by, e.from), shown = e.aims.map(a => from || e.side !== this.side || this.seeUnit(a.target, a.to))
+    if (!shown.includes(true)) return
     const points = v ? v.unit.muzzles() : [new THREE.Vector3(e.from.x + Math.sin(aim) * 1.2, 2.2, e.from.y + Math.cos(aim) * 1.2)]
-    if (from) this.fx.muzzle(points, aim, e.weapon)
-    const end = this.bodyOf(e.target, e.to, e.toAir)
-    if (!e.flight) { for (const p of points) this.fx.tracer(p, end, e.weapon); return }
-    // 표적이 사라지거나 소환되면 마지막으로 본 자리에 떨어진다
-    let lost = false
+    if (from) {
+      if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => this.fx.muzzle([points[i]], toward(a.to), e.weapon))
+      else this.fx.muzzle(points, aim, e.weapon)
+      if (v && v.unit.heat > 0.8) this.fx.steam(points[0])
+    }
+    e.aims.forEach((a, i) => {
+      if (!shown[i]) return
+      const end = this.bodyOf(a.target, a.to, a.air)
+      if (a.flight) return this.showShell(e, a, points[i % points.length], end, e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
+      if (e.weapon === 'sniper' && a.target >= 0 && v) { // 빛줄기는 표적을 지나 최대 사거리까지 뻗는다
+        const by = this.w.units.find(u => u.id === e.by), range = by ? reach(by) : 0, d = Math.hypot(a.to.x - e.from.x, a.to.y - e.from.y)
+        if (range > d) end.add(new THREE.Vector3(Math.sin(aim), 0, Math.cos(aim)).multiplyScalar(range - d))
+      }
+      for (const p of e.aims.length > 1 ? [points[i % points.length]] : points) this.fx.tracer(p, end, e.weapon)
+    })
+  }
+  /** 탄은 규칙이 정한 표적을 따라간다. 표적을 잃으면 마지막으로 본 자리에 떨어진다. */
+  private showShell(e: Extract<SimEvent, { t: 'shot' }>, a: Aim, from: THREE.Vector3, end: THREE.Vector3, side: number): void {
+    const shell = this.w.shells.find(s => s.id === a.shell)
     const target = () => {
-      const now = this.views.has(e.target) ? this.bodyOf(e.target, e.to, e.toAir) : null
-      if (e.target >= 0 && (!now || Math.hypot(now.x - end.x, now.z - end.z) > 2)) lost = true
-      if (now && !lost) end.copy(now)
+      const id = shell?.target ?? 0
+      if (id < 0 || this.views.has(id)) end.copy(this.bodyOf(id, a.to, a.air))
       return end
     }
-    this.fx.shell(points[0], target, e.weapon, e.flight, e.splash, at => { this.onBlast(e.weapon, { x: at.x, y: at.z }); if (e.weapon === 'mortar') this.shake(at, 0.35) })
+    this.fx.shell(from, target, e.weapon, a.flight, e.splash, at => { this.onBlast(e.weapon, { x: at.x, y: at.z }); if (e.weapon === 'mortar') this.shake(at, 0.35) }, side)
   }
 
   /** 기지의 떨림과 연기, 무너지는 연출 */
@@ -230,10 +302,11 @@ export class BattleScene {
     for (const u of this.w.units) {
       const v = this.views.get(u.id)
       if (!v) continue
-      v.unit.root.visible = u.side === this.side || this.see(u.pos)
+      v.unit.root.visible = u.side === this.side || spotted(this.w, this.side, u)
       v.unit.update(dt, alpha, this.clock)
-      if (v.unit.build.leg === 'track' && v.unit.stride > 0.4 && v.unit.root.visible && this.clock > v.dustAt) {
-        v.dustAt = this.clock + 0.09
+      if (v.unit.root.visible && v.unit.held(this.clock)) this.fx.grind(new THREE.Vector3(v.unit.root.position.x, 0.75, v.unit.root.position.z), dt)
+      if (v.unit.build.leg === 'track' && !u.turretUntil && v.unit.stride > 0.4 && v.unit.root.visible && this.clock > v.dustAt) {
+        v.dustAt = this.clock + (v.unit.rushing ? 0.02 : 0.09)
         const p = v.unit.root.position, h = v.unit.heading, s = Math.random() < 0.5 ? 0.32 : -0.32
         this.fx.dust(new THREE.Vector3(p.x - Math.sin(h) * 0.4 + Math.cos(h) * s, 0.1, p.z - Math.cos(h) * 0.4 - Math.sin(h) * s))
       }
@@ -241,6 +314,8 @@ export class BattleScene {
       v.ring.visible = rooted || selected.has(u.id)
       mat.color.setHex(rooted ? 0x9a6cf0 : 0xffffff)
     }
+    for (const u of this.w.units) { const v = this.views.get(u.id); if (v) this.showLinks(u, v, dt) }
+    this.animateDrops()
     this.animateBases()
     this.fx.update(dt)
     if (this.fx.shake > 0) {
@@ -276,7 +351,7 @@ export class BattleScene {
       const mat = m.material as THREE.MeshLambertMaterial
       mat.map?.dispose(); mat.dispose()
     })
-    releaseUnits(); ringGeo.dispose()
+    releaseUnits(); for (const x of [ringGeo, markGeo, beamGeo, markMat, beamMat]) x.dispose()
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove()
   }
 }

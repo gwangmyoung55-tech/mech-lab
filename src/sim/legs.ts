@@ -1,0 +1,173 @@
+import { TRAITS } from '../data/parts.ts'
+import type { Hit } from './combat.ts'
+import { damage } from './damage.ts'
+import { goTo, pinned, walk } from './movement.ts'
+import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
+import { BASE_RADIUS, TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
+
+type LegAct = Extract<SimEvent, { t: 'leg' }>['act']
+const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
+const toward = (a: Vec, b: Vec, far: number): Vec => { const d = gap(a, b) || 1; return { x: a.x + ((b.x - a.x) / d) * far, y: a.y + ((b.y - a.y) / d) * far } }
+const tell = (w: World, u: Unit, act: LegAct): void => { w.events.push({ t: 'leg', act, id: u.id, side: u.side, pos: { ...u.pos } }) }
+
+/** 지금 쏠 수 있는 최대 사거리. 박힌 꽃게는 더 멀리 쏜다. */
+export const reach = (u: Unit): number => u.stats.range * (u.dug ? TRAITS.dugRange : 1)
+
+/** 새 명령이나 소환으로 하던 행동을 그친다. 떠 있는 메뚜기는 내린 뒤에 따른다. */
+export function settle(u: Unit): void { u.dash = null; u.sway = null }
+
+// ── 메뚜기 ──────────────────────────────────────────
+
+const length = (from: Vec, path: Vec[]): number => path.reduce((n, p, i) => n + gap(i ? path[i - 1] : from, p), 0)
+/** 폭 0.6의 유닛이 설 수 있는 자리인지 */
+export const free = (w: World, p: Vec): boolean => ![[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([x, y]) => isBlocked(w.map, p.x + x, p.y + y))
+
+/** 바위를 넘는 편이 많이 짧으면 u.path를 뛰어넘는 길로 바꾸고, 내릴 곳을 u.leap에 적는다. */
+export function planLeap(w: World, u: Unit, from: Vec): void {
+  if (u.path.length < 2) return // 곧게 갈 수 있다
+  const goal = u.path[u.path.length - 1], total = gap(from, goal)
+  const wait = (Math.max(0, u.hopReady - w.time) * u.stats.speed) / 25
+  let edge = from, best = length(from, u.path) - TRAITS.hopSaves
+  for (let d = 0.2; d < total; d += 0.2) { const p = toward(from, goal, d); if (!clearLine(w.map, edge, p)) break; edge = p }
+  // 목적지 쪽으로 곧게, 아니면 바위에 수직으로 넘어 본다
+  for (const dir of [goal, { x: goal.x, y: edge.y }, { x: edge.x, y: goal.y }]) {
+    if (gap(edge, dir) < 0.5) continue
+    for (let d = 0.5, over = false; d <= TRAITS.hopFar; d += 0.25) {
+      const p = toward(edge, dir, d)
+      if (w.map.bases.some(b => gap(b, p) < BASE_RADIUS + 1)) break
+      if (!free(w, p)) { over = true; continue }
+      if (!over) continue
+      const rest = findPath(w.map, p, goal), cost = gap(from, edge) + d + length(p, rest) + wait
+      if (cost < best) { best = cost; u.leap = p; u.path = [...(gap(from, edge) > 0.1 ? [edge] : []), p, ...rest] }
+      break
+    }
+  }
+}
+
+/** 뛸 자리에 왔으면 뛰거나 기다린다. 걸으면 안 되면 true */
+export function leapNow(w: World, u: Unit): boolean {
+  if (u.leg === 'hopper' && !u.leap && u.hopReady > 0 && w.time >= u.hopReady) { // 다시 뛸 수 있게 되면 길을 새로 본다
+    u.hopReady = 0
+    if (u.path.length > 1) goTo(w, u, u.path[u.path.length - 1])
+  }
+  if (!u.leap || u.path[0] !== u.leap) return false
+  if (clearLine(w.map, u.pos, u.leap)) { u.leap = null; return false }
+  if (gap(u.pos, u.leap) > TRAITS.hopFar + 1) { goTo(w, u, u.path[u.path.length - 1]); return true }
+  if (w.time < u.hopReady) return true
+  u.hop = { from: { ...u.pos }, to: { ...u.leap }, at: w.time }
+  u.hopReady = w.time + TRAITS.hopEvery
+  u.quietUntil = w.time + TRAITS.hopTime + TRAITS.hopRest
+  u.path.shift(); u.leap = null
+  tell(w, u, 'hop')
+  return true
+}
+
+// ── 무한궤도 ────────────────────────────────────────
+
+/** 공격하러 가는 길에 알맞은 거리의 적이 있으면 돌진을 시작한다. foes는 보이는 지상 적 */
+export function tryDash(w: World, u: Unit, foes: Unit[]): boolean {
+  if (u.leg !== 'track' || u.stats.minRange > 0 || w.time < u.dashReady || pinned(w, u)) return false
+  const o = u.order
+  if (o.t !== 'attackMove' && o.t !== 'attack') return false
+  let t: Unit | null = null
+  for (const f of foes) if (!f.hop && (o.t !== 'attack' || f.id === o.target) && (!t || gap(u.pos, f.pos) < gap(u.pos, t.pos))) t = f
+  if (!t) return false
+  const d = gap(u.pos, t.pos)
+  if (d < TRAITS.dashNear || d > TRAITS.dashFar || !clearLine(w.map, u.pos, t.pos)) return false
+  u.dash = { target: t.id, go: w.time + TRAITS.dashWind, until: w.time + TRAITS.dashWind + 1.4 }
+  u.dashReady = w.time + TRAITS.dashEvery
+  tell(w, u, 'dash')
+  return true
+}
+
+function rush(w: World, u: Unit, hits: Hit[]): boolean {
+  const dash = u.dash!, t = w.units.find(x => x.id === dash.target)
+  if (!t || t.hop || pinned(w, u) || w.time > dash.until) { u.dash = null; return false }
+  if (w.time < dash.go) return true
+  const next = toward(u.pos, t.pos, Math.min(gap(u.pos, t.pos), (u.stats.speed / 25) * TRAITS.dashSpeed * TICK))
+  if (!clearLine(w.map, u.pos, next)) { u.dash = null; return false }
+  u.pos = next
+  if (gap(u.pos, t.pos) > 0.9) return true
+  const amount = damage(TRAITS.dashDamage, 0, t.stats.armor), dir = toward({ x: 0, y: 0 }, { x: t.pos.x - u.pos.x, y: t.pos.y - u.pos.y }, 1)
+  hits.push({ from: u.side, slot: u.slot, weapon: 'track', air: false, target: t, amount, origin: { ...u.pos }, bounced: false, shove: dir })
+  u.dash = null; u.repathAt = 0
+  tell(w, u, 'ram')
+  return true
+}
+
+/** 들이받힌 유닛을 민다. 큰 유닛과 박힌 꽃게, 떠 있는 메뚜기는 밀리지 않는다. */
+export function shove(u: Unit, dir: Vec): void {
+  if (!u.boss && !u.dug && !u.hop && !u.turretUntil) u.knock = { x: dir.x, y: dir.y, left: TRAITS.dashPush }
+}
+function slide(w: World, u: Unit): void {
+  const k = u.knock!, d = Math.min(k.left, 0.375), p = clampToMap(w.map, { x: u.pos.x + k.x * d, y: u.pos.y + k.y * d })
+  if (clearLine(w.map, u.pos, p)) { u.pos = p; k.left -= d } else k.left = 0
+  if (k.left > 1e-9) return
+  u.knock = null
+  if (u.path.length && !u.leap) goTo(w, u, u.path[u.path.length - 1])
+}
+
+// ── 잠자리 ──────────────────────────────────────────
+
+/** 쏜 뒤 사거리 안에서 뒤로 빠질 자리를 잡는다. away는 표적까지의 거리 */
+export function startSway(w: World, u: Unit, target: Vec, away: number): void {
+  if (u.leg !== 'dragonfly' || u.weapon === 'drill' || u.order.t === 'hold' || u.sway || w.time < u.swayReady) return
+  const room = Math.min(TRAITS.sway, reach(u) - away)
+  if (room < 0.2) return
+  u.sway = { home: { ...u.pos }, out: clampToMap(w.map, toward(u.pos, target, -room)), back: false }
+  u.swayReady = w.time + TRAITS.swayEvery
+}
+function drift(w: World, u: Unit): void {
+  const s = u.sway!, to = s.back ? s.home : s.out
+  if (pinned(w, u)) return
+  u.pos = toward(u.pos, to, Math.min(gap(u.pos, to), (u.stats.speed / 25) * TICK))
+  if (gap(u.pos, to) < 1e-6) { if (s.back) u.sway = null; else s.back = true }
+}
+
+// ── 풍뎅이 ──────────────────────────────────────────
+
+/** 격추된 풍뎅이가 땅에 닿으면 아래의 적 지상 유닛이 다친다. */
+export function crash(w: World, hits: Hit[]): void {
+  w.wrecks = w.wrecks.filter(f => {
+    if (w.time < f.at - 1e-9) return true
+    for (const v of w.units) if (v.side !== f.from && !v.stats.air && gap(v.pos, f.pos) <= TRAITS.crashRadius)
+      hits.push({ from: f.from, slot: f.slot, weapon: 'beetle', air: false, target: v, amount: damage(TRAITS.crashDamage, 0, v.stats.armor), origin: f.pos, bounced: false })
+    w.events.push({ t: 'leg', act: 'crash', id: f.id, side: f.from, pos: { ...f.pos } })
+    return false
+  })
+}
+
+// ── 한 틱 ───────────────────────────────────────────
+
+/** 뛰거나 돌진하는 중이면 그것만 한다. 그때는 true */
+export function busy(w: World, u: Unit, hits: Hit[]): boolean {
+  if (u.knock) slide(w, u)
+  if (u.hop) {
+    const { from, to, at } = u.hop, k = Math.min(1, (w.time - at) / TRAITS.hopTime + 1e-9)
+    u.pos = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }
+    if (k >= 1) { u.pos = { ...to }; u.hop = null; tell(w, u, 'land') }
+    return true
+  }
+  return u.dash !== null && rush(w, u, hits)
+}
+
+/** go는 이번 틱에 움직이려 하는지. 다리마다 걷고, 멈추고, 물러난다. */
+export function move(w: World, u: Unit, go: boolean): void {
+  if (u.turretUntil) return
+  if (go) u.sway = null
+  if (u.leg === 'crab') {
+    if (!go || !u.path.length) {
+      u.still += TICK; u.riseAt = 0
+      if (!u.dug && u.still >= TRAITS.digAfter - 1e-9) { u.dug = true; tell(w, u, 'dig') }
+      return
+    }
+    u.still = 0
+    if (u.dug) {
+      u.riseAt ||= w.time + TRAITS.digOut
+      if (w.time < u.riseAt - 1e-9) return
+      u.dug = false; u.riseAt = 0
+    }
+  }
+  if (go) walk(w, u)
+  else if (u.sway) drift(w, u)
+}

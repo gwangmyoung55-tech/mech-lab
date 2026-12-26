@@ -24,9 +24,9 @@ test('방어핀은 방어를 올린다', () => {
   expect(b.armor).toBeGreaterThan(a.armor)
   expect({ ...b, armor: a.armor, weight: a.weight, watt: a.watt }).toEqual(a)
 })
-test('질주기는 빨라지는 대신 느리게 쏜다', () => {
+test('질주기는 빨라지고 튼튼해지는 대신 느리게 쏜다', () => {
   const { a, b } = diff('dash')
-  expect(b.speed).toBeGreaterThan(a.speed); expect(b.interval).toBeGreaterThan(a.interval)
+  expect(b.speed).toBe(a.speed + 20); expect(b.hp).toBe(a.hp + 60); expect(b.interval).toBeCloseTo(a.interval * 1.04)
 })
 test('과열기는 빨리 쏘는 대신 느려진다', () => {
   const { a, b } = diff('overheat')
@@ -61,6 +61,21 @@ test('어떤 조합도 체력, 속도, 공격 간격이 0 이하가 되지 않�
     const r = assemble({ leg, body, weapon, support })
     if (r.ok) for (const k of ['hp', 'speed', 'interval', 'watt'] as const) expect(r.stats[k]).toBeGreaterThan(0)
   }
+})
+test('장사가 보조 부품 둘을 달면 장단점이 모두 더해진다', () => {
+  const a = stats(CRAB), b = stats({ ...CRAB, support: 'dash', support2: 'overheat' })
+  expect(b.speed).toBe(a.speed + 5); expect(b.interval).toBeCloseTo(a.interval * 0.84)
+  for (const leg in LEGS) for (const weapon of ['twin', 'flak']) for (const support in SUPPORTS) for (const support2 in SUPPORTS) {
+    const r = assemble({ leg, body: 'porter', weapon, support, support2 })
+    if (r.ok) for (const k of ['hp', 'speed', 'interval', 'watt'] as const) expect(r.stats[k]).toBeGreaterThan(0)
+  }
+})
+test('과열기는 속사포가 가장 빨라진 때의 간격도 줄인다', () => {
+  expect(stats({ leg: 'crab', body: 'sentry', weapon: 'rapid', support: 'overheat' }).fastest).toBeCloseTo(0.3 * 0.8)
+})
+test('포탑으로 남은 망루는 수리통으로 회복하지 않는다', () => {
+  const w = world(), u = put(w, 0, { leg: 'crab', body: 'watchtower', weapon: 'mortar', support: 'repair' }, { x: 10, y: 16 })
+  u.hp = 0; run(w, 1); const left = u.hp; run(w, 40); expect(u.hp).toBe(left)
 })
 test('새 부품은 지금 순서 뒤에 열리고, 모든 보조 부품을 얻을 수 있다', () => {
   expect(UNLOCK_ORDER.slice(-6).sort()).toEqual([...NEW].sort())
