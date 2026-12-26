@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
 import { isVisible } from '../sim/vision.ts'
-import { BASE_RADIUS, BASE_SIGHT, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
+import { BASE_RADIUS, BASE_SIGHT, hasBase, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
 import { buildMech, releaseMechs, SIDE_COLOR } from './mech.ts'
 
 const AIR_Y = 1.7, SCALE = 0.9
@@ -80,7 +80,8 @@ export class BattleScene {
     outside.position.set(W / 2, -0.15, H / 2)
     this.scene.add(ground, outside)
 
-    const inBase = (x: number, y: number) => bases.some(b => Math.abs(x + 0.5 - b.x) < BASE_RADIUS && Math.abs(y + 0.5 - b.y) < BASE_RADIUS)
+    const homes = bases.map((b, i) => ({ b, side: i as Side })).filter(h => hasBase(this.w, h.side))
+    const inBase = (x: number, y: number) => homes.some(({ b }) => Math.abs(x + 0.5 - b.x) < BASE_RADIUS && Math.abs(y + 0.5 - b.y) < BASE_RADIUS)
     const rocks: [number, number][] = []
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (blocked[y * W + x] && !inBase(x, y)) rocks.push([x, y])
     const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.56, 0.74, 1, 7), new THREE.MeshLambertMaterial({ flatShading: true }), rocks.length)
@@ -93,7 +94,7 @@ export class BattleScene {
     mesh.castShadow = mesh.receiveShadow = true
     this.scene.add(mesh)
 
-    bases.forEach((b, i) => {
+    homes.forEach(({ b, side: i }) => {
       const add = (geo: THREE.BufferGeometry, col: number, x: number, y: number, z: number) => {
         const o = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col, flatShading: true }))
         o.position.set(b.x + x, y, b.y + z); o.castShadow = o.receiveShadow = true; this.scene.add(o); return o
@@ -135,9 +136,9 @@ export class BattleScene {
 
   private addView(u: Unit, b: Build): void {
     const root = new THREE.Group(), mech = buildMech(b, u.side)
-    mech.scale.setScalar(SCALE)
+    mech.scale.setScalar(SCALE * (u.boss ? 1.9 : 1))
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }))
-    ring.scale.setScalar(0.62); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
+    ring.scale.setScalar(u.boss ? 1.2 : 0.62); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
     root.add(mech, ring); this.scene.add(root)
     const heading = u.side === 0 ? Math.PI / 2 : -Math.PI / 2
     this.views.set(u.id, { root, mech, ring, prev: { ...u.pos }, cur: { ...u.pos }, air: u.stats.air, heading, aim: heading, aimUntil: 0 })

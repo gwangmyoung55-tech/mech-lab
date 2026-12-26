@@ -23,6 +23,6 @@ const lab = (): void => show(() => mountLab(app, save, saved, battle, keep))
 const battle = (m: Match): void => show(() => mountBattle(app, save.deck, m, w => {
   const r = applyResult(save, m, w)
   if (r.save !== save) keep(r.save)
-  show(() => mountResult(app, w, m, r.unlocked, r.record, saved, lab, () => battle(m)))
+  show(() => mountResult(app, w, m, save.best[m.level], r.unlocked, r.record, saved, lab, () => battle(m)))
 }, lab, options()))
 lab()

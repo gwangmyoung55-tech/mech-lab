@@ -37,4 +37,9 @@ export type Rules = {
 export const DEFAULT_RULES: Rules = { income: [1, 1], unitCap: 20, sight: 1, skills: true, airOnly: false, foeBase: true }
 
 export type ModeId = 'siege' | 'survival' | 'special'
+export const MODES: Partial<Record<ModeId, { name: string; desc: string }>> = {
+  siege: { name: '기지전', desc: '상대 기지를 먼저 부수면 이겨요.' },
+  survival: { name: '버티기', desc: '점점 커지는 공격에서 기지를 지켜요. 5번째마다 큰 유닛이 와요. 5번째를 처음 막으면 부품 2개가 열려요.' },
+}
+export const MODE_IDS = Object.keys(MODES) as ModeId[]
 export type Match = { mode: ModeId; level: LevelId; enemy: EnemyId }

@@ -1,5 +1,5 @@
 import { ENEMIES, type EnemyId } from './data/enemies.ts'
-import { LEVEL_IDS, type LevelId, type Match } from './data/modes.ts'
+import { LEVEL_IDS, MODE_IDS, type LevelId, type Match } from './data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from './data/parts.ts'
 import { assemble, type Build } from './sim/assembly.ts'
 import { DECK_SIZE, type World } from './sim/world.ts'
@@ -8,6 +8,8 @@ export type Save = {
   v: 1; owned: string[]; deck: (Build | null)[]
   /** 상대별로 이긴 난이도 */
   stars: Record<EnemyId, LevelId[]>
+  /** 버티기에서 막아 낸 최고 횟수 */
+  best: Record<LevelId, number>
   /** 마지막에 고른 전투 */
   last: Match
 }
@@ -15,7 +17,7 @@ const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[]
 const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
-  v: 1, owned: [...STARTING_PARTS], stars: { air: [], sniper: [], swarm: [] },
+  v: 1, owned: [...STARTING_PARTS], stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 },
   last: { mode: 'siege', level: 'normal', enemy: 'air' },
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
@@ -40,7 +42,7 @@ const field = (x: unknown, key: string): unknown => (typeof x === 'object' && x 
 function cleanLast(x: unknown): Match {
   const base = defaultSave().last
   const one = <T extends string>(all: readonly T[], key: string, or: T): T => all.find(id => id === field(x, key)) ?? or
-  return { mode: one(['siege'] as const, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy) }
+  return { mode: one(MODE_IDS, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy) }
 }
 
 export function loadSave(s: Storage): Save {
@@ -54,7 +56,11 @@ export function loadSave(s: Storage): Save {
       const won = pick(LEVEL_IDS, field(field(x, 'stars'), id))
       return [id, old.includes(id) ? pick(LEVEL_IDS, [...won, 'normal']) : won]
     })) as Save['stars']
-    return { v: 1, owned, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, last: cleanLast(field(x, 'last')) }
+    const best = Object.fromEntries(LEVEL_IDS.map(id => {
+      const n = field(field(x, 'best'), id)
+      return [id, Number.isSafeInteger(n) && (n as number) > 0 ? n : 0]
+    })) as Save['best']
+    return { v: 1, owned, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }
@@ -74,11 +80,21 @@ export function writeSave(s: Storage, x: Save): boolean {
   try { s.setItem(KEY, JSON.stringify(x)); return true } catch { return false }
 }
 
+/** 버티기에서 부품을 주는 공격 번호 */
+export const REWARD_WAVE = 5
+
 /** 전투 결과를 저장에 반영한다. record는 새 기록인지. */
-export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'>): { save: Save; unlocked: string[]; record: boolean } {
+export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'> & Partial<Pick<World, 'survival'>>): { save: Save; unlocked: string[]; record: boolean } {
+  const locked = UNLOCK_ORDER.filter(id => !x.owned.includes(id))
+  if (w.survival) {
+    const { cleared } = w.survival
+    if (cleared <= x.best[m.level]) return { save: x, unlocked: [], record: false }
+    const unlocked = cleared >= REWARD_WAVE && Math.max(...Object.values(x.best)) < REWARD_WAVE ? locked.slice(0, 2) : []
+    return { save: { ...x, owned: [...x.owned, ...unlocked], best: { ...x.best, [m.level]: cleared } }, unlocked, record: true }
+  }
   if (w.winner !== 0) return { save: x, unlocked: [], record: false }
   const won = x.stars[m.enemy], bonus = m.level === 'hard' || m.level === 'nightmare' ? 1 : 0
-  const unlocked = UNLOCK_ORDER.filter(id => !x.owned.includes(id)).slice(0, (won.length ? 1 : 2) + bonus)
+  const unlocked = locked.slice(0, (won.length ? 1 : 2) + bonus)
   const stars = { ...x.stars, [m.enemy]: pick(LEVEL_IDS, [...won, m.level]) }
   return { save: { ...x, owned: [...x.owned, ...unlocked], stars }, unlocked, record: !won.includes(m.level) }
 }

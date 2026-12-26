@@ -2,6 +2,7 @@ import { DEFAULT_RULES, type Rules } from '../data/modes.ts'
 import { MAP, type GameMap } from '../data/map.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
 import { act, baseFire, canOrderAttack, resolveHits, seenTargets, type Hit } from './combat.ts'
+import type { Survival } from './survival.ts'
 import { useSkill } from './skills.ts'
 import { advance, goTo, separate, spreadOffset } from './movement.ts'
 
@@ -16,6 +17,8 @@ export type Unit = {
   id: number; side: Side; slot: number; weapon: string; pos: Vec; hp: number; stats: UnitStats
   order: Order; path: Vec[]; cooldown: number; rootedUntil: number
   repathAt: number
+  /** 버티기의 큰 유닛 */
+  boss: boolean
   /** 공격 이동 중 쫓고 있는 대상 id */
   chasing: number | null
   stall: { at: Vec; since: number; seen: number }
@@ -37,7 +40,10 @@ export type World = {
   time: number; units: Unit[]; players: [Player, Player]; map: GameMap
   /** 두 기지가 같은 순간에 부서지면 'draw' */
   winner: Side | 'draw' | null
-  events: SimEvent[]; rules: Rules; rng: () => number; nextId: number
+  events: SimEvent[]; rules: Rules
+  /** 버티기 진행 상황. 다른 모드에서는 null */
+  survival: Survival | null
+  rng: () => number; nextId: number
 }
 
 export const TICK = 0.05
@@ -55,6 +61,7 @@ export const BASE_INTERVAL = 0.5
 export const BASE_RANGE = 7
 
 export const wattRate = (w: World, side: Side): number => WATT_RATE * w.rules.income[side]
+export const hasBase = (w: World, side: Side): boolean => side === 0 || w.rules.foeBase
 export const other = (s: Side): Side => (s === 0 ? 1 : 0)
 export const baseId = (s: Side): number => -1 - s
 
@@ -72,11 +79,11 @@ function mulberry32(seed: number): () => number {
 export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: number, rules: Rules = DEFAULT_RULES): World {
   const player = (deck: (Build | null)[]): Player => ({
     deck, watt: WATT_START, wattPausedUntil: 0, sp: 0, baseHp: BASE_HP, baseCooldown: 0,
-    tally: { dealtBySlot: new Array<number>(DECK_SIZE).fill(0), takenFromWeapon: {}, lostToAir: 0 },
+    tally: { dealtBySlot: new Array<number>(Math.max(DECK_SIZE, deck.length)).fill(0), takenFromWeapon: {}, lostToAir: 0 },
   })
   return {
     time: 0, units: [], players: [player(decks[0]), player(decks[1])], map: MAP, winner: null,
-    events: [], rules, rng: mulberry32(seed), nextId: 1,
+    events: [], rules, survival: null, rng: mulberry32(seed), nextId: 1,
   }
 }
 
@@ -86,7 +93,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
   const u: Unit = {
     id: w.nextId++, side, slot, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: r.stats,
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0,
-    repathAt: 0, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
+    repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
   return u
@@ -148,7 +155,7 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
     if (u.chasing === null && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
   baseFire(w, 0, seen[0], hits)
-  baseFire(w, 1, seen[1], hits)
+  if (w.rules.foeBase) baseFire(w, 1, seen[1], hits)
   separate(w)
   resolveHits(w, hits)
 }

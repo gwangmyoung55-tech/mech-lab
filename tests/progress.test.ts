@@ -29,7 +29,7 @@ test.each([
   expect(loadSave(storage(raw))).toEqual(defaultSave())
 })
 test('저장한 내용을 그대로 읽는다', () => {
-  const st = storage(null), s: Save = { ...defaultSave(), owned: [...STARTING_PARTS, 'drill'], stars: { air: ['easy', 'hard'], sniper: [], swarm: ['normal'] }, last: { mode: 'siege', level: 'hard', enemy: 'swarm' } }
+  const st = storage(null), s: Save = { ...defaultSave(), owned: [...STARTING_PARTS, 'drill'], stars: { air: ['easy', 'hard'], sniper: [], swarm: ['normal'] }, best: { easy: 3, normal: 0, hard: 0, nightmare: 0 }, last: { mode: 'siege', level: 'hard', enemy: 'swarm' } }
   expect(writeSave(st, s)).toBe(true)
   expect(loadSave(st)).toEqual(s)
 })

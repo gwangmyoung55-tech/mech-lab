@@ -1,5 +1,5 @@
 import { ENEMIES, type EnemyId } from '../data/enemies.ts'
-import { LEVEL_IDS, LEVELS, type LevelId, type Match } from '../data/modes.ts'
+import { LEVEL_IDS, LEVELS, MODE_IDS, MODES, type LevelId, type Match, type ModeId } from '../data/modes.ts'
 import { BODIES, LEGS, MOUNT_NAME, PARTS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS, type PartKind } from '../data/parts.ts'
 import type { Save } from '../progress.ts'
 import { createPreview } from '../render/preview.ts'
@@ -71,12 +71,13 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart:
     $('.stats').innerHTML = `${html}${fired ? `<p>${fired}</p>` : ''}<button data-act="fire" ${r?.ok ? '' : 'disabled'}>시험 사격</button><button data-act="clear" style="margin-top:0" ${save.deck[slot] || Object.keys(draft).length ? '' : 'disabled'}>이 칸 비우기</button>`
   }
   const renderMatch = () => {
-    $('.pick').innerHTML = `<div class="seg" role="group" aria-label="난이도">${LEVEL_IDS.map(id => `<button data-level="${id}" aria-pressed="${id === match.level}">${LEVELS[id].name}</button>`).join('')}</div>`
-    $('.foes').innerHTML = IDS.map(id => {
+    const hold = match.mode === 'survival'
+    $('.pick').innerHTML = `<div class="seg" role="group" aria-label="모드">${MODE_IDS.map(id => `<button data-mode="${id}" aria-pressed="${id === match.mode}">${MODES[id]!.name}</button>`).join('')}</div><div class="seg" role="group" aria-label="난이도">${LEVEL_IDS.map(id => `<button data-level="${id}" aria-pressed="${id === match.level}">${LEVELS[id].name}</button>`).join('')}</div>`
+    $('.foes').innerHTML = hold ? `<div class="bests"><b>막아 낸 최고 기록</b>${LEVEL_IDS.map(id => `<span class="num">${LEVELS[id].name} <b>${save.best[id] ? `${save.best[id]}번` : '–'}</b></span>`).join('')}</div>` : IDS.map(id => {
       const won = save.stars[id], label = won.length ? `이긴 난이도: ${won.map(l => LEVELS[l].name).join(', ')}` : '아직 이긴 적 없음'
       return `<button class="foe" data-foe="${id}" aria-pressed="${id === match.enemy}"><b>${ENEMIES[id].name}</b><span class="stars" title="${label}" aria-label="${label}">${LEVEL_IDS.map(l => (won.includes(l) ? '★' : '☆')).join('')}</span><small>${ENEMIES[id].intro}</small></button>`
     }).join('')
-    $('.hint').textContent = LEVELS[match.level].desc
+    $('.hint').textContent = hold ? `${MODES.survival!.desc} ${LEVELS[match.level].name}에서는 공격 규모가 ${LEVELS[match.level].siege * 100}%예요.` : LEVELS[match.level].desc
   }
   const renderDeck = () => {
     $('.deck').innerHTML = save.deck.map((b, i) => {
@@ -115,6 +116,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, onStart:
       if (problem(draft) === null) { save.deck[slot] = { ...draft } as Build; saved = onChange(save) }
     } else if (d.slot) select(Number(d.slot))
     else if (d.foe) { match.enemy = d.foe as EnemyId; saved = onChange(save) }
+    else if (d.mode) { match.mode = d.mode as ModeId; saved = onChange(save) }
     else if (d.level) { match.level = d.level as LevelId; saved = onChange(save) }
     else if (d.act === 'clear') { save.deck[slot] = null; select(slot); saved = onChange(save) }
     else if (d.act === 'fire') {

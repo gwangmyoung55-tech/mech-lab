@@ -1,5 +1,5 @@
 import { ENEMIES } from '../data/enemies.ts'
-import { LEVELS, type Match } from '../data/modes.ts'
+import { LEVELS, MODES, type Match } from '../data/modes.ts'
 import { WEAPONS } from '../data/parts.ts'
 import { BattleScene } from '../render/battleScene.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
@@ -7,7 +7,7 @@ import { createMatch } from '../sim/match.ts'
 import { costProblem, SKILLS, skillProblem } from '../sim/skills.ts'
 import { isVisible, visibleEnemies } from '../sim/vision.ts'
 import {
-  BASE_HP, baseId, SP_LIMIT, step, WATT_MAX,
+  BASE_HP, baseId, hasBase, SP_LIMIT, step, WATT_MAX,
   type Command, type Order, type SkillId, type Unit, type Vec, type World,
 } from '../sim/world.ts'
 import { roleOf } from './labels.ts'
@@ -27,7 +27,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   w.players[FOE].baseHp = opt.foeHp
   root.innerHTML = `<div class="battle"><canvas class="overlay"></canvas>
     <div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div><div class="time"><span class="clock"></span><span class="lv">${level.name}</span></div>
-      <div class="foehp"><div class="hp"><b class="foehpn"></b><span>${foe.name} 기지</span></div><div class="bar"><i class="foehpi"></i></div></div></div>
+      ${w.survival ? '<div class="foehp waves"><b></b><span></span></div>' : `<div class="foehp"><div class="hp"><b class="foehpn"></b><span>${foe.name} 기지</span></div><div class="bar"><i class="foehpi"></i></div></div>`}</div>
     <button class="pausebtn" data-act="pause">일시정지</button><div class="toast" role="status"></div>
     <div class="hud num"><div class="map"><canvas width="384" height="256" aria-label="미니맵"></canvas></div>
       <div class="build"><div class="watt"><b>와트</b><div class="bar"><i></i></div><span></span></div><div class="deck"></div></div>
@@ -49,7 +49,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const selected = new Set<number>(), keys = new Set<string>()
   let queue: Command[] = [], paused = true, started = false, over = false, acc = 0, last = performance.now(), raf = 0
   let aim: Aim | null = null, mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }, drag: { x: number; y: number } | null = null
-  let toastTimer = 0, endTimer = 0, hudAt = 0, warnedAt = -99, baseHpSeen = BASE_HP, lastClick = { t: 0, slot: -1 }
+  let toastTimer = 0, endTimer = 0, hudAt = 0, warnedAt = -99, waveSeen = 0, baseHpSeen = BASE_HP, lastClick = { t: 0, slot: -1 }
 
   const mine = (): Unit[] => w.units.filter(u => u.side === ME)
   const chosen = (): Unit[] => mine().filter(u => selected.has(u.id))
@@ -89,10 +89,13 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const pause = () => {
     if (paused || over) return
     paused = true; keys.clear(); drag = null; setAim(null)
-    veil(`<h2>일시정지</h2>${HELP}<div class="actions"><button class="go" data-act="resume">계속하기</button><button data-act="quit">포기하고 조립실로</button></div>`)
+    veil(`<h2>일시정지</h2>${HELP}<div class="actions"><button class="go" data-act="resume">계속하기</button><button data-act="quit">${w.survival ? '여기서 끝내기' : '포기하고 조립실로'}</button></div>`)
   }
   const resume = () => { paused = false; started = true; acc = 0; last = performance.now(); el.querySelector('.veil')?.remove(); (document.activeElement as HTMLElement | null)?.blur() }
-  veil(`<h2>상대: ${foe.name} · ${level.name}</h2><p>${foe.intro} ${foe.tip}</p><p>${level.desc}</p><p>상대 기지는 맵 오른쪽 끝에 있어요. 먼저 부수면 이깁니다.</p>${HELP}<div class="actions"><button class="go" data-act="resume">시작</button><button data-act="quit">조립실로</button></div>`)
+  const brief = w.survival
+    ? `<h2>버티기 · ${level.name}</h2><p>${MODES.survival!.desc}</p><p>적은 동쪽, 북쪽, 남쪽에서 와요. 어디서 오는지는 화면 위에 미리 나와요. 하나 막을 때마다 와트 100을 받아요.</p>`
+    : `<h2>상대: ${foe.name} · ${level.name}</h2><p>${foe.intro} ${foe.tip}</p><p>${level.desc}</p><p>상대 기지는 맵 오른쪽 끝에 있어요. 먼저 부수면 이깁니다.</p>`
+  veil(`${brief}${HELP}<div class="actions"><button class="go" data-act="resume">시작</button><button data-act="quit">조립실로</button></div>`)
 
   // 마우스
   const at = (e: { clientX: number; clientY: number }) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
@@ -101,7 +104,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     for (const u of list) { const s = scene.screenOf(u), d = Math.hypot(s.x - p.x, s.y - p.y); if (!s.behind && d < bd) { best = u; bd = d } }
     return best
   }
-  const onFoeBase = (g: Vec | null): boolean => !!g && Math.hypot(g.x - w.map.bases[FOE].x, g.y - w.map.bases[FOE].y) < 2.6
+  const onFoeBase = (g: Vec | null): boolean => !!g && hasBase(w, FOE) && Math.hypot(g.x - w.map.bases[FOE].x, g.y - w.map.bases[FOE].y) < 2.6
   const down = (e: PointerEvent) => {
     if (paused || over) return
     const p = at(e), g = scene.groundAt(p.x, p.y)
@@ -149,7 +152,8 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     if (!b || b.disabled) return
     const d = b.dataset
     if (d.act === 'resume') return resume()
-    if (d.act === 'quit') return onQuit()
+    // 버티기는 그만둬도 막아 낸 만큼 기록한다.
+    if (d.act === 'quit') return w.survival && started ? onEnd(w) : onQuit()
     if (d.act === 'pause') return pause()
     b.blur()
     if (paused || over) return
@@ -206,10 +210,10 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     og.clearRect(0, 0, el.clientWidth, el.clientHeight)
     for (const u of w.units) {
       if (u.side === FOE && !isVisible(w, ME, u.pos)) continue
-      if (u.hp >= u.stats.hp && !selected.has(u.id)) continue
-      const s = scene.screenOf(u, 1)
+      if (!u.boss && u.hp >= u.stats.hp && !selected.has(u.id)) continue
+      const s = scene.screenOf(u, u.boss ? 2.2 : 1)
       if (s.behind) continue
-      const width = 34, k = Math.max(0, u.hp / u.stats.hp)
+      const width = u.boss ? 78 : 34, k = Math.max(0, u.hp / u.stats.hp)
       og.fillStyle = 'rgba(34,48,43,.75)'; og.fillRect(s.x - width / 2 - 1, s.y - 1, width + 2, 6)
       og.fillStyle = u.side === ME ? '#6fb0f2' : '#f0836d'; og.fillRect(s.x - width / 2, s.y, width * k, 4)
     }
@@ -221,8 +225,13 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   }
   const drawHud = () => {
     const p = w.players[ME], q = w.players[FOE], pct = (n: number) => `${Math.max(0, Math.min(100, n * 100))}%`
-    $('.myhp').style.width = pct(p.baseHp / BASE_HP); $('.foehpi').style.width = pct(q.baseHp / opt.foeHp)
-    $('.myhpn').textContent = String(Math.max(0, Math.ceil(p.baseHp))); $('.foehpn').textContent = String(Math.max(0, Math.ceil(q.baseHp)))
+    $('.myhp').style.width = pct(p.baseHp / BASE_HP)
+    $('.myhpn').textContent = String(Math.max(0, Math.ceil(p.baseHp)))
+    if (w.survival) {
+      const { wave, cleared, next, nextAt } = w.survival
+      $('.waves b').textContent = `${cleared}번 막음${wave > cleared ? ` · ${wave}번째 공격 중` : ''}`
+      $('.waves span').textContent = `다음 ${Math.max(0, Math.ceil(nextAt - w.time))}초 뒤: ${next.from}, ${next.name}${next.boss ? ' + 큰 유닛' : ''}`
+    } else { $('.foehpi').style.width = pct(q.baseHp / opt.foeHp); $('.foehpn').textContent = String(Math.max(0, Math.ceil(q.baseHp))) }
     $('.clock').textContent = clock(w.time)
     $('.watt .bar i').style.width = pct(p.watt / WATT_MAX)
     const rest = p.wattPausedUntil - w.time
@@ -241,7 +250,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     mg.fillStyle = '#c3c8a4'; mg.fillRect(0, 0, mini.width, mini.height)
     mg.fillStyle = '#7f8b72'
     for (let i = 0; i < blocked.length; i++) if (blocked[i]) mg.fillRect((i % W) * k, Math.floor(i / W) * k, k, k)
-    bases.forEach((b, i) => { mg.fillStyle = i ? '#c9472e' : '#2f6db5'; mg.fillRect((b.x - 2) * k, (b.y - 2) * k, 4 * k, 4 * k) })
+    bases.forEach((b, i) => { if (!hasBase(w, i as 0 | 1)) return; mg.fillStyle = i ? '#c9472e' : '#2f6db5'; mg.fillRect((b.x - 2) * k, (b.y - 2) * k, 4 * k, 4 * k) })
     for (const u of w.units) {
       if (u.side === FOE && !isVisible(w, ME, u.pos)) continue
       mg.fillStyle = selected.has(u.id) ? '#fff' : u.side ? '#c9472e' : '#2f6db5'
@@ -269,6 +278,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       const hp = w.players[ME].baseHp
       if (hp < baseHpSeen && w.time - warnedAt > 10) { warnedAt = w.time; toast('기지가 공격받고 있어요!') }
       baseHpSeen = hp
+      if (w.survival && w.survival.wave > waveSeen) { waveSeen = w.survival.wave; toast(`${waveSeen}번째 공격! ${w.survival.from}에서 ${w.survival.name}${waveSeen % 5 === 0 ? ', 큰 유닛도 함께' : ''} 와요.`) }
       if (w.winner !== null) {
         over = true; setAim(null); drag = null
         toast(w.winner === 'draw' ? '두 기지가 동시에 부서졌어요.' : w.winner === ME ? '상대 기지를 부쉈어요!' : '기지가 부서졌어요.')

@@ -4,7 +4,7 @@ import { damage } from './damage.ts'
 import { goTo } from './movement.ts'
 import { isVisible, visibleEnemies } from './vision.ts'
 import {
-  BASE_ARMOR, BASE_ATTACK, BASE_INTERVAL, BASE_RADIUS, BASE_RANGE, baseId, other, TICK,
+  BASE_ARMOR, BASE_ATTACK, BASE_INTERVAL, BASE_RADIUS, BASE_RANGE, baseId, hasBase, other, TICK,
   type Side, type Unit, type Vec, type World,
 } from './world.ts'
 
@@ -23,13 +23,13 @@ const inRange = (u: Unit, t: Target): boolean => { const d = gap(u, t); return d
 export function seenTargets(w: World, side: Side): Target[] {
   const foe = other(side), base = baseTarget(w, foe)
   const list = visibleEnemies(w, side).map(unitTarget)
-  if (isVisible(w, side, base.pos, BASE_RADIUS)) list.push(base)
+  if (hasBase(w, foe) && isVisible(w, side, base.pos, BASE_RADIUS)) list.push(base)
   return list
 }
 
 /** 공격 명령을 받아들일 수 있는지. 상대 기지는 위치가 알려져 있어 보이지 않아도 된다. */
 export function canOrderAttack(w: World, u: Unit, target: number): boolean {
-  if (target === baseId(other(u.side))) return canHit(u.stats, false)
+  if (target === baseId(other(u.side))) return hasBase(w, other(u.side)) && canHit(u.stats, false)
   const t = w.units.find(x => x.id === target)
   return !!t && t.side !== u.side && canHit(u.stats, t.stats.air) && isVisible(w, u.side, t.pos)
 }
