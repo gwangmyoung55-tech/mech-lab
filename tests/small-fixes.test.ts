@@ -6,7 +6,7 @@ import { skillProblem, useSkill } from '../src/sim/skills.ts'
 import type { Mesh, Object3D } from 'three'
 import { put, SCOUT, world } from './helpers.ts'
 
-const hit = (from: 0 | 1, amount: number) => ({ from, slot: 0, weapon: 'twin', air: false, target: null, amount, origin: { x: 0, y: 0 }, bounced: false })
+const hit = (from: 0 | 1, amount: number) => ({ from, base: 1 - from, slot: 0, weapon: 'twin', air: false, target: null, amount, origin: { x: 0, y: 0 }, bounced: false })
 
 test('두 기지가 같은 순간에 부서지면 비긴다', () => {
   for (const [a, b] of [[50, 50], [90, 20], [20, 90]]) {

@@ -23,7 +23,7 @@ test('장애물 안을 찍으면 가장 가까운 갈 수 있는 곳에서 끝�
 test('사방이 막힌 곳으로는 가장 가까운 바깥까지 간다', () => {
   const blocked = new Array(100).fill(false)
   for (const [x, y] of [[6,4],[7,4],[8,4],[6,5],[8,5],[6,6],[7,6],[8,6]]) blocked[y * 10 + x] = true
-  const p = findPath({ width: 10, height: 10, blocked, bases: MAP.bases }, { x: 1.5, y: 5.5 }, { x: 7.5, y: 5.5 })
+  const p = findPath({ ...MAP, width: 10, height: 10, blocked, bases: MAP.bases }, { x: 1.5, y: 5.5 }, { x: 7.5, y: 5.5 })
   expect(dist(p[p.length - 1], { x: 7.5, y: 5.5 })).toBeLessThan(2.3)
 })
 test('맵 밖을 찍어도 맵 안에 머문다', () => {

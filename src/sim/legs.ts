@@ -4,7 +4,7 @@ import { damage } from './damage.ts'
 import { goTo, pinned, walk } from './movement.ts'
 import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
 import { healthy, tempo, unbound } from './status.ts'
-import { BASE_RADIUS, other, TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
+import { BASE_RADIUS, nearestFoeBase, sideOf, TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type LegAct = Extract<SimEvent, { t: 'leg' }>['act']
 const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -90,7 +90,7 @@ function rush(w: World, u: Unit, hits: Hit[]): boolean {
   u.pos = next
   if (gap(u.pos, t.pos) > 0.9) return true
   const amount = damage(TRAITS.dashDamage, 0, t.stats.armor), dir = toward({ x: 0, y: 0 }, { x: t.pos.x - u.pos.x, y: t.pos.y - u.pos.y }, 1)
-  hits.push({ from: u.side, slot: u.slot, weapon: 'track', air: false, target: t, amount, origin: { ...u.pos }, bounced: false, shove: dir })
+  hits.push({ from: u.owner, slot: u.slot, weapon: 'track', air: false, target: t, amount, origin: { ...u.pos }, bounced: false, shove: dir })
   u.dash = null; u.repathAt = 0
   tell(w, u, 'ram')
   return true
@@ -167,7 +167,7 @@ export function shed(w: World): void {
     u.shed = true; u.heldUntil = 0
     tell(w, u, 'shed')
     if (pinned(w, u)) continue // 봉쇄나 기절에서는 꼬리만 남는다
-    const n = fooled.length, from = n ? { x: fooled.reduce((s, x) => s + x.pos.x, 0) / n, y: fooled.reduce((s, x) => s + x.pos.y, 0) / n } : w.map.bases[other(u.side)]
+    const n = fooled.length, from = n ? { x: fooled.reduce((s, x) => s + x.pos.x, 0) / n, y: fooled.reduce((s, x) => s + x.pos.y, 0) / n } : nearestFoeBase(w, u.side, u.pos)
     const back = Math.atan2(u.pos.y - from.y, u.pos.x - from.x)
     let best = back, far = -1
     for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) { // 막혀 있으면 가장 멀리 트인 쪽으로
@@ -185,9 +185,9 @@ export function shed(w: World): void {
 export function crash(w: World, hits: Hit[]): void {
   w.wrecks = w.wrecks.filter(f => {
     if (w.time < f.at - 1e-9) return true
-    for (const v of w.units) if (v.side !== f.from && !v.stats.air && gap(v.pos, f.pos) <= TRAITS.crashRadius)
+    for (const v of w.units) if (v.side !== sideOf(w, f.from) && !v.stats.air && gap(v.pos, f.pos) <= TRAITS.crashRadius)
       hits.push({ from: f.from, slot: f.slot, weapon: 'beetle', air: false, target: v, amount: damage(TRAITS.crashDamage, 0, v.stats.armor), origin: f.pos, bounced: false })
-    w.events.push({ t: 'leg', act: 'crash', id: f.id, side: f.from, pos: { ...f.pos } })
+    w.events.push({ t: 'leg', act: 'crash', id: f.id, side: sideOf(w, f.from), pos: { ...f.pos } })
     return false
   })
 }

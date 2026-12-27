@@ -12,9 +12,9 @@ const hold = (level: LevelId = 'normal'): Match => ({ mode: 'survival', level, e
 const start = (level?: LevelId, seed = 1) => createMatch(hold(level), deck(SCOUT), seed)
 /** 나온 적을 바로 없애며 진행하고, 공격마다 나온 유닛을 모은다. */
 const sweep = (level: LevelId, waves: number, seed = 1) => {
-  const { w, foe } = start(level, seed), log: { n: number; watt: number; boss: number; at: number; ys: number[]; name: string }[] = []
+  const { w, others } = start(level, seed), log: { n: number; watt: number; boss: number; at: number; ys: number[]; name: string }[] = []
   while (w.survival!.cleared < waves && w.time < 3000) {
-    const before = w.survival!.wave, c = foe(w), fresh = w.units.filter(u => u.side === 1)
+    const before = w.survival!.wave, c = others(w)[0], fresh = w.units.filter(u => u.side === 1)
     if (w.survival!.wave > before) log.push({ n: w.survival!.wave, at: w.time, name: w.survival!.name, boss: fresh.filter(u => u.boss).length, ys: fresh.map(u => u.pos.y), watt: fresh.reduce((s, u) => s + u.stats.watt, 0) })
     step(w, [[], c])
     w.units = w.units.filter(u => u.side === 0)
@@ -39,31 +39,31 @@ test('난이도가 높을수록 같은 공격이 크다', () => {
   for (let i = 1; i < total.length; i++) expect(total[i]).toBeGreaterThan(total[i - 1])
 })
 test('막지 못해도 다음 공격은 제때 온다', () => {
-  const { w, foe } = start()
+  const { w, others } = start()
   w.players[0].baseHp = 1e9
-  while (w.time < 25 + 50 * 2 + 5) { step(w, [[], foe(w)]); for (const u of w.units) u.hp = 1e6 }
+  while (w.time < 25 + 50 * 2 + 5) { step(w, [[], others(w)[0]]); for (const u of w.units) u.hp = 1e6 }
   expect(w.survival!.wave).toBe(3)
   expect(w.survival!.cleared).toBe(0)
   expect(w.units.filter(u => u.side === 1).length).toBeGreaterThan(0)
 })
 test('공격을 막아 낼 때마다 와트 100을 받는다', () => {
-  const { w, foe } = start()
-  while (w.survival!.wave < 1) step(w, [[], foe(w)])
+  const { w, others } = start()
+  while (w.survival!.wave < 1) step(w, [[], others(w)[0]])
   w.players[0].watt = 0; w.units = []
-  foe(w)
+  others(w)
   expect(w.survival!.cleared).toBe(1)
   expect(w.players[0].watt).toBe(100)
 })
 test('적은 내 기지까지 와서 부순다', () => {
-  const { w, foe } = start()
-  while (w.winner === null && w.time < 600) step(w, [[], foe(w)])
+  const { w, others } = start()
+  while (w.winner === null && w.time < 600) step(w, [[], others(w)[0]])
   expect(w.winner).toBe(1)
 })
 test('적이 너무 많이 쌓이지 않는다', () => {
-  const { w, foe } = start('nightmare')
+  const { w, others } = start('nightmare')
   w.players[0].baseHp = 1e12
   let most = 0
-  while (w.time < 900) { step(w, [[], foe(w)]); most = Math.max(most, w.units.length) }
+  while (w.time < 900) { step(w, [[], others(w)[0]]); most = Math.max(most, w.units.length) }
   expect(most).toBeLessThanOrEqual(30)
   expect(w.survival!.wave).toBeGreaterThan(10)
 })

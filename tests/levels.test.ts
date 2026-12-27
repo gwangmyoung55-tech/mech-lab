@@ -28,17 +28,17 @@ describe.each(IDS)('%s', id => {
     for (const s of ENEMIES[id].hard.cycle) expect(ENEMIES[id].hard.deck[s]).toBeTruthy()
   })
   test('쉬움은 90초 전에 쳐들어오지 않고 스킬을 쓰지 않는다', () => {
-    const { w, foe } = createMatch(siege(id, 'easy'), deck(SCOUT), 3)
-    play(w, foe, 89)
+    const { w, others } = createMatch(siege(id, 'easy'), deck(SCOUT), 3)
+    play(w, w => others(w)[0], 89)
     for (const u of w.units) expect(dist(u.pos, w.map.bases[1])).toBeLessThan(12)
-    play(w, foe, 120, c => expect(c.some(x => x.t === 'skill')).toBe(false))
+    play(w, w => others(w)[0], 120, c => expect(c.some(x => x.t === 'skill')).toBe(false))
     expect(w.units.some(u => dist(u.pos, w.map.bases[1]) > 14) || w.players[0].baseHp < 3000).toBe(true)
   })
   test('어려움도 보이지 않는 적에는 반응하지 않는다', () => {
     const log = (y: number) => {
-      const { w, foe } = createMatch(siege(id, 'hard'), deck(SCOUT), 5), out: Command[][] = []
+      const { w, others } = createMatch(siege(id, 'hard'), deck(SCOUT), 5), out: Command[][] = []
       put(w, 0, SCOUT, { x: 1, y })
-      play(w, foe, 10, c => out.push(c))
+      play(w, w => others(w)[0], 10, c => out.push(c))
       return JSON.stringify(out)
     }
     expect(log(2)).toBe(log(29))
@@ -48,11 +48,11 @@ test('어려움은 공중 유닛을 보면 공중을 쏘는 유닛을 더 만든
   const share = (leg: string) => {
     let air = 0, all = 0
     for (let seed = 1; seed <= 6; seed++) {
-      const { w, foe } = createMatch(siege('swarm', 'hard'), deck(SCOUT), seed)
+      const { w, others } = createMatch(siege('swarm', 'hard'), deck(SCOUT), seed)
       const b = { leg, body: 'porter', weapon: 'twin' }
       for (let i = 0; i < 4; i++) { const u = put(w, 0, b, { x: 34, y: 14 + i }); u.hp = 1e6; u.cooldown = 1e6 }
       w.players[1].watt = 1000
-      play(w, foe, 40, cs => { for (const c of cs) if (c.t === 'produce') { all++; const r = assemble(w.players[1].deck[c.slot]!); if (r.ok && r.stats.hitsAir) air++ } })
+      play(w, w => others(w)[0], 40, cs => { for (const c of cs) if (c.t === 'produce') { all++; const r = assemble(w.players[1].deck[c.slot]!); if (r.ok && r.stats.hitsAir) air++ } })
     }
     return air / all
   }
@@ -60,11 +60,11 @@ test('어려움은 공중 유닛을 보면 공중을 쏘는 유닛을 더 만든
 })
 test('어려움은 크게 다친 유닛을 물리고, 보통은 끝까지 싸운다', () => {
   const back = (level: LevelId) => {
-    const { w, foe } = createMatch(siege('swarm', level), deck(SCOUT), 1)
+    const { w, others } = createMatch(siege('swarm', level), deck(SCOUT), 1)
     const u = put(w, 1, ENEMIES.swarm.deck[0]!, { x: 24, y: 17 }), e = put(w, 0, SCOUT, { x: 17, y: 17 })
     e.cooldown = 1e6; e.hp = 1e6; u.hp = u.stats.hp * 0.3
     w.players[1].watt = 0
-    play(w, foe, 6)
+    play(w, w => others(w)[0], 6)
     return u.pos.x
   }
   expect(back('hard')).toBeGreaterThan(27)

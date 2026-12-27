@@ -4,7 +4,7 @@ import type { Hit } from './combat.ts'
 import { damage } from './damage.ts'
 import { free } from './legs.ts'
 import { spotted } from './vision.ts'
-import type { SimEvent, Unit, Vec, World } from './world.ts'
+import { sideOf, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type LegAct = Extract<SimEvent, { t: 'leg' }>['act']
 const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -16,16 +16,16 @@ const tell = (w: World, u: Unit, act: LegAct): void => { w.events.push({ t: 'leg
 export function bomb(w: World, hits: Hit[]): void {
   w.bombs = w.bombs.filter(b => {
     if (w.time < b.at - 1e-9) return true
-    for (const v of w.units) if (v.side !== b.from && !v.stats.air && !v.hop && gap(v.pos, b.pos) <= TRAITS.bombRadius)
+    for (const v of w.units) if (v.side !== sideOf(w, b.from) && !v.stats.air && !v.hop && gap(v.pos, b.pos) <= TRAITS.bombRadius)
       hits.push({ from: b.from, slot: b.slot, weapon: 'moth', air: true, target: v, amount: damage(TRAITS.bombDamage, 0, v.stats.armor), origin: b.pos, bounced: false })
-    w.events.push({ t: 'leg', act: 'boom', id: b.by, side: b.from, pos: { ...b.pos } })
+    w.events.push({ t: 'leg', act: 'boom', id: b.by, side: sideOf(w, b.from), pos: { ...b.pos } })
     return false
   })
   for (const u of w.units) {
     if (u.leg !== 'moth' || u.flewAt !== w.time || w.time < u.bombReady - 1e-9) continue
     if (!w.units.some(v => v.side !== u.side && !v.stats.air && !v.hop && gap(v.pos, u.pos) <= TRAITS.bombAim && spotted(w, u.side, v))) continue
     u.bombReady = w.time + TRAITS.bombEvery
-    w.bombs.push({ at: w.time + TRAITS.bombFall, from: u.side, slot: u.slot, by: u.id, pos: { ...u.pos } })
+    w.bombs.push({ at: w.time + TRAITS.bombFall, from: u.owner, slot: u.slot, by: u.id, pos: { ...u.pos } })
     if (u.body === 'goblin') expose(w, u)
     tell(w, u, 'bomb')
   }

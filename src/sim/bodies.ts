@@ -4,7 +4,7 @@ import type { Hit } from './combat.ts'
 import { free, settle } from './legs.ts'
 import { clampToMap } from './path.ts'
 import { veiled } from './vision.ts'
-import { other, spawnUnit, TICK, WATT_MAX, type SimEvent, type Unit, type Vec, type World } from './world.ts'
+import { spawnUnit, TICK, WATT_MAX, type Side, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type BodyAct = Extract<SimEvent, { t: 'body' }>['act']
 const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -36,9 +36,9 @@ export function guardOf(w: World, h: Hit): Unit | null {
 // ── 전령 ────────────────────────────────────────────
 
 /** 맞은 적에게 표식을 붙인다. 이미 붙어 있으면 시간만 늘린다. */
-export function mark(w: World, u: Unit): void {
+export function mark(w: World, u: Unit, by: Side): void {
   if (u.markedUntil <= w.time) tell(w, u, 'mark')
-  u.markedUntil = w.time + TRAITS.markTime
+  u.markedUntil = w.time + TRAITS.markTime; u.markedBy = by
 }
 
 // ── 망루 ────────────────────────────────────────────
@@ -125,7 +125,7 @@ const FALLS = new Set(['mortar', 'siege'])
 export function thorns(w: World, h: Hit, dealt: number): void {
   const t = h.target
   if (!t || t.body !== 'urchin' || dealt <= 0 || h.by === undefined || h.burn || FALLS.has(h.weapon) || gap(h.origin, t.pos) > TRAITS.thornReach + 1e-9) return
-  w.thorns.push({ id: h.by, from: t.side, slot: t.slot, air: t.stats.air, origin: { ...t.pos }, amount: dealt * TRAITS.thorn })
+  w.thorns.push({ id: h.by, from: t.owner, slot: t.slot, air: t.stats.air, origin: { ...t.pos }, amount: dealt * TRAITS.thorn })
   if (w.time - t.thornAt < 0.25 - 1e-9) return // 쉬지 않고 닿는 무기에 가시가 떨리지 않게 한다
   t.thornAt = w.time; tell(w, t, 'thorn', h.origin)
 }
@@ -173,13 +173,13 @@ export function cloak(w: World): void {
 /** 부서진 유닛의 고철을 가장 가까운 상대 고물상이 줍는다. 여럿이어도 한 번이다. */
 export function scrap(w: World, dead: Unit): void {
   if (dead.hive !== null) return
-  const side = other(dead.side), p = w.players[side]
   let best: Unit | null = null, near: number = TRAITS.scrapReach + 1e-9
-  for (const u of w.units) if (u.body === 'junker' && u.side === side && u.hp > 0 && gap(u.pos, dead.pos) <= near) { best = u; near = gap(u.pos, dead.pos) }
-  const amount = Math.min(TRAITS.scrapMost, dead.stats.watt * TRAITS.scrap, WATT_MAX - p.watt)
-  if (!best || amount < 0.5) return
+  for (const u of w.units) if (u.body === 'junker' && u.side !== dead.side && u.hp > 0 && gap(u.pos, dead.pos) <= near) { best = u; near = gap(u.pos, dead.pos) }
+  if (!best) return
+  const p = w.players[best.owner], amount = Math.min(TRAITS.scrapMost, dead.stats.watt * TRAITS.scrap, WATT_MAX - p.watt)
+  if (amount < 0.5 || p.out) return
   p.watt += amount
-  w.events.push({ t: 'scrap', id: best.id, side, pos: { ...best.pos }, from: { ...dead.pos }, amount })
+  w.events.push({ t: 'scrap', id: best.id, who: best.owner, side: best.side, pos: { ...best.pos }, from: { ...dead.pos }, amount })
 }
 
 // ── 벌통 ────────────────────────────────────────────
@@ -199,7 +199,7 @@ export function swarm(w: World): void {
   }
 }
 function launch(w: World, h: Unit, berth: number): void {
-  const d = spawnUnit(w, h.side, h.slot, { leg: 'dragonfly', body: 'herald', weapon: 'twin' }, h.pos)!
+  const d = spawnUnit(w, h.owner, h.slot, { leg: 'dragonfly', body: 'herald', weapon: 'twin' }, h.pos)!
   Object.assign(d, { leg: '', body: 'drone', weapon: 'drone', share: 0, hive: h.id, berth, hp: TRAITS.droneHp, cooldown: TRAITS.droneEvery * (0.3 + berth / 2) })
   d.stats = {
     weight: 0, load: 0, watt: 0, hp: TRAITS.droneHp, armor: 0, speed: TRAITS.droneSpeed, sight: TRAITS.droneSight * w.rules.sight, attack: TRAITS.droneAttack,

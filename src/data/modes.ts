@@ -1,4 +1,5 @@
 import type { EnemyId } from './enemies.ts'
+import type { MapId } from './map.ts'
 
 export type LevelId = 'easy' | 'normal' | 'hard' | 'nightmare'
 /** AI가 머리를 쓰는 정도 */
@@ -24,9 +25,9 @@ export const LEVELS: Record<LevelId, Level> = {
 }
 export const LEVEL_IDS = Object.keys(LEVELS) as LevelId[]
 
-/** 전투가 읽는 규칙표. 배열은 [내 진영, 상대 진영] */
+/** 전투가 읽는 규칙표. income는 지휘관마다 하나 */
 export type Rules = {
-  income: [number, number]
+  income: number[]
   unitCap: number
   sight: number
   skills: boolean
@@ -35,10 +36,12 @@ export type Rules = {
   baseHp: number
   /** 상대 기지가 있는지. 버티기에는 없다. */
   foeBase: boolean
+  /** 각개전투: 탈락, 순위, 사냥 보상, 마지막 결판 */
+  ffa: boolean
 }
-export const DEFAULT_RULES: Rules = { income: [1, 1], unitCap: 20, sight: 1, skills: true, airOnly: false, baseHp: 1, foeBase: true }
+export const DEFAULT_RULES: Rules = { income: [1, 1], unitCap: 20, sight: 1, skills: true, airOnly: false, baseHp: 1, foeBase: true, ffa: false }
 
-export type ModeId = 'siege' | 'survival' | 'special'
+export type ModeId = 'siege' | 'team' | 'ffa' | 'survival' | 'special'
 export type RuleId = 'sky' | 'rich' | 'fog' | 'small' | 'noskill'
 /** 특별 규칙. 양쪽에 똑같이 적용된다. */
 export const RULES: Record<RuleId, { name: string; desc: string; rules: Partial<Rules> }> = {
@@ -52,8 +55,23 @@ export const RULE_IDS = Object.keys(RULES) as RuleId[]
 
 export const MODES: Record<ModeId, { name: string; desc: string }> = {
   siege: { name: '기지전', desc: '상대 기지를 먼저 부수면 이겨요.' },
+  team: { name: '팀전', desc: '컴퓨터 동료와 한 팀이 되어 상대 팀의 기지를 모두 부수면 이겨요.' },
+  ffa: { name: '각개전투', desc: '모두가 적이에요. 마지막까지 기지가 남으면 1등이에요.' },
   survival: { name: '버티기', desc: '점점 커지는 공격에서 기지를 지켜요. 5번째마다 큰 유닛이 와요. 막아 낸 만큼 크레딧을 받아요.' },
   special: { name: '특별 규칙', desc: '규칙 하나를 바꿔 싸워요.' },
 }
 export const MODE_IDS = Object.keys(MODES) as ModeId[]
-export type Match = { mode: ModeId; level: LevelId; enemy: EnemyId; rule: RuleId }
+/** map과 seats는 팀전과 각개전투에서만 쓴다. seats는 나를 뺀 지휘관의 성격 */
+export type Match = { mode: ModeId; level: LevelId; enemy: EnemyId; rule: RuleId; map?: MapId; seats?: EnemyId[] }
+/** 여럿이 싸우는 전투의 자리. sides는 지휘관마다 어느 편인지 */
+export type Field = { mode: 'team' | 'ffa'; map: MapId; sides: number[]; unitCap: number }
+export const FIELDS: Field[] = [
+  { mode: 'team', map: 'pit', sides: [0, 0, 1, 1], unitCap: 15 },
+  { mode: 'ffa', map: 'pit', sides: [0, 1, 2, 3], unitCap: 15 },
+]
+export const isBig = (mode: ModeId): mode is Field['mode'] => mode === 'team' || mode === 'ffa'
+/** 고른 전투의 자리. 여럿이 싸우는 모드가 아니면 null */
+export const fieldOf = (m: Match): Field | null => (isBig(m.mode) ? FIELDS.find(f => f.mode === m.mode && f.map === m.map) ?? FIELDS.find(f => f.mode === m.mode)! : null)
+const MIX: EnemyId[] = ['swarm', 'air', 'sniper', 'swarm', 'air']
+/** 나를 뺀 자리마다 앉을 성격 */
+export const seatsOf = (m: Match): EnemyId[] => Array.from({ length: (fieldOf(m)?.sides.length ?? 1) - 1 }, (_, i) => m.seats?.[i] ?? MIX[i])

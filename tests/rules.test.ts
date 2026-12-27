@@ -33,17 +33,17 @@ test('유닛은 양쪽 모두 8기까지만 만든다', () => {
   for (const side of [0, 1] as const) expect(unitsUsed(w, side)).toBe(8)
 })
 test('스킬 없음에서는 이유를 알려 주고, 상대도 쓰지 않는다', () => {
-  const { w, foe } = make('noskill')
+  const { w, others } = make('noskill')
   expect(skillProblem(w, 0, { t: 'skill', skill: 'charge' })).toMatch(/규칙/)
-  for (let i = 0; i < 4000 && w.winner === null; i++) { const c = foe(w); expect(c.some(x => x.t === 'skill')).toBe(false); step(w, [[], c]) }
+  for (let i = 0; i < 4000 && w.winner === null; i++) { const c = others(w)[0]; expect(c.some(x => x.t === 'skill')).toBe(false); step(w, [[], c]) }
 })
 describe.each(Object.keys(ENEMIES) as EnemyId[])('공중전: %s', id => {
   test.each(LEVEL_IDS)('%s에서도 상대는 공중 유닛만, 공중을 쏠 수 있는 것으로 싸운다', level => {
-    const { w, foe } = createMatch(special('sky', id, level), deck(FLY), 2)
+    const { w, others } = createMatch(special('sky', id, level), deck(FLY), 2)
     for (const b of w.players[1].deck) if (b) { const r = assemble(b); expect(r.ok && r.stats.air && r.stats.hitsAir).toBe(true) }
     expect(w.players[1].deck.some(b => { const r = b && assemble(b); return r?.ok && r.stats.hitsGround })).toBe(true)
     let n = 0
-    for (let i = 0; i < 1200; i++) { step(w, [[], foe(w)]); n = Math.max(n, w.units.length) }
+    for (let i = 0; i < 1200; i++) { step(w, [[], others(w)[0]]); n = Math.max(n, w.units.length) }
     expect(n).toBeGreaterThan(1)
   })
 })

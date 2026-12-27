@@ -5,6 +5,8 @@ import { assemble, type Build, type UnitStats } from './assembly.ts'
 import { change, expire, heal, cloak, commanded, isTurret, muster, prick, swarm } from './bodies.ts'
 import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
+import { melt } from './bases.ts'
+import { sendSignal, type Reply, type Signal, type SignalKind } from './signals.ts'
 import { spotted } from './vision.ts'
 import { useSkill } from './skills.ts'
 import { bomb, roost } from './wings.ts'
@@ -13,15 +15,18 @@ import { busy, crash, move, settle, shed } from './legs.ts'
 import { goTo, separate, spreadOffset } from './movement.ts'
 import { healthy, reload, wear, stunned, type Ailments } from './status.ts'
 
-export type Side = 0 | 1
+/** 편 번호. 내 편은 0. 각개전투에서는 지휘관마다 한 편이다. */
+export type Side = number
+/** 지휘관 번호. 0이 나. 기지, 덱, 와트는 지휘관마다 따로다. */
+export type Who = number
 export type Vec = { x: number; y: number }
 export type Order =
   | { t: 'idle' | 'hold' }
   | { t: 'move' | 'attackMove'; to: Vec }
-  /** target은 유닛 id 또는 baseId(side) */
+  /** target은 유닛 id 또는 baseId(지휘관) */
   | { t: 'attack'; target: number }
 export type Unit = Ailments & {
-  id: number; side: Side; slot: number; leg: string; body: string; weapon: string; pos: Vec; hp: number; stats: UnitStats
+  id: number; side: Side; owner: Who; slot: number; leg: string; body: string; weapon: string; pos: Vec; hp: number; stats: UnitStats
   order: Order; path: Vec[]; cooldown: number; rootedUntil: number
   /** 드릴주먹에 붙잡혀 있는 시각 */
   heldUntil: number
@@ -59,6 +64,8 @@ export type Unit = Ailments & {
   share: number
   /** 전령의 표식이 남는 시각 */
   markedUntil: number
+  /** 표식을 붙인 편 */
+  markedBy: Side
   /** 망루: 포탑으로 버티는 시각. 0이면 아직 멀쩡하다 */
   turretUntil: number
   /** 곳간: 지금 고치는 아군의 id */
@@ -90,10 +97,19 @@ export type Unit = Ailments & {
 }
 export type Tally = { dealtBySlot: number[]; takenFromWeapon: Record<string, number>; lostToAir: number }
 export type Player = {
+  side: Side
+  /** 기지가 부서졌는지 */
+  out: boolean
+  /** 각개전투에서 정해진 순위 */
+  place: number | null
+  /** 내 기지를 때린 양, 기지를 마지막으로 때린 시각, 나를 마지막으로 때린 시각. 칸은 때린 지휘관 */
+  hitBy: number[]; struckAt: number[]; hurtAt: number[]
   deck: (Build | null)[]; watt: number; wattPausedUntil: number; sp: number; baseHp: number; baseCooldown: number; tally: Tally
 }
 export type SkillId = 'charge' | 'refund' | 'recall' | 'root'
 export type Command =
+  | { t: 'signal'; kind: SignalKind; at: Vec }
+  | { t: 'reply'; say: Reply }
   | { t: 'produce'; slot: number }
   | { t: 'order'; units: number[]; order: Order }
   | { t: 'skill'; skill: SkillId; at?: Vec; units?: number[] }
@@ -116,20 +132,26 @@ export type SimEvent =
   /** 몸통 고유 행동. id는 막은 방패, 표식이 붙은 유닛, 포탑이 된 망루. from은 막은 탄을 쏜 자리 */
   | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open' | 'thorn' | 'crack' | 'drum' | 'reveal' | 'launch' | 'fold'; id: number; side: Side; pos: Vec; from: Vec }
   /** 고물상(id)이 from에서 부서진 적의 고철을 주움 */
-  | { t: 'scrap'; id: number; side: Side; pos: Vec; from: Vec; amount: number }
-  | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
+  | { t: 'scrap'; id: number; who: Who; side: Side; pos: Vec; from: Vec; amount: number }
+  | { t: 'skill'; who: Who; side: Side; skill: SkillId; at: Vec }
+  /** 기지가 부서짐. bounty는 가장 많이 때린 지휘관이 받은 와트(각개전투) */
+  | { t: 'fall'; who: Who; side: Side; at: Vec; bounty: { who: Who; amount: number } | null }
+  | { t: 'signal'; who: Who; side: Side; kind: SignalKind; at: Vec }
+  | { t: 'reply'; who: Who; side: Side; say: Reply }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
-export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean }
-export type Fire = { until: number; from: Side; slot: number; pos: Vec }
+export type Shell = { id: number; at: number; /** 쏜 지휘관 */ from: Who; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean }
+export type Fire = { until: number; from: Who; slot: number; pos: Vec }
 /** 떨어지는 중인 풍뎅이 */
 /** 나방이 떨어뜨려 땅에 닿기 전인 폭탄 */
-export type Bomb = { at: number; from: Side; slot: number; by: number; pos: Vec }
-export type Wreck = { id: number; at: number; from: Side; slot: number; pos: Vec }
+export type Bomb = { at: number; from: Who; slot: number; by: number; pos: Vec }
+export type Wreck = { id: number; at: number; from: Who; slot: number; pos: Vec }
 export type World = {
-  time: number; units: Unit[]; players: [Player, Player]; map: GameMap
-  /** 두 기지가 같은 순간에 부서지면 'draw' */
+  time: number; units: Unit[]; players: Player[]; map: GameMap
+  /** 이긴 편. 마지막 기지들이 같은 순간에 부서지면 'draw' */
   winner: Side | 'draw' | null
-  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; bombs: Bomb[]; trails: Trail[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Side; slot: number; air: boolean; origin: Vec; amount: number }[]; rules: Rules
+  /** 팀에 보낸 신호. 새것이 뒤에 있다. */
+  signals: Signal[]
+  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; bombs: Bomb[]; trails: Trail[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Who; slot: number; air: boolean; origin: Vec; amount: number }[]; rules: Rules
   /** 버티기 진행 상황. 다른 모드에서는 null */
   survival: Survival | null
   rng: () => number; nextId: number
@@ -149,11 +171,22 @@ export const BASE_ATTACK = 20
 export const BASE_INTERVAL = 0.5
 export const BASE_RANGE = 7
 
-export const wattRate = (w: World, side: Side): number => WATT_RATE * w.rules.income[side]
+export const wattRate = (w: World, who: Who): number => WATT_RATE * (w.rules.income[who] ?? 1)
 export const baseSight = (w: World): number => BASE_SIGHT * w.rules.sight
-export const hasBase = (w: World, side: Side): boolean => side === 0 || w.rules.foeBase
-export const other = (s: Side): Side => (s === 0 ? 1 : 0)
-export const baseId = (s: Side): number => -1 - s
+/** 서 있는 기지가 있는지. 버티기의 상대에게는 처음부터 없다. */
+export const hasBase = (w: World, who: Who): boolean => !w.players[who].out && (who === 0 || w.rules.foeBase)
+export const sideOf = (w: World, who: Who): Side => w.players[who].side
+/** 공격 대상 번호. 유닛은 1부터, 기지는 -1부터 거꾸로 */
+export const baseId = (who: Who): number => -1 - who
+export const baseOwner = (id: number): Who => -1 - id
+/** 서 있는 적 기지의 주인들 */
+export const foeBases = (w: World, side: Side): Who[] => w.players.flatMap((p, i) => (p.side !== side && hasBase(w, i) ? [i] : []))
+/** 가장 가까운 적 기지 자리. 서 있는 것이 없으면 있던 자리 */
+export function nearestFoeBase(w: World, side: Side, from: Vec): Vec {
+  const far = (i: Who) => Math.hypot(w.map.bases[i].x - from.x, w.map.bases[i].y - from.y)
+  const up = foeBases(w, side), all = up.length ? up : w.players.flatMap((p, i) => (p.side !== side ? [i] : []))
+  return w.map.bases[all.reduce((a, b) => (far(b) < far(a) ? b : a))]
+}
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0
@@ -166,66 +199,68 @@ function mulberry32(seed: number): () => number {
   }
 }
 
-export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: number, rules: Rules = DEFAULT_RULES): World {
-  const player = (deck: (Build | null)[]): Player => ({
+/** field가 없으면 협곡에서 하나 대 하나로 싸운다. */
+export function createWorld(decks: (Build | null)[][], seed: number, rules: Rules = DEFAULT_RULES, field: { map: GameMap; sides: Side[] } = { map: MAP, sides: [0, 1] }): World {
+  const player = (deck: (Build | null)[], who: Who): Player => ({
+    side: field.sides[who], out: false, place: null, hitBy: decks.map(() => 0), struckAt: decks.map(() => -Infinity), hurtAt: decks.map(() => -Infinity),
     deck, watt: WATT_START, wattPausedUntil: 0, sp: 0, baseHp: BASE_HP * rules.baseHp, baseCooldown: 0,
     tally: { dealtBySlot: new Array<number>(Math.max(DECK_SIZE, deck.length)).fill(0), takenFromWeapon: {}, lostToAir: 0 },
   })
   return {
-    time: 0, units: [], players: [player(decks[0]), player(decks[1])], map: MAP, winner: null,
+    time: 0, units: [], players: decks.map(player), map: field.map, signals: [], winner: null,
     events: [], rules, survival: null, shells: [], fires: [], wrecks: [], bombs: [], trails: [], thorns: [], rng: mulberry32(seed), nextId: 1,
   }
 }
 
 /** 한 기만 놓는다. 보초의 둘은 spawnBuild가 놓는다. */
-export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos: Vec): Unit | null {
+export function spawnUnit(w: World, who: Who, slot: number, build: Build, pos: Vec): Unit | null {
   const r = assemble(build)
   if (!r.ok) return null
   const id = w.nextId++, u: Unit = {
     ...healthy(),
-    id, side, slot, leg: build.leg, body: build.body, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight, watt: r.stats.watt / r.stats.count },
+    id, side: sideOf(w, who), owner: who, slot, leg: build.leg, body: build.body, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight, watt: r.stats.watt / r.stats.count },
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity, focus: null,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0, roll: null, orbit: null, spin: id % 2 ? 1 : -1,
     webbed: false, slick: false, trod: null, shed: false, tail: 0, eye: null, lure: null, flewAt: -1, bombReady: 0, perched: false,
-    share: 1 / r.stats.count, markedUntil: 0, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
+    share: 1 / r.stats.count, markedUntil: 0, markedBy: -1, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
   return u
 }
 
 /** 조합 하나를 만들 때 나오는 유닛을 모두 놓는다. */
-export function spawnBuild(w: World, side: Side, slot: number, build: Build, pos: Vec): Unit[] {
-  const first = spawnUnit(w, side, slot, build, pos)
+export function spawnBuild(w: World, who: Who, slot: number, build: Build, pos: Vec): Unit[] {
+  const first = spawnUnit(w, who, slot, build, pos)
   if (!first) return []
-  return [first, ...Array.from({ length: first.stats.count - 1 }, (_, i) => spawnUnit(w, side, slot, build, { x: pos.x, y: pos.y + 0.75 * (i + 1) })!)]
+  return [first, ...Array.from({ length: first.stats.count - 1 }, (_, i) => spawnUnit(w, who, slot, build, { x: pos.x, y: pos.y + 0.75 * (i + 1) })!)]
 }
 export const seats = (units: Unit[]): number => units.reduce((n, u) => n + u.share, 0)
 /** 유닛 수 제한에서 차지한 자리 */
-export const unitsUsed = (w: World, side: Side): number => seats(w.units.filter(u => u.side === side))
+export const unitsUsed = (w: World, who: Who): number => seats(w.units.filter(u => u.owner === who))
 
-/** 기지 앞마당. 상대 기지를 향한 쪽에 흩어 놓는다. */
-export function rallyPoint(w: World, side: Side): Vec {
-  const base = w.map.bases[side], dir = side === 0 ? 1 : -1
-  return { x: base.x + dir * (3.5 + w.rng() * 2), y: base.y + (w.rng() - 0.5) * 6 }
+/** 기지 앞마당. 기지가 바라보는 쪽에 흩어 놓는다. */
+export function rallyPoint(w: World, who: Who): Vec {
+  const { x, y, face } = w.map.bases[who], out = 3.5 + w.rng() * 2, along = (w.rng() - 0.5) * 6 * (face.x < 0 ? -1 : 1)
+  return { x: x + face.x * out - face.y * along, y: y + face.y * out + face.x * along }
 }
 
-function produce(w: World, side: Side, slot: number): void {
-  const p = w.players[side], build = p.deck[slot]
-  if (!build) return
+function produce(w: World, who: Who, slot: number): void {
+  const p = w.players[who], build = p.deck[slot]
+  if (!build || p.out) return
   const r = assemble(build)
   if (!r.ok || p.watt < r.stats.watt || (w.rules.airOnly && !r.stats.air)) return
-  if (unitsUsed(w, side) > w.rules.unitCap - 1) return
+  if (unitsUsed(w, who) > w.rules.unitCap - 1) return
   p.watt -= r.stats.watt
-  spawnBuild(w, side, slot, build, rallyPoint(w, side))
+  spawnBuild(w, who, slot, build, rallyPoint(w, who))
 }
 
-function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
+function giveOrder(w: World, who: Who, ids: number[], order: Order): void {
   let i = 0
   for (const u of w.units) {
-    if (u.side !== side || !ids.includes(u.id) || !commanded(u)) continue
+    if (u.owner !== who || !ids.includes(u.id) || !commanded(u)) continue
     if (order.t === 'attack' && u.weapon === 'aegis') { // 공격은 못 하니 부대를 따라간다
-      const at = order.target < 0 ? w.map.bases[other(side)] : w.units.find(x => x.id === order.target && spotted(w, side, x))?.pos
-      if (at) giveOrder(w, side, [u.id], { t: 'attackMove', to: at })
+      const at = order.target < 0 ? w.map.bases[baseOwner(order.target)] : w.units.find(x => x.id === order.target && spotted(w, u.side, x))?.pos
+      if (at) giveOrder(w, who, [u.id], { t: 'attackMove', to: at })
       continue
     }
     if (order.t === 'attack' && !canOrderAttack(w, u, order.target)) continue
@@ -243,23 +278,22 @@ function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
   }
 }
 
-function apply(w: World, side: Side, c: Command): void {
-  if (c.t === 'produce') produce(w, side, c.slot)
-  else if (c.t === 'order') giveOrder(w, side, c.units, c.order)
-  else useSkill(w, side, c)
+function apply(w: World, who: Who, c: Command): void {
+  if (c.t === 'produce') produce(w, who, c.slot)
+  else if (c.t === 'order') giveOrder(w, who, c.units, c.order)
+  else if (c.t === 'signal') sendSignal(w, who, c)
+  else if (c.t === 'reply') w.events.push({ t: 'reply', who, side: sideOf(w, who), say: c.say })
+  else useSkill(w, who, c)
 }
 
-export function step(w: World, cmds: [Command[], Command[]]): void {
+/** cmds의 칸은 지휘관 번호. 빈 칸은 명령이 없는 것 */
+export function step(w: World, cmds: Command[][]): void {
   if (w.winner !== null) return
   w.events = []
   w.time += TICK
-  for (const side of [0, 1] as const) {
-    const p = w.players[side]
-    if (w.time >= p.wattPausedUntil) p.watt = Math.min(WATT_MAX, p.watt + wattRate(w, side) * TICK)
-  }
-  for (const c of cmds[0]) apply(w, 0, c)
-  for (const c of cmds[1]) apply(w, 1, c)
-  const seen = [seenTargets(w, 0), seenTargets(w, 1)], hits: Hit[] = []
+  w.players.forEach((p, who) => { if (!p.out && w.time >= p.wattPausedUntil) p.watt = Math.min(WATT_MAX, p.watt + wattRate(w, who) * TICK) })
+  cmds.forEach((list, who) => { for (const c of list) apply(w, who, c) })
+  const seen = Array.from({ length: Math.max(...w.players.map(p => p.side)) + 1 }, (_, side) => seenTargets(w, side)), hits: Hit[] = []
   muster(w)
   tread(w)
   for (const u of w.units) {
@@ -267,8 +301,7 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
     if (!busy(w, u, hits) && !stunned(w, u)) move(w, u, act(w, u, seen[u.side], hits))
     if (u.chasing === null && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
-  baseFire(w, 0, seen[0], hits)
-  if (w.rules.foeBase) baseFire(w, 1, seen[1], hits)
+  w.players.forEach((p, who) => { if (hasBase(w, who)) baseFire(w, who, seen[p.side], hits) })
   separate(w)
   lay(w)
   landShells(w, hits)
@@ -278,6 +311,7 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   bomb(w, hits)
   prick(w, hits)
   expire(w)
+  melt(w)
   resolveHits(w, hits)
   swarm(w)
   heal(w)

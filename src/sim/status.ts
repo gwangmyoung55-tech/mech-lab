@@ -1,6 +1,6 @@
 import { TRAITS } from '../data/parts.ts'
 import type { Hit } from './combat.ts'
-import { TICK, type Unit, type World } from './world.ts'
+import { sideOf, TICK, type Unit, type World } from './world.ts'
 
 /** 무기에 맞아 걸린 상태. 화면은 이 값을 보고 유닛 위에 표시한다. */
 export type Ailments = {
@@ -37,7 +37,7 @@ const stun = (w: World, u: Unit): void => {
 export function afflict(w: World, h: Hit): void {
   const t = h.target
   if (!t) return
-  if (h.weapon === 'hammer') { for (const u of w.units) if (u.side === t.side && Math.hypot(u.pos.x - t.pos.x, u.pos.y - t.pos.y) <= TRAITS.stunRadius) stun(w, u) }
+  if (h.weapon === 'hammer') { for (const u of w.units) if (u.side !== sideOf(w, h.from) && Math.hypot(u.pos.x - t.pos.x, u.pos.y - t.pos.y) <= TRAITS.stunRadius) stun(w, u) }
   else if (h.weapon === 'jammer') t.jammedUntil = w.time + TRAITS.jamTime
   else if (h.weapon === 'frost') { if (!t.boss && !unbound(t)) t.chilledUntil = w.time + TRAITS.chillTime }
   else if (h.weapon === 'flame' && h.slot !== null) t.scorch = { until: w.time + TRAITS.scorchTime, from: h.from, slot: h.slot }
