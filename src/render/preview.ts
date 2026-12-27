@@ -8,10 +8,12 @@ import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
 import { buildMech, TWIN } from './mech.ts'
 import { poseMech, REST } from './motion.ts'
-import { hangar, platform } from './scenery.ts'
+import { hangar, platform, skyline } from './scenery.ts'
 import { AIR_Y, releaseUnits, UnitView } from './unitView.ts'
 
 export type Preview = {
+  /** 부대를 한 줄로 세운다. at은 view 너비에서의 자리(0–1), need는 보여야 하는 너비 */
+  line(units: { at: number; build: Build }[], need: number): void
   show(b: Partial<Build>): void
   /** 표적을 세워 5초 동안 쏜다. 끝까지 쏘면 onDone을 부르고, 도중에 멈추면 부르지 않는다. */
   fire(b: Build, onDone: () => void): void
@@ -47,7 +49,7 @@ const LURK = 4.4
 const HIT = new Set(['urchin', 'jar'])
 /** 북잡이 곁에서 함께 쏘는 아군 */
 const MATE: Build = { leg: 'biped', body: 'sentry', weapon: 'rapid' }
-const SNAP = { w: 176, h: 132 }, HALF = Math.tan(THREE.MathUtils.degToRad(15))
+const SNAP = { w: 352, h: 264 }, HALF = Math.tan(THREE.MathUtils.degToRad(15))
 const snaps = new Map<string, string>()
 
 /**
@@ -69,7 +71,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
   const hall = hangar()
   scene.add(disc, hall)
   let mech = new THREE.Group(), shown = '', build: Partial<Build> = {}, angle = 0.5, dragging = false, raf = 0, last = performance.now(), clock = 0
-  let range: Range | null = null
+  let range: Range | null = null, row: { scene: THREE.Scene; spots: { at: number; build: Build; mech: THREE.Group; disc: THREE.Object3D }[]; need: number } | null = null
   scene.add(mech)
   const down = () => { dragging = true }, up = () => { dragging = false }
   const drag = (e: PointerEvent) => { if (dragging) angle += e.movementX * 0.012 }
@@ -80,6 +82,12 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
     if (!w || !h || !v.width || !v.height) return
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(HALF * h / v.height)); camera.aspect = w / h
     camera.setViewOffset(w, h, w / 2 - (v.left - a.left + v.width / 2), h / 2 - (v.top - a.top + v.height / 2), w, h)
+    if (row) {
+      const wide = 2 * HALF * v.width / v.height, d = Math.max(row.need / wide, 2.5 / (2 * HALF))
+      camera.position.set(0, 1.12 + d * 0.1, d); camera.lookAt(0, 1.12, 0)
+      for (const s of row.spots) s.mech.position.x = s.disc.position.x = (s.at - 0.5) * d * wide
+      return
+    }
     if (!range) { camera.position.set(0, 2.1, 5.4); camera.lookAt(0, 0.62, 0); return }
     const half = HALF * v.width / v.height, d = Math.max(8, (range.gap / 2 + 1.7) / half)
     const x = range.shooters[0].pos.x + range.gap / 2, z = range.shooters[0].pos.y, y = range.bs[0].air ? 1.5 : 1
@@ -176,6 +184,11 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
       if (r.w.time > FIRE_SECONDS && !r.w.shells.length && !r.w.fires.length && (r.quiet += dt) > 0.9) { stop(); r.onDone() }
       return
     }
+    if (row) {
+      for (const [i, s] of row.spots.entries()) for (const [j, m] of (s.mech.userData.twins as THREE.Object3D[] | undefined ?? [s.mech]).entries()) poseMech(m, s.build.leg, s.build.weapon, REST, still ? 0 : clock + i * 1.7 + j)
+      renderer.render(row.scene, camera)
+      return
+    }
     if (!dragging && !still) angle += dt * 0.45
     mech.rotation.y = angle
     for (const [i, m] of (mech.userData.twins as THREE.Object3D[] | undefined ?? [mech]).entries()) poseMech(m, build.leg, build.weapon, REST, still ? 0 : clock + i)
@@ -184,6 +197,18 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
   aimCamera()
   raf = requestAnimationFrame(frame)
   return {
+    line(units, need) {
+      const yard = new THREE.Scene()
+      light(yard, new THREE.Vector3(), 7)
+      yard.add(hall, skyline())
+      row = { scene: yard, need, spots: units.map(({ at, build }) => {
+        const mech = pose(build), pad = disc.clone()
+        mech.rotation.y = (0.5 - at) * 0.7 + 0.25; pad.scale.set(0.6, 1, 0.6)
+        yard.add(mech, pad)
+        return { at, build, mech, disc: pad }
+      }) }
+      aimCamera()
+    },
     show(b) {
       const key = [b.leg, b.body, b.weapon, b.support, b.support2].join()
       if (key === shown) return
@@ -217,6 +242,12 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
       if (box.isEmpty()) return ''
       const { center, radius } = box.getBoundingSphere(new THREE.Sphere()), eye = new THREE.PerspectiveCamera(24, w / h, 0.1, 40)
       eye.position.copy(center).add(new THREE.Vector3(0.62, 0.38, 0.9).normalize().multiplyScalar(Math.max(0.3, radius) * 4.1)); eye.lookAt(center)
+      // 그림에 꽉 차게 맞춘다
+      eye.updateMatrixWorld(); eye.updateProjectionMatrix()
+      const flat = new THREE.Box2()
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const p = new THREE.Vector3(x, y, z).project(eye); flat.expandByPoint(new THREE.Vector2(p.x, p.y)) }
+      const mid = flat.getCenter(new THREE.Vector2()), size = flat.getSize(new THREE.Vector2()), zoom = Math.min(1.9, 1.96 / Math.max(size.x, size.y))
+      eye.projectionMatrix.premultiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, 0)).premultiply(new THREE.Matrix4().makeScale(zoom, zoom, 1))
       booth.add(mech); renderer.setViewport(0, 0, w / k, h / k); renderer.render(booth, eye); booth.remove(mech)
       const c = document.createElement('canvas'); c.width = w; c.height = h
       c.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, h)
@@ -231,7 +262,8 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
       removeEventListener('pointerup', up); removeEventListener('pointermove', drag)
       releaseUnits(); disc.geometry.dispose(); disc.material.dispose()
       for (const o of hall.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) { o.geometry.dispose(); o.material.dispose() }
-      for (const s of [scene, booth]) s.traverse(o => { if (o instanceof THREE.Light) o.dispose() })
+      row?.scene.traverse(o => { if (o instanceof THREE.Mesh && o.name === 'sky') { o.geometry.dispose(); (o.material as THREE.Material).dispose() } })
+      for (const s of [scene, booth, ...(row ? [row.scene] : [])]) s.traverse(o => { if (o instanceof THREE.Light) o.dispose() })
       renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove()
     },
   }

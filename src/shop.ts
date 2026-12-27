@@ -26,6 +26,10 @@ export function priceOf(id: string): number {
   return Math.min(250, Math.max(100, Math.round(raw / 10) * 10))
 }
 
+/** 값으로 나눈 등급. 카드의 색에만 쓴다. */
+export const GRADES = ['기본', '일반', '고급', '특급']
+export const gradeOf = (id: string): number => (!UNLOCK_ORDER.includes(id) ? 0 : priceOf(id) <= 130 ? 1 : priceOf(id) < 180 ? 2 : 3)
+
 /** 사려는 부품의 문제. 살 수 있으면 null */
 export function buyProblem(s: Save, id: string): string | null {
   if (!UNLOCK_ORDER.includes(id)) return '팔지 않는 부품이에요.'

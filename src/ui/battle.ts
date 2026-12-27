@@ -55,7 +55,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const el = root.querySelector<HTMLElement>('.battle')!, $ = <T extends HTMLElement = HTMLElement>(q: string) => el.querySelector<T>(q)!
   let scene: BattleScene
   try { scene = new BattleScene(el, w, ME) } catch {
-    el.innerHTML = '<div class="veil"><div class="sheet"><h2>전투 화면을 띄울 수 없어요</h2><p>이 브라우저에서 3D 그래픽(WebGL)을 쓸 수 없어요. 하드웨어 가속을 켠 뒤 다시 시도해 주세요.</p><div class="actions"><button class="go">조립실로</button></div></div></div>'
+    el.innerHTML = '<div class="veil"><div class="sheet"><h2>전투 화면을 띄울 수 없어요</h2><p>이 브라우저에서 3D 그래픽(WebGL)을 쓸 수 없어요. 하드웨어 가속을 켠 뒤 다시 시도해 주세요.</p><div class="actions"><button class="go">격납고로</button></div></div></div>'
     $('.go').onclick = onQuit
     return () => { root.innerHTML = '' }
   }
@@ -132,7 +132,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const pause = () => {
     if (paused || over) return
     paused = true; keys.clear(); drag = null; setAim(null)
-    veil(`<h2>일시정지</h2>${HELP}<div class="actions"><button class="go" data-act="resume">계속하기</button><button data-act="quit">${early() ? '여기서 끝내기' : '포기하고 조립실로'}</button></div>`)
+    veil(`<h2>일시정지</h2>${HELP}<div class="actions"><button class="go" data-act="resume">계속하기</button><button data-act="quit">${early() ? '여기서 끝내기' : '포기하고 격납고로'}</button></div>`)
   }
   const resume = () => { paused = false; started = true; acc = 0; last = performance.now(); el.querySelector('.veil')?.remove(); (document.activeElement as HTMLElement | null)?.blur() }
   const list = (side: boolean) => crew.filter(i => i !== ME && (w.players[i].side === ME) === side).map(i => `<b style="color:${PAINTS[paints[i]].ui}">${names[i]}</b>`).join(', ')
@@ -143,7 +143,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     : w.survival
     ? `<h2>버티기 · ${level.name}</h2><p>${MODES.survival.desc}</p><p>적은 동쪽, 북쪽, 남쪽에서 와요. 어디서 오는지는 화면 위에 미리 나와요. 하나 막을 때마다 와트 100을 받아요.</p>`
     : `<h2>상대: ${foe.name} · ${level.name}</h2>${rule ? `<p><b>특별 규칙: ${rule.name}.</b> ${rule.desc}</p>` : ''}<p>${foe.intro} ${foe.tip}</p><p>${level.desc}</p><p>상대 기지는 맵 오른쪽 끝에 있어요. 먼저 부수면 이깁니다.</p>`
-  veil(`${brief}${HELP}<div class="actions"><button class="go" data-act="resume">시작</button><button data-act="quit">조립실로</button></div>`)
+  veil(`${brief}${HELP}<div class="actions"><button class="go" data-act="resume">시작</button><button data-act="quit">격납고로</button></div>`)
 
   // 마우스
   const at = (e: { clientX: number; clientY: number }) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
