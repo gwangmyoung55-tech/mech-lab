@@ -47,7 +47,7 @@ const flows = {
     assert.match(await page.textContent('.full'), /쓸 수 없어요/)
     assert.deepEqual(errors, [])
   },
-  async '조립 → 승리 → 해금 → 새로고침'(open) {
+  async '조립 → 승리 → 크레딧 → 새로고침'(open) {
     const { page, errors } = await open('?speed=4&foeHp=150')
     await page.click('[data-slot="3"]')
     assert.match(await page.textContent('.note'), /골라 주세요/)
@@ -90,7 +90,7 @@ const flows = {
     await page.waitForSelector('.result', { timeout: 10000 })
     await page.screenshot({ path: 'shots/result.png' })
     const text = await page.textContent('.result')
-    assert.match(text, /이겼어요/); assert.match(text, /드릴주먹/); assert.match(text, /망원경/)
+    assert.match(text, /이겼어요/); assert.match(text, /크레딧 \+250/)
     await page.keyboard.press('Space')
     assert.equal(await page.locator('.result').count(), 1) // 전투 중 누르던 Space가 결과를 넘기지 않는다
     await page.click('.result .go'); await page.waitForTimeout(300)
@@ -99,8 +99,29 @@ const flows = {
     await page.reload(); await page.waitForSelector('.lab')
     assert.match(await page.textContent('[data-foe=air] .stars'), /☆☆★☆/)
     assert.equal(await page.getAttribute('[data-level=hard]', 'aria-pressed'), 'true')
-    assert.match(await page.textContent('header'), new RegExp(`15 / ${TOTAL}`))
+    assert.match(await page.textContent('header'), new RegExp(`12 / ${TOTAL}`)); assert.match(await page.textContent('.toshop'), /250/)
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
+    assert.deepEqual(errors, [])
+  },
+  async '상점에서 부품 사기'(open) {
+    const { page, errors } = await open('', () => { if (!localStorage.getItem('mech-lab')) localStorage.setItem('mech-lab', JSON.stringify({ v: 1, owned: [], coins: 260, deck: [{ leg: 'biped', body: 'porter', weapon: 'twin' }] })) })
+    await page.click('[data-slot="0"]'); await page.click('[data-part=wheel]') // 잠긴 부품을 누르면 그 부품의 상점 화면
+    await page.waitForSelector('.shop'); assert.match(await page.textContent('.stats h2'), /외바퀴/); assert.match(await page.textContent('.title'), /외바퀴 장사/)
+    assert.match(await page.textContent('.stats'), /조립하던 유닛에 달면/)
+    await page.screenshot({ path: 'shots/shop.png' })
+    await page.click('.stats [data-act=fire]'); await page.waitForSelector('.dmg', { state: 'attached' }) // 사기 전에 쏴 본다
+    const price = Number((await page.textContent('[data-act=buy]')).match(/\d+/)[0])
+    await page.click('[data-act=buy]'); await page.click('[data-act=no]'); assert.match(await page.textContent('.coins'), /260/)
+    await page.click('[data-act=buy]'); await page.click('[data-act=yes]')
+    assert.match(await page.textContent('.coins'), new RegExp(`크레딧 ${260 - price}$`)); assert.match(await page.textContent('[data-part=wheel]'), /가지고 있어요/)
+    await page.click('[data-kind=weapon]'); await page.click('[data-part=siege]'); assert.equal(await page.isDisabled('[data-act=buy]'), true); assert.match(await page.textContent('.stats'), /모자라요/)
+    await page.click('[data-kind=leg]'); await page.click('[data-part=wheel]'); await page.click('[data-act=wear]')
+    await page.waitForSelector('.lab:not(.shop)'); await page.click('[data-part=wheel]'); assert.match(await page.textContent('[data-slot="0"]'), /외바퀴 장사/)
+    await page.reload(); await page.waitForSelector('.lab')
+    assert.match(await page.textContent('.toshop'), new RegExp(`${260 - price}`)); assert.match(await page.textContent('[data-slot="0"]'), /외바퀴 장사/)
+    await page.click('.toshop'); await page.setViewportSize({ width: 1024, height: 680 })
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.lab header > *')].filter(b => b.getBoundingClientRect().right > innerWidth + 1 || b.getBoundingClientRect().height > 48).map(b => b.className)), [])
+    await page.click('[data-act=back]'); await page.waitForSelector('.lab:not(.shop)')
     assert.deepEqual(errors, [])
   },
   async '능력치 비교와 시험 사격 멈춤'(open) {

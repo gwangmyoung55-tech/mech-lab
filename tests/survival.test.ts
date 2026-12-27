@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
 import { LEVEL_IDS, type LevelId, type Match } from '../src/data/modes.ts'
-import { UNLOCK_ORDER } from '../src/data/parts.ts'
 import { applyResult, defaultSave, loadSave } from '../src/progress.ts'
 import { assemble } from '../src/sim/assembly.ts'
 import { createMatch } from '../src/sim/match.ts'
@@ -83,12 +82,12 @@ test('상대 기지가 없다: 공격할 수도, 쏘지도, 비추지도 않는�
 test('막아 낸 횟수가 난이도별 최고 기록으로 남고, 5번째를 처음 막으면 부품 2개가 열린다', () => {
   const end = (cleared: number) => ({ winner: 1 as const, survival: { wave: cleared + 1, cleared, nextAt: 0, name: '', from: '', next: { name: '', from: '', boss: false } } })
   const a = applyResult(defaultSave(), hold(), end(4))
-  expect(a).toMatchObject({ unlocked: [], record: true, save: { best: { easy: 0, normal: 4, hard: 0, nightmare: 0 } } })
+  expect(a).toMatchObject({ earned: { pay: 60, first: 0 }, record: true, save: { coins: 60, best: { easy: 0, normal: 4, hard: 0, nightmare: 0 } } })
   const b = applyResult(a.save, hold(), end(7))
-  expect(b).toMatchObject({ unlocked: UNLOCK_ORDER.slice(0, 2), record: true, save: { best: { normal: 7 } } })
-  expect(applyResult(b.save, hold(), end(6))).toEqual({ save: b.save, unlocked: [], record: false })
-  expect(applyResult(b.save, hold('hard'), end(9)).unlocked).toEqual([])
-  expect(applyResult(defaultSave(), hold(), end(0))).toMatchObject({ record: false, unlocked: [] })
+  expect(b).toMatchObject({ earned: { pay: 105, first: 0 }, record: true, save: { best: { normal: 7 } } })
+  expect(applyResult(b.save, hold(), end(6))).toEqual({ save: { ...b.save, coins: b.save.coins + 90 }, earned: { pay: 90, first: 0 }, record: false })
+  expect(applyResult(b.save, hold('hard'), end(9)).earned.pay).toBe(203)
+  expect(applyResult(defaultSave(), hold(), end(0))).toMatchObject({ record: false, earned: { pay: 0, first: 0 } })
 })
 test('이상한 기록 숫자는 0으로 읽는다', () => {
   const s = loadSave({ getItem: () => JSON.stringify({ ...defaultSave(), best: { easy: -3, normal: 'x', hard: 7, nightmare: 1.5 } }) } as unknown as Storage)

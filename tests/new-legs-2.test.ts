@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
-import { BODIES, LEGS, STARTING_PARTS, TRAITS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
-import { applyResult, defaultSave } from '../src/progress.ts'
+import { BODIES, LEGS, TRAITS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
 import { UnitView } from '../src/render/unitView.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { isTurret } from '../src/sim/bodies.ts'
@@ -89,8 +88,6 @@ test('망루를 얹은 도마뱀의 꼬리는 포탑이 되지 않는다', () =>
 })
 test('새 다리는 앞 묶음 뒤에 이어 열리고, 달 수 있는 조합이 넉넉하다', () => {
   expect(UNLOCK_ORDER.filter(id => NEW.includes(id))).toEqual(NEW); expect(UNLOCK_ORDER.indexOf('spider')).toBeGreaterThan(UNLOCK_ORDER.indexOf('centipede'))
-  const s = applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.filter(id => !NEW.includes(id))] }, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 } as World)
-  expect(s.unlocked[0]).toBe('spider')
   for (const leg of NEW) expect(Object.keys(BODIES).flatMap(body => Object.keys(WEAPONS).filter(weapon => assemble({ leg, body, weapon }).ok)).length, LEGS[leg].name).toBeGreaterThan(20)
 })
 test('화면: 도마뱀은 끊긴 뒤 꼬리가 없고, 남은 꼬리만 따로 보인다', () => {

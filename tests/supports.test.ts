@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import * as THREE from 'three'
 import { BODIES, LEGS, PARTS, STARTING_PARTS, SUPPORTS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
-import { applyResult, defaultSave, loadSave } from '../src/progress.ts'
+import { defaultSave, loadSave } from '../src/progress.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { buildMech } from '../src/render/mech.ts'
 import { clearPartModels, setPartModel } from '../src/render/models.ts'
@@ -86,7 +86,6 @@ test('부품을 다 모은 옛 저장도 이기면 새 부품이 열린다', () 
   const old = { ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.slice(0, 10)], stars: { air: ['normal'], sniper: [], swarm: [] } }
   const s = loadSave({ getItem: () => JSON.stringify(old) } as unknown as Storage)
   expect(s.owned).toHaveLength(22)
-  expect(applyResult(s, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 }).unlocked).toEqual([UNLOCK_ORDER[10]])
 })
 test('직접 만든 3D 모델은 새 보조 부품 자리에도 붙는다', () => {
   for (const id in SUPPORTS) {

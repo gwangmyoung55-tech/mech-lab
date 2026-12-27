@@ -40,8 +40,27 @@ h1, h2, p { margin: 0; }
 .pic { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; border-radius: 4px; background: radial-gradient(#4d5a66, #2c3741); }
 .pic img { width: 100%; height: 100%; object-fit: contain; }
 .part .pic { grid-row: 1 / span 3; height: 58px; align-self: center; }
-.part:disabled .pic img { filter: brightness(.35); }
-.part:disabled { opacity: .75; }
+.part.locked .pic img { filter: brightness(.35); }
+.part.locked { opacity: .75; }
+.part.locked:hover { opacity: 1; }
+.price { color: var(--brass); font-weight: 700; }
+.part .price { font-size: 13px; color: var(--brass); }
+.part .price.short { color: var(--soft); }
+.part.has { opacity: .7; }
+.part.has .price { color: var(--soft); font-weight: 400; }
+.toshop { font-size: 14px; padding: 5px 12px; border-color: var(--brass); }
+.toshop b { color: var(--brass); margin-left: 6px; }
+.lab.shop { grid-template-rows: auto minmax(0, 1fr); }
+.shop .coins { margin-left: auto; color: var(--brass); font-size: 18px; }
+.shop .stats h2 { font-size: 21px; }
+.stats .trait { color: var(--ink); font-weight: 700; font-size: 14.5px; }
+.buy { margin-top: auto; display: grid; gap: 8px; position: sticky; bottom: -14px; background: #131a21; padding: 8px 0 14px; margin-bottom: -14px; }
+.stats .buy button { margin-top: 0; }
+.ask { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.earned { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; background: var(--card); border: 1.5px solid var(--line); border-radius: 6px; font-size: 14px; }
+.earned b { color: var(--brass); font-size: 18px; }
+.earned span { color: var(--soft); }
+.earned span:last-child { margin-left: auto; }
 .part b { font-size: 15px; }
 .part small { color: var(--soft); font-size: 12.5px; grid-column: 2 / -1; line-height: 1.4; }
 .part strong { grid-column: 2 / -1; font-size: 14px; color: var(--ink); }

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { ENEMIES, type EnemyId } from '../src/data/enemies.ts'
 import { LEVEL_IDS, type LevelId, type Match } from '../src/data/modes.ts'
-import { UNLOCK_ORDER } from '../src/data/parts.ts'
 import { applyResult, defaultSave, loadSave } from '../src/progress.ts'
 import { assemble } from '../src/sim/assembly.ts'
 import { createMatch } from '../src/sim/match.ts'
@@ -87,10 +86,10 @@ test('이상한 기록은 버린다', () => {
 test('이기면 별이 남고, 어려움 이상은 부품이 하나 더 열린다', () => {
   const win = { winner: 0 as const }
   const a = applyResult(defaultSave(), siege('air', 'hard'), win)
-  expect(a.unlocked).toEqual(UNLOCK_ORDER.slice(0, 3))
+  expect(a.earned).toEqual({ pay: 150, first: 100 })
   expect(a.save.stars.air).toEqual(['hard'])
   const b = applyResult(a.save, siege('air', 'easy'), win)
-  expect(b.unlocked).toHaveLength(1)
+  expect(b.earned).toEqual({ pay: 60, first: 100 })
   expect(b.save.stars.air).toEqual(['easy', 'hard'])
-  for (const winner of [1, 'draw'] as const) expect(applyResult(a.save, siege('swarm', 'hard'), { winner })).toEqual({ save: a.save, unlocked: [], record: false })
+  for (const winner of [1, 'draw'] as const) expect(applyResult(a.save, siege('swarm', 'hard'), { winner })).toEqual({ save: a.save, earned: { pay: 0, first: 0 }, record: false })
 })

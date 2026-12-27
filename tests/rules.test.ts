@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { ENEMIES, type EnemyId } from '../src/data/enemies.ts'
 import { LEVEL_IDS, RULE_IDS, type Match, type RuleId } from '../src/data/modes.ts'
-import { UNLOCK_ORDER } from '../src/data/parts.ts'
 import { applyResult, defaultSave, loadSave } from '../src/progress.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { createMatch } from '../src/sim/match.ts'
@@ -73,7 +72,7 @@ test('시작할 수 없는 전투는 이유를 알려 준다', () => {
 })
 test('특별 규칙은 규칙별 이긴 표시를 남기고 별은 주지 않는다', () => {
   const a = applyResult(defaultSave(), special('fog'), { winner: 0 })
-  expect(a).toMatchObject({ record: true, unlocked: UNLOCK_ORDER.slice(0, 1), save: { rules: ['fog'], stars: { swarm: [] } } })
+  expect(a).toMatchObject({ record: true, earned: { pay: 100, first: 100 }, save: { rules: ['fog'], stars: { swarm: [] } } })
   expect(applyResult(a.save, special('fog'), { winner: 0 }).record).toBe(false)
   expect(applyResult(a.save, special('rich', 'air', 'hard'), { winner: 0 })).toMatchObject({ record: true, save: { rules: RULE_IDS.filter(r => r === 'fog' || r === 'rich') } })
   const s = loadSave({ getItem: () => JSON.stringify({ ...a.save, rules: ['fog', 'cheat'], last: special('fog') }) } as unknown as Storage)

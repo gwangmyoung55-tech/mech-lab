@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
-import { BODIES, LEGS, STARTING_PARTS, TRAITS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
-import { applyResult, defaultSave } from '../src/progress.ts'
+import { BODIES, LEGS, TRAITS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
 import { UnitView } from '../src/render/unitView.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { isBlocked } from '../src/sim/path.ts'
@@ -75,8 +74,6 @@ test('지네는 붙잡기, 봉쇄, 얼리기, 기절, 밀치기에 걸리지 않
 })
 test('새 다리는 해금 순서 뒤에 이어지고, 다 모은 옛 저장도 이기면 열린다', () => {
   expect(UNLOCK_ORDER.filter(id => NEW.includes(id))).toEqual(NEW); expect(UNLOCK_ORDER.indexOf('wheel')).toBeGreaterThan(UNLOCK_ORDER.indexOf('candle'))
-  const s = applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.filter(id => !NEW.includes(id))] }, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 } as World)
-  expect(s.unlocked[0]).toBe('wheel')
 })
 test('새 다리마다 달 수 있는 몸통과 무기가 넉넉하다', () => {
   for (const leg of NEW) { expect(LEGS[leg].air).toBeFalsy(); expect(Object.keys(BODIES).flatMap(body => Object.keys(WEAPONS).filter(weapon => assemble({ leg, body, weapon }).ok)).length).toBeGreaterThan(20) }

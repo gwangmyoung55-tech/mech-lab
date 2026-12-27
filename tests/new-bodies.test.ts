@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
-import { BODIES, LEGS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
-import { applyResult, defaultSave } from '../src/progress.ts'
+import { BODIES, LEGS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { createWorld, step, type SimEvent, type Unit, type World } from '../src/sim/world.ts'
 import { UnitView } from '../src/render/unitView.ts'
@@ -61,8 +60,6 @@ test('촛불은 사거리와 공격이 높고, 체력이 10%까지만 닳는다'
 })
 test('새 몸통은 해금 순서 뒤에 이어지고, 다 모은 옛 저장도 이기면 열린다', () => {
   expect(UNLOCK_ORDER.slice(28, 31)).toEqual(['brawler', 'turtle', 'candle'])
-  const s = applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.slice(0, 28)] }, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 } as World)
-  expect(s.unlocked[0]).toBe('brawler')
 })
 test('모든 몸통은 달 수 있는 다리와 무기가 있다', () => {
   for (const body in BODIES) expect(Object.keys(LEGS).flatMap(leg => Object.keys(WEAPONS).filter(weapon => assemble({ leg, body, weapon }).ok)).length).toBeGreaterThan(4)
