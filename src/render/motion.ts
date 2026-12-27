@@ -32,9 +32,9 @@ export type Motion = {
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
 /** 공격 동작의 길이(초). 무기의 공격 간격보다 짧아야 한다. */
-export const RECOIL: Record<string, number> = { drill: 0.55, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8, shotgun: 0.6, lance: 0.6, leech: 0.4, burst: 0.4, flame: 0.14, hammer: 1, jammer: 0.45, frost: 0.8, beam: 0.14, rockets: 0.9, siege: 2.2, aegis: 1.2 }
+export const RECOIL: Record<string, number> = { drill: 0.55, drone: 0.2, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8, shotgun: 0.6, lance: 0.6, leech: 0.4, burst: 0.4, flame: 0.14, hammer: 1, jammer: 0.45, frost: 0.8, beam: 0.14, rockets: 0.9, siege: 2.2, aegis: 1.2 }
 /** 쏠 때 몸 전체가 뒤로 밀리는 거리(칸). 음수는 앞으로 내지르기 */
-export const PUSH: Record<string, number> = { drill: -0.32, sniper: 0.2, twin: 0.04, mortar: 0.03, shotgun: 0.12, lance: 0.05, burst: 0.04, hammer: -0.24, frost: 0.05, rockets: 0.05, siege: 0.24 }
+export const PUSH: Record<string, number> = { drill: -0.32, drone: 0.06, sniper: 0.2, twin: 0.04, mortar: 0.03, shotgun: 0.12, lance: 0.05, burst: 0.04, hammer: -0.24, frost: 0.05, rockets: 0.05, siege: 0.24 }
 /** 쏠 때 포신이 물러나는 거리와 상체가 젖혀지는 각도. 음수는 앞으로 내지르기 */
 const SLIDE: Record<string, [number, number]> = { shotgun: [0.15, 0.12], lance: [-0.24, -0.05], leech: [0.08, 0.04], burst: [0.12, 0.05], flame: [0.012, 0], hammer: [-0.34, -0.14], jammer: [0.05, 0.03], frost: [0.14, 0.07], beam: [0.01, 0], rockets: [0.1, 0.12], siege: [0.34, 0.2] }
 
@@ -99,7 +99,8 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
 
 /** 체력에 따라 바뀌는 몸통의 모습: 불꽃, 화난 눈, 등딱지 */
 function change(upper: THREE.Object3D, m: Motion, time: number): void {
-  const get = (n: string) => upper.children.find(c => c.name === n), flame = get('flame'), rage = get('rage'), shell = get('shell'), spikes = get('spikes'), sticks = get('sticks')
+  const get = (n: string) => upper.children.find(c => c.name === n), flame = get('flame'), rage = get('rage'), shell = get('shell'), spikes = get('spikes'), sticks = get('sticks'), rotor = get('rotor')
+  if (rotor) { rotor.rotation.y = time * 31; upper.position.y += sin(time * 3.2) * 0.05; upper.rotation.x = m.stride * 0.25 }
   if (spikes) { const k = m.prick ?? 0; spikes.scale.setScalar(1 + k * 0.55); if (k) upper.rotation.x += k * 0.12 }
   if (sticks) { const k = m.beat ?? max(0, sin(time * 3)) ** 6; sticks.rotation.x = -0.5 + k * 0.62; upper.position.y -= k * 0.025 }
   if (flame) {

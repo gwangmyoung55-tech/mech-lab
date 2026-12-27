@@ -20,7 +20,7 @@ export type Preview = {
   snap(b: Partial<Build>): string
   dispose(): void
 }
-type Range = Firing & { as: UnitView[]; bs: UnitView[]; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; /** 도중에 이만큼(배)으로 다친다 */ wound: number; /** 도중에 표적이 쏜다 */ hostile: boolean; /** 구경 온 아군까지 넣은 유닛 */ mine: Unit[]; gap: number; onDone: () => void }
+type Range = Firing & { as: UnitView[]; bs: UnitView[]; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; /** 도중에 이만큼(배)으로 다친다 */ wound: number; /** 도중에 표적이 쏜다 */ hostile: boolean; /** 도중에 표적 하나가 부서진다 */ prey: boolean; /** 구경 온 아군까지 넣은 유닛 */ mine: Unit[]; gap: number; onDone: () => void }
 
 function light(scene: THREE.Scene, at: THREE.Vector3, size: number): void {
   scene.add(new THREE.HemisphereLight(0xeaf2fa, 0x6f7a85, 2.4))
@@ -41,6 +41,8 @@ function pose(b: Partial<Build>): THREE.Group {
 
 /** 시험 사격 도중에 다친 모습을 보여 줄 몸통과 남길 체력(배) */
 const WOUND: Record<string, number> = { brawler: 0.4, turtle: 0.3 }
+/** 숨어 있는 모습이 보이도록 도깨비 앞의 표적을 물리는 거리 */
+const LURK = 4.4
 /** 맞아야 행동이 보이는 몸통 */
 const HIT = new Set(['urchin', 'jar'])
 /** 북잡이 곁에서 함께 쏘는 아군 */
@@ -100,10 +102,10 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
     for (const n of host.querySelectorAll('.dmg')) n.remove()
     aimCamera()
   }
-  const damage = (at: THREE.Vector3, amount: number, bounced: boolean) => {
+  const damage = (at: THREE.Vector3, amount: number, bounced: boolean) => label(at, String(Math.max(1, Math.round(amount))), bounced ? 'dmg num weak' : 'dmg num')
+  const label = (at: THREE.Vector3, text: string, kind: string) => {
     const p = at.clone().project(camera), n = document.createElement('span')
-    n.className = bounced ? 'dmg num weak' : 'dmg num'
-    n.textContent = String(Math.max(1, Math.round(amount)))
+    n.className = kind; n.textContent = text
     n.style.left = `${((p.x + 1) / 2) * host.clientWidth + (Math.random() - 0.5) * 36}px`; n.style.top = `${((1 - p.y) / 2) * host.clientHeight}px`
     n.onanimationend = () => n.remove()
     host.append(n)
@@ -112,7 +114,10 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
     if (r.w.time > FIRE_SECONDS) for (const u of [...r.mine, ...r.targets]) u.cooldown = 1e6
     if (r.hostile && r.w.time > FIRE_SECONDS * 0.2) { for (const t of r.targets) { t.cooldown = 0; if (r.mine[0].stats.shield) t.stats = { ...t.stats, attack: 40 } } r.hostile = false }
     if (r.wound && r.w.time > FIRE_SECONDS * 0.4) { for (const u of r.shooters) u.hp = u.stats.hp * r.wound; r.wound = 0 }
-    step(r.w, [[], []]); r.as.forEach((a, i) => { a.sync(r.mine[i], r.w.time); a.heat = heatOf(r.w, r.mine[i]) }); r.bs.forEach((b, i) => b.sync(r.targets[i], r.w.time))
+    step(r.w, [[], []])
+    for (const u of r.w.units) if (u.hive !== null && !r.mine.includes(u)) { const v = new UnitView({ leg: '', body: 'drone', weapon: 'drone' }, 0, u.pos); r.mine.push(u); r.as.push(v); r.scene.add(v.root) }
+    if (r.prey && r.w.time > FIRE_SECONDS * 0.3) { r.targets[0].hp = 1; r.prey = false } // 고물상이 주울 적 하나
+    r.as.forEach((a, i) => { a.sync(r.mine[i], r.w.time); a.heat = heatOf(r.w, r.mine[i]) }); r.bs.forEach((b, i) => b.sync(r.targets[i], r.w.time))
     for (const e of r.w.events) {
       const from = 'from' in e ? e.from : r.shooters[0].pos, toward = (p: { x: number; y: number }) => Math.atan2(p.x - from.x, p.y - from.y)
       const viewOf = (id: number) => r.bs[r.targets.findIndex(t => t.id === id)] ?? r.as[r.mine.findIndex(u => u.id === id)], at = (id: number) => { const b = viewOf(id); return new THREE.Vector3(b.root.position.x, b.air ? AIR_Y + 0.45 : 0.75, b.root.position.z) }
@@ -138,9 +143,17 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         p.x -= 0.25
         if (e.weapon === 'flame') continue
         if (e.bounced && !steady(e.weapon)) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!explodes(e.weapon)) { r.fx.impact(p, aim, e.weapon); if (!steady(e.weapon)) sound.play('hit') }
+      } else if (e.t === 'death') {
+        const b = viewOf(e.id)
+        if (b) { b.root.visible = false; r.fx.explode(b.root.position.clone().setY(0.6), 0.3, 0xe0672e); sound.play('blast-small') }
+      } else if (e.t === 'scrap') {
+        const a = viewOf(e.id), top = () => a.root.position.clone().setY((a.air ? AIR_Y : 0) + 0.8)
+        r.fx.scrap(new THREE.Vector3(e.from.x, 0.5, e.from.y), top); label(top().setY(top().y + 0.7), `+${Math.round(e.amount)}`, 'dmg num gain'); sound.play('scrap')
       } else if (e.t === 'body') {
         const a = r.as[r.mine.findIndex(u => u.id === e.id)], p = new THREE.Vector3(e.pos.x, 0.12, e.pos.y), top = p.clone().setY((a?.air ? AIR_Y : 0) + 1.2)
         if (a && e.act === 'thorn') { a.prick(r.clock); r.fx.spines(p.setY(0.75), new THREE.Vector3(e.from.x, 0.75, e.from.y)); sound.play('thorn') }
+        if (a && e.act === 'reveal') { r.fx.pulse(p, 1.2, 0xb79cff, 0.5); r.fx.shimmer(top.setY(top.y - 0.4)); sound.play('reveal') }
+        if (e.act === 'launch') { r.fx.steam(new THREE.Vector3(e.pos.x, AIR_Y, e.pos.y)); sound.play('launch') }
         if (a && e.act === 'crack') { r.fx.shatter(top.setY(top.y - 0.4)); sound.play('crack') }
         if (a && e.act === 'drum') { a.beat(r.clock); r.fx.pulse(p, TRAITS.drumReach, 0xffc65c, 0.7, true); sound.play('drum') }
         if (!a || (e.act !== 'rage' && e.act !== 'shut' && e.act !== 'open')) continue
@@ -180,7 +193,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
     },
     fire(b, onDone) {
       stop()
-      const kind = createRange(b, 'ground') ? 'ground' : 'air', r = createRange(b, kind)
+      const kind = createRange(b, 'ground') ? 'ground' : 'air', r = createRange(b, kind, undefined, b.body === 'goblin' ? LURK : undefined)
       if (!r) return
       const field = new THREE.Scene(), gap = r.targets[1].pos.x - r.shooters[0].pos.x, mid = new THREE.Vector3(r.shooters[0].pos.x + gap / 2, 0, r.shooters[0].pos.y)
       light(field, mid, gap / 2 + 3)
@@ -192,8 +205,8 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
       const mates = b.body === 'drummer' ? [spawnUnit(r.w, 0, 0, MATE, { x: r.shooters[0].pos.x - 0.6, y: r.shooters[0].pos.y + 1.9 })!] : [], mine = [...r.shooters, ...mates]
       const as = mine.map((u, i) => new UnitView(i < r.shooters.length ? b : MATE, 0, u.pos)), bs = r.targets.map(t => new UnitView(RANGE_TARGET[kind], 1, t.pos))
       field.add(...as.map(a => a.root), ...bs.map(b => b.root))
-      for (const [i, u] of mine.entries()) u.cooldown = 0.5 + i * 0.15 // 표적을 알아볼 틈을 준다
-      range = { ...r, as, bs, fx: new Effects(field), scene: field, clock: 0, acc: 0, quiet: 0, wound: WOUND[b.body] ?? 0, hostile: HIT.has(b.body), mine, gap, onDone }
+      for (const [i, u] of mine.entries()) u.cooldown = (b.body === 'goblin' ? 1.3 : 0.5) + i * 0.15 // 표적을 알아볼 틈을 준다
+      range = { ...r, as, bs, fx: new Effects(field), scene: field, clock: 0, acc: 0, quiet: 0, wound: WOUND[b.body] ?? 0, hostile: HIT.has(b.body), prey: b.body === 'junker', mine, gap, onDone }
       aimCamera()
     },
     stop,

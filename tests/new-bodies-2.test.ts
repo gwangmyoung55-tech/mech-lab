@@ -84,7 +84,7 @@ test('조립실: 보호막을 체력에 더해 견주고, 행동을 말로 풀�
   expect(bodyNote('urchin', stats(URCHIN))).toContain('30%'); expect(bodyNote('jar', stats(JAR))).toContain('5초'); expect(bodyNote('drummer', stats(DRUM))).toContain('12%')
 })
 test('해금은 앞 묶음 뒤에 이어진다', () => {
-  expect(UNLOCK_ORDER.slice(-6)).toEqual(['brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer'])
+  expect(UNLOCK_ORDER.slice(28, 34)).toEqual(['brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer'])
   expect(TRAITS.thorn).toBe(0.3)
 })
 test('화면: 가시가 솟고, 보호막이 보였다 깨지고, 북채가 움직인다', () => {

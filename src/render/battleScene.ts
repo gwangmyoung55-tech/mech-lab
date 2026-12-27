@@ -4,7 +4,7 @@ import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import { explodes, steady, heatOf } from '../sim/combat.ts'
 import { reach } from '../sim/legs.ts'
-import { isVisible, spotted } from '../sim/vision.ts'
+import { isVisible, secret, spotted } from '../sim/vision.ts'
 import { BASE_RADIUS, baseSight, hasBase, type Aim, type Side, type SimEvent, type Unit, type Vec, type World } from '../sim/world.ts'
 import { Effects } from './effects.ts'
 import { SIDE_COLOR } from './mech.ts'
@@ -112,7 +112,7 @@ export class BattleScene {
     for (const u of this.w.units) {
       alive.add(u.id)
       const v = this.views.get(u.id)
-      if (v) { v.unit.sync(u, this.w.time); v.unit.heat = heatOf(this.w, u) } else this.addView(u, decks[u.side][u.slot]!)
+      if (v) { v.unit.sync(u, this.w.time); v.unit.heat = heatOf(this.w, u) } else this.addView(u, u.hive === null ? decks[u.side][u.slot]! : { leg: '', body: 'drone', weapon: 'drone' })
     }
     for (const e of this.w.events) this.showEvent(e)
     for (const [id, v] of this.views) if (!alive.has(id)) { if (this.w.wrecks.some(f => f.id === id)) { this.drop(id, v.unit); v.ring.visible = false } else this.scene.remove(v.unit.root); if (v.beam) this.scene.remove(v.beam); (v.ring.material as THREE.Material).dispose(); this.views.delete(id) }
@@ -122,7 +122,7 @@ export class BattleScene {
   private addView(u: Unit, b: Build): void {
     const unit = new UnitView(b, u.side, u.pos, { size: u.boss ? 1.9 : 1 })
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }))
-    ring.scale.setScalar(u.boss ? 1.2 : 0.62); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
+    ring.scale.setScalar(u.boss ? 1.2 : u.hive === null ? 0.62 : 0.35); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
     const mark = new THREE.Mesh(markGeo, markMat); mark.name = 'model'; mark.visible = false
     unit.root.add(ring, mark); this.scene.add(unit.root)
     this.views.set(u.id, { unit, ring, dustAt: 0, mark, beam: null, drum: null })
@@ -173,6 +173,11 @@ export class BattleScene {
     }
     else if (e.t === 'leg') this.showLeg(e)
     else if (e.t === 'body') this.showBody(e)
+    else if (e.t === 'scrap') {
+      if (e.side !== this.side) return
+      const unit = this.views.get(e.id)?.unit
+      this.fx.scrap(new THREE.Vector3(e.from.x, 0.5, e.from.y), () => this.bodyOf(e.id, e.pos, !!unit?.air))
+    }
     else {
       if (e.side !== this.side && !this.see(e.at)) return
       const color = { charge: 0xe0a32e, refund: 0xe0a32e, recall: 0x7fc4ff, root: 0xb18cff }[e.skill]
@@ -182,7 +187,7 @@ export class BattleScene {
   private showBody(e: Extract<SimEvent, { t: 'body' }>): void {
     const unit = this.views.get(e.id)?.unit
     if (e.act === 'guard') unit?.block(e.from, this.clock); else if (e.act === 'thorn') unit?.prick(this.clock); else if (e.act === 'drum') unit?.beat(this.clock)
-    if (e.side !== this.side && !this.seeUnit(e.id, e.pos)) return
+    if (e.side !== this.side && (!this.seeUnit(e.id, e.pos) || secret(this.w, this.side, e.id))) return
     const at = new THREE.Vector3(e.pos.x, 0.12, e.pos.y)
     if (e.act === 'guard') this.fx.guard(this.bodyOf(e.id, e.pos, !!unit?.air), Math.atan2(e.from.x - e.pos.x, e.from.y - e.pos.y))
     else if (e.act === 'rage') { this.fx.pulse(at, 1, 0xff4a1c, 0.45); this.steam(e.id, e.pos, !!unit?.air, 5) }
@@ -190,6 +195,8 @@ export class BattleScene {
     else if (e.act === 'open') this.steam(e.id, e.pos, !!unit?.air, 3)
     else if (e.act === 'thorn') this.fx.spines(this.bodyOf(e.id, e.pos, !!unit?.air), new THREE.Vector3(e.from.x, 0.75, e.from.y))
     else if (e.act === 'crack') { const p = this.bodyOf(e.id, e.pos, !!unit?.air); this.fx.shatter(p) }
+    else if (e.act === 'reveal') { this.fx.pulse(at, 1.2, 0xb79cff, 0.5); this.fx.shimmer(this.bodyOf(e.id, e.pos, !!unit?.air)) }
+    else if (e.act === 'launch' || e.act === 'fold') this.fx.steam(new THREE.Vector3(e.pos.x, AIR_Y, e.pos.y))
     else if (e.act === 'drum') this.fx.pulse(at, TRAITS.drumReach, 0xffc65c, 0.7, true)
     else if (e.act === 'mark') this.fx.pulse(at, 1.1, 0xffc62e, 0.6)
     else { this.fx.explode(at.setY(0.4), 0.15, SIDE_COLOR[e.side]); this.fx.puff(at.clone().setY(0.1), 10) }
@@ -214,7 +221,7 @@ export class BattleScene {
   private showLeg(e: Extract<SimEvent, { t: 'leg' }>): void {
     const unit = this.views.get(e.id)?.unit
     if (e.act === 'land') unit?.land(this.clock)
-    if (e.side !== this.side && !this.see(e.pos)) return
+    if (e.side !== this.side && (!this.see(e.pos) || secret(this.w, this.side, e.id))) return
     const at = new THREE.Vector3(e.pos.x, 0.1, e.pos.y)
     if (e.act === 'crash') { this.fx.explode(at.setY(0.4), 0.7, SIDE_COLOR[e.side]); this.fx.pulse(at.clone().setY(0.12), TRAITS.crashRadius, 0xe0672e, 0.5); this.shake(at, 0.6) }
     else if (e.act === 'ram') { this.fx.slam(at.setY(0.6), unit?.heading ?? 0); this.shake(at, 0.4) }

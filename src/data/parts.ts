@@ -42,6 +42,9 @@ export const BODIES: Record<string, Body> = {
   urchin: { name: '고슴도치', mount: 'arm', weight: 30, hp: 440, sight: 7, armor: 6, watt: 170, trait: '가까이서 맞으면 되갚아요', desc: '4칸 안에서 쏜 적에게 피해 30%' },
   jar: { name: '항아리', mount: 'tower', weight: 20, hp: 200, sight: 8, armor: 2, watt: 140, shield: 200, trait: '쉬면 보호막이 다시 차요', desc: '5초 동안 안 맞으면 보호막 회복' },
   drummer: { name: '북잡이', mount: 'shoulder', weight: 20, hp: 300, sight: 9, armor: 2, watt: 90, trait: '곁의 아군이 빨리 쏴요', desc: '4칸 안의 아군 공격 12% 빨리' },
+  goblin: { name: '도깨비', mount: 'shoulder', weight: 10, hp: 260, sight: 9, armor: 2, watt: 90, trait: '다가가기 전엔 안 보여요', desc: '4칸 밖의 적에게 숨음' },
+  junker: { name: '고물상', mount: 'tower', weight: 20, hp: 280, sight: 9, armor: 3, watt: 110, trait: '부순 적에서 와트를 주워요', desc: '6칸 안에서 부서진 적 값의 12%' },
+  hive: { name: '벌통', mount: 'tower', weight: 35, hp: 380, sight: 8, armor: 4, watt: 190, trait: '드론 둘이 함께 싸워요', desc: '격추돼도 8초 뒤 다시 나오는 드론' },
 }
 export const WEAPONS: Record<string, Weapon> = {
   drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
@@ -131,6 +134,12 @@ export const TRAITS = {
   jarRest: 5, jarRate: 25,
   /** 북잡이가 닿는 거리, 빨라지는 정도(배), 북을 치는 간격 */
   drumReach: 4, drum: 0.12, drumBeat: 1,
+  /** 도깨비가 들키는 거리와, 쏘거나 맞은 뒤 드러나 있는 시간 */
+  veilReach: 4, veilShown: 2,
+  /** 고물상이 줍는 거리, 부서진 적의 값에서 얻는 몫(배), 적 하나에서 얻는 최대 와트 */
+  scrapReach: 6, scrap: 0.12, scrapMost: 40,
+  /** 드론: 수, 체력, 공격, 간격, 사거리, 속도, 시야, 벌통에서 나가는 거리, 다시 만드는 시간 */
+  drones: 2, droneHp: 50, droneAttack: 12, droneEvery: 1, droneRange: 3, droneSpeed: 120, droneSight: 6, droneReach: 5, droneBuild: 8,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },
@@ -148,7 +157,7 @@ export const PARTS = { leg: LEGS, body: BODIES, weapon: WEAPONS, support: SUPPOR
 export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어깨형', tower: '탑형' }
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
-export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer']
+export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer', 'goblin', 'junker', 'hive']
 
 export const partName = (id: string): string =>
-  (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id
+  id === 'drone' ? '드론' : (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id

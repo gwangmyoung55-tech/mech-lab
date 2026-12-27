@@ -5,7 +5,7 @@ import { BattleScene } from '../render/battleScene.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { createMatch } from '../sim/match.ts'
 import { costProblem, SKILLS, skillProblem } from '../sim/skills.ts'
-import { isTurret } from '../sim/bodies.ts'
+import { commanded } from '../sim/bodies.ts'
 import { isVisible, spotted, visibleEnemies } from '../sim/vision.ts'
 import {
   baseId, hasBase, SP_LIMIT, step, WATT_MAX,
@@ -60,8 +60,10 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   let aim: Aim | null = null, mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }, drag: { x: number; y: number } | null = null
   let toastTimer = 0, endTimer = 0, hudAt = 0, warnedAt = -99, waveSeen = 0, baseHpSeen = myFull, lastClick = { t: 0, slot: -1 }
 
-  const mine = (): Unit[] => w.units.filter(u => u.side === ME && !isTurret(u))
+  const mine = (): Unit[] => w.units.filter(u => u.side === ME && commanded(u))
   const used = (): number => Math.ceil(unitsUsed(w, ME))
+  /** 고물상이 주운 와트. 머리 위로 떠오른다 */
+  let gains: { text: string; at: Vec; since: number }[] = []
   const chosen = (): Unit[] => mine().filter(u => selected.has(u.id))
   const toast = (s: string) => {
     const t = $('.toast'); t.textContent = s; t.classList.add('on')
@@ -226,11 +228,18 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       if (!u.boss && u.hp >= u.stats.hp && !u.ward && u.jar >= u.stats.shield && !selected.has(u.id)) continue
       const s = scene.screenOf(u, u.boss ? 2.2 : 1)
       if (s.behind) continue
-      const width = u.boss ? 78 : 34, k = Math.max(0, u.hp / u.stats.hp)
+      const width = u.boss ? 78 : u.hive === null ? 34 : 18, k = Math.max(0, u.hp / u.stats.hp)
       og.fillStyle = 'rgba(34,48,43,.75)'; og.fillRect(s.x - width / 2 - 1, s.y - 1, width + 2, 6)
       og.fillStyle = u.side === ME ? '#6fb0f2' : '#f0836d'; og.fillRect(s.x - width / 2, s.y, width * k, 4)
       if (u.stats.shield) { og.fillStyle = 'rgba(34,48,43,.75)'; og.fillRect(s.x - width / 2 - 1, s.y - 5, width + 2, 4); og.fillStyle = '#5fd4e8'; og.fillRect(s.x - width / 2, s.y - 4, width * (u.jar / u.stats.shield), 3) }
       if (u.ward) { og.fillStyle = '#a9f0ff'; og.fillRect(s.x - width / 2, s.y - (u.stats.shield ? 8 : 4), width * (u.ward / TRAITS.ward), 3) }
+    }
+    gains = gains.filter(g => w.time - g.since < 1.2)
+    og.font = '800 17px system-ui, sans-serif'; og.textAlign = 'center'; og.lineWidth = 4; og.lineJoin = 'round'
+    for (const g of gains) {
+      const k = (w.time - g.since) / 1.2, s = scene.project(g.at.x, 1.7 + k * 0.9, g.at.y)
+      if (s.behind) continue
+      og.globalAlpha = Math.min(1, (1 - k) * 2.5); og.strokeStyle = 'rgba(20,26,32,.85)'; og.strokeText(g.text, s.x, s.y); og.fillStyle = '#ffc65c'; og.fillText(g.text, s.x, s.y); og.globalAlpha = 1
     }
     if (drag) {
       og.strokeStyle = '#fff'; og.lineWidth = 1.5; og.fillStyle = 'rgba(255,255,255,.14)'
@@ -269,7 +278,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     for (const u of w.units) {
       if (u.side === FOE && !spotted(w, ME, u)) continue
       mg.fillStyle = selected.has(u.id) ? '#fff' : u.side ? '#ec6245' : '#4b93e6'
-      mg.beginPath(); mg.arc(u.pos.x * k, u.pos.y * k, 5.5, 0, 7); mg.fill()
+      mg.beginPath(); mg.arc(u.pos.x * k, u.pos.y * k, u.hive === null ? 5.5 : 3, 0, 7); mg.fill()
     }
     const c = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([x, y]) => scene.groundAt(x * el.clientWidth, y * el.clientHeight))
     if (c.every(v => v !== null)) {
@@ -286,6 +295,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       acc = r.acc
       for (let i = 0; i < r.ticks && w.winner === null; i++) {
         step(w, [queue, rival(w)]); queue = []; scene.afterTick(decks)
+        for (const e of w.events) if (e.t === 'scrap' && e.side === ME) gains.push({ text: `+${Math.round(e.amount)}`, at: { ...e.pos }, since: w.time })
         playEvents(sound, w, ME, { x: scene.focus.x, y: scene.focus.z }, scene.distance)
       }
       scroll(dt)

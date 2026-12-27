@@ -74,6 +74,7 @@ h1, h2, p { margin: 0; }
 .stats .trying { font-size: 14px; }
 .dmg { position: absolute; transform: translate(-50%, -50%); font-size: 21px; font-weight: 800; color: #b5341d; text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; animation: dmg .8s ease-out forwards; }
 .dmg.weak { font-size: 16px; color: #566470; }
+.dmg.gain { color: #ffc65c; text-shadow: 0 0 3px #1a2026, 0 0 3px #1a2026; }
 @keyframes dmg { 0% { opacity: 0; scale: .5; } 15% { opacity: 1; scale: 1.15; } 60% { opacity: 1; } 100% { opacity: 0; translate: 0 -46px; } }
 .lab > footer { grid-column: 1 / -1; display: flex; gap: 10px; align-items: stretch; }
 .lab .deck, .match { background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; corner-shape: bevel; padding: 8px; }

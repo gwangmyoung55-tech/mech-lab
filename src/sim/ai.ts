@@ -1,6 +1,6 @@
 import { ENEMIES, type EnemyId, type Style } from '../data/enemies.ts'
 import { LEVELS, type Brain } from '../data/modes.ts'
-import { isTurret } from './bodies.ts'
+import { commanded } from './bodies.ts'
 import { assemble, type UnitStats } from './assembly.ts'
 import { damage } from './damage.ts'
 import { costProblem, SKILLS } from './skills.ts'
@@ -43,14 +43,14 @@ export function createController(style: Style, side: Side, brain: Brain = LEVELS
     if (w.time + TICK / 2 < thinkAt) return []
     thinkAt = w.time + THINK
     const p = w.players[side], home = w.map.bases[side], goal = w.map.bases[other(side)]
-    const mine = w.units.filter(u => u.side === side && !isTurret(u)), foes = visibleEnemies(w, side)
+    const mine = w.units.filter(u => u.side === side && commanded(u)), foes = visibleEnemies(w, side)
     const out: Command[] = [], skills = brain.skills && w.rules.skills
     const send = (us: Unit[], to: Vec) => { if (us.length) out.push({ t: 'order', units: us.map(u => u.id), order: { t: 'attackMove', to } }) }
     const flip = (v: Vec): Vec => (side === 0 ? v : { x: w.map.width - v.x, y: v.y })
     let watt = p.watt
 
     if (brain.smart) {
-      for (const f of foes) { met.set(f.id, { stats: f.stats, at: w.time }); wary ||= f.stats.splash > 0 && f.stats.hitsGround }
+      for (const f of foes) { if (f.hive !== null) continue; met.set(f.id, { stats: f.stats, at: w.time }); wary ||= f.stats.splash > 0 && f.stats.hitsGround }
       for (const [id, m] of met) if (w.time - m.at > MEMORY) met.delete(id)
     }
 

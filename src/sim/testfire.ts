@@ -15,11 +15,11 @@ const PLACES: Vec[] = [{ x: 0, y: 0 }, { x: 1.2, y: 0 }, { x: 0.2, y: 1.3 }]
 export type Firing = { w: World; shooters: Unit[]; targets: Unit[] }
 
 /** 쏘지도 쓰러지지도 않는 표적을 세운 사격장. 공격할 수 없으면 null. */
-export function createRange(build: Build, kind: RangeKind, count = PLACES.length): Firing | null {
+export function createRange(build: Build, kind: RangeKind, count = PLACES.length, away = 1.5): Firing | null {
   const w = createWorld([[build], [RANGE_TARGET[kind]]], 1)
   const shooters = spawnBuild(w, 0, 0, build, { x: 17, y: 12.5 }), shooter = shooters[0]
   if (!shooter) return null
-  const x = 17 + shooter.stats.minRange + 1.5
+  const x = 17 + shooter.stats.minRange + away
   const targets = PLACES.slice(0, count).map(p => spawnUnit(w, 1, 0, RANGE_TARGET[kind], { x: x + p.x, y: 12.5 + p.y })!)
   if (!canHit(shooter.stats, targets[0].stats.air)) return null
   for (const t of targets) { t.hp = TARGET_HP; t.cooldown = 1e6 }
@@ -34,7 +34,7 @@ export function testFire(build: Build): Record<RangeKind, Fired | null> {
     const r = createRange(build, kind, count)
     if (!r) return null
     for (let i = 0; i < FIRE_SECONDS / TICK; i++) step(r.w, [[], []])
-    for (const u of r.shooters) u.cooldown = 1e6
+    for (const u of r.w.units) u.cooldown = 1e6
     while (r.w.shells.length || r.w.fires.length) step(r.w, [[], []]) // 5초 안에 쏜 탄과 붙은 불은 끝까지 센다.
     return Math.round(r.targets.reduce((n, t) => n + TARGET_HP - t.hp, 0) / FIRE_SECONDS)
   }

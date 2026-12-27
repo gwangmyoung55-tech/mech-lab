@@ -173,6 +173,17 @@ export class Effects {
     const aim = Math.atan2(to.x - from.x, to.z - from.z)
     this.flash(from, 0.3, 0xffd9a0, 0.08); this.sparks(from, aim, 9, 0xffa24a, 9, 0.35, 0.06); this.sparks(to, aim + Math.PI, 5, 0xffd9a0, 4, 1.2, 0.045)
   }
+  /** 숨어 있던 도깨비가 일렁이며 드러난다. */
+  shimmer(at: THREE.Vector3): void { this.flash(at, 0.7, 0xd9ccff, 0.12); this.sparks(at, 0, 12, 0xb79cff, 3, Math.PI, 0.055) }
+  /** 부서진 자리의 조각이 고물상에게 빨려 온다. */
+  scrap(from: THREE.Vector3, to: () => THREE.Vector3): void {
+    const end = to(), life = 0.55
+    for (let i = 0; i < 9; i++) {
+      const at = from.clone().add(new THREE.Vector3(rand(-0.5, 0.5), rand(0, 0.5), rand(-0.5, 0.5))), v = end.clone().sub(at).divideScalar(life)
+      this.add(at, v, i % 3 ? 0xffc65c : 0xc3ccd4, life, rand(0.06, 0.11), { spin: 14 })
+    }
+    this.flash(from, 0.35, 0xffd98a, 0.1)
+  }
   /** 항아리의 보호막이 조각난다. */
   shatter(at: THREE.Vector3): void { this.flash(at, 1, 0xbfefff, 0.12); this.sparks(at, 0, 18, 0x8fe9ff, 5, Math.PI, 0.075); this.pulse(at.clone().setY(0.12), 1.3, 0x8fe9ff, 0.4) }
   bounce(at: THREE.Vector3, aim: number): void { this.sparks(at, aim + Math.PI, 7, 0x3f8fe0, 5.5, 0.8, 0.055); this.flash(at, 0.2, 0xffffff, 0.07) }

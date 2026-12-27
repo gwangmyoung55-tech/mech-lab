@@ -7,7 +7,7 @@ import { buildMech, LIT_MATERIAL, MECH_MATERIAL, releaseMechs, TWIN } from './me
 import { drive, follow, kick, MAX_LAG, poseMech, PUSH, type Follow, type Motion } from './motion.ts'
 
 export const AIR_Y = 1.7
-const SCALE = 0.9, FLASH = 0.1, /** 집중 공격을 받아도 편 색이 보이도록 번쩍임 사이를 띄운다. */ FLASH_GAP = 0.32, NUDGE = 0.12, NUDGE_TIME = 0.22
+const SCALE = 0.9, FLASH = 0.1, /** 집중 공격을 받아도 편 색이 보이도록 번쩍임 사이를 띄운다. */ FLASH_GAP = 0.32, NUDGE = 0.12, NUDGE_TIME = 0.22, /** 드러날 때 일렁이는 시간 */ SHIMMER = 0.4
 const FLASH_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffffff })
 /** 달아오른 총열. 뒤로 갈수록 뜨겁다. */
 const HOT_MATERIALS = [0.3, 0.65, 1].map(k => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0xff4a14, emissiveIntensity: k }))
@@ -21,12 +21,19 @@ const POT_MATERIALS = [0.1, 0.36].map(opacity => new THREE.MeshBasicMaterial({ c
 /** 방벽탑이 씌운 보호막 */
 const WARD_MATERIAL = new THREE.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity: 0.2, depthWrite: false }), WARD_EDGE = new THREE.MeshBasicMaterial({ color: 0xc9f6ff, transparent: true, opacity: 0.18, wireframe: true, depthWrite: false })
 const WARD = new THREE.IcosahedronGeometry(0.86, 1)
+/** 숨은 도깨비를 비치게 그리는 재질. 제 재질마다 하나씩 만들어 둔다. */
+const VEILED = new Map<THREE.Material, THREE.Material>()
+const veilOf = (m: THREE.Material): THREE.Material => {
+  let v = VEILED.get(m)
+  if (!v) { v = m.clone(); v.transparent = true; v.opacity = 0.34; v.depthWrite = false; VEILED.set(m, v); SHARED.add(v) }
+  return v
+}
 const SHARED = new Set<unknown>([WARD_MATERIAL, WARD_EDGE, MECH_MATERIAL, LIT_MATERIAL, FLASH_MATERIAL, ...HOT_MATERIALS, ...GUARD_MATERIALS, ...POT_MATERIALS])
 /** 유닛 모양에 함께 쓰는 재질인지. 화면을 닫을 때 지우면 안 된다. */
 export const isShared = (m: THREE.Material | THREE.Material[]): boolean => SHARED.has(m)
 
 /** 화면을 닫을 때 공용 자원을 놓아준다. 다시 그리면 알아서 올라간다. */
-export const releaseUnits = (): void => { releaseMechs(); FLASH_MATERIAL.dispose(); GUARD.dispose(); POT.dispose(); WARD.dispose(); for (const m of [WARD_MATERIAL, WARD_EDGE, ...HOT_MATERIALS, ...GUARD_MATERIALS, ...POT_MATERIALS]) m.dispose() }
+export const releaseUnits = (): void => { for (const v of VEILED.values()) { v.dispose(); SHARED.delete(v) } VEILED.clear(); releaseMechs(); FLASH_MATERIAL.dispose(); GUARD.dispose(); POT.dispose(); WARD.dispose(); for (const m of [WARD_MATERIAL, WARD_EDGE, ...HOT_MATERIALS, ...GUARD_MATERIALS, ...POT_MATERIALS]) m.dispose() }
 
 const between = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 export const turn = (from: number, to: number, max: number): number => {
@@ -47,6 +54,10 @@ export class UnitView {
   readonly mech: THREE.Group
   readonly air: boolean
   heading: number
+  private readonly pace: number
+  /** 숨어 있는 도깨비와, 드러난 시각 */
+  veil = false
+  private shownAt = -Infinity
   /** 지금 걷는 정도 0–1 */
   get stride(): number { return this.motion.stride }
   private prev: Vec
@@ -113,7 +124,8 @@ export class UnitView {
       this.pot.name = 'model'; this.pot.renderOrder = 3; this.pot.visible = false
       const at = new THREE.Group(); at.name = 'pot'; at.visible = false; at.add(this.pot); this.root.add(at)
     }
-    this.air = !!LEGS[build.leg].air
+    this.air = LEGS[build.leg]?.air ?? build.body === 'drone'
+    this.pace = (LEGS[build.leg]?.speed ?? TRAITS.droneSpeed) / 25
     this.heading = this.aim = heading
     const upper = this.mech.getObjectByName('upper')
     if (upper) upper.rotation.y = heading
@@ -134,6 +146,7 @@ export class UnitView {
     this.marked = time < u.markedUntil
     this.ward = u.ward / TRAITS.ward
     this.drummed = u.drummed
+    this.veil = u.veil
     if (u.stats.shield) { const k = u.jar / u.stats.shield; if (k < this.jar - 1e-6) this.jarHit = true; this.jar = k }
     this.ails = ([['stun', u.stunnedUntil], ['chill', u.chilledUntil], ['jam', u.jammedUntil], ['scorch', u.scorch?.until ?? 0]] as const).flatMap(([k, until]) => (time < until ? [k] : []))
     this.hop = [this.hop[1], u.hop ? Math.min(1, Math.max(0, (time - u.hop.at) / TRAITS.hopTime)) : this.hop[1] > 0 && this.hop[1] < 1 ? 1 : 0]
@@ -178,7 +191,7 @@ export class UnitView {
     const m = this.motion, goal = { x: this.prev.x + (this.cur.x - this.prev.x) * alpha, y: this.prev.y + (this.cur.y - this.prev.y) * alpha }
     const x0 = this.at.x, y0 = this.at.y
     follow(this.at, goal, dt)
-    const speed = Math.hypot(this.at.vx, this.at.vy), full = LEGS[this.build.leg].speed / 25
+    const speed = Math.hypot(this.at.vx, this.at.vy), full = this.pace
     m.walk += Math.hypot(this.at.x - x0, this.at.y - y0) / this.scale
     const want = Math.min(1, speed / (full * 0.6))
     m.stride += (want < 0.12 ? -m.stride : want - m.stride) * (1 - Math.exp(-dt * 14))
@@ -239,15 +252,18 @@ export class UnitView {
       this.bubble.scale.setScalar(this.size * (0.86 + 0.14 * this.ward)); this.bubble.rotation.y = clock * 0.5
     }
     const blink = this.turret >= 0 && this.turret % (this.turret > TRAITS.turretTime - 2 ? 0.25 : 0.7) < 0.08
-    const look = blink || clock - this.flashAt < FLASH ? -1 : Math.ceil(Math.min(1, this.heat) * HOT_MATERIALS.length)
+    if (this.veil) this.shownAt = clock
+    const look = blink || clock - this.flashAt < FLASH ? -1 : clock - this.shownAt < SHIMMER && (this.veil || Math.sin(clock * 60) > 0) ? -2 : Math.ceil(Math.min(1, this.heat) * HOT_MATERIALS.length)
     if (look !== this.look) { this.look = look; this.paint() }
   }
-  /** look이 −1이면 번쩍임, 1부터는 달아오른 단계 */
+  /** look이 −2면 비침, −1이면 번쩍임, 1부터는 달아오른 단계 */
   private paint(): void {
     this.mech.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return
       const own = (o.userData.own ??= o.material) as THREE.Material
-      o.material = this.look < 0 ? FLASH_MATERIAL : this.look > 0 && heats(o, own) ? HOT_MATERIALS[this.look - 1] : own
+      o.userData.casts ??= o.castShadow
+      o.castShadow = this.look !== -2 && o.userData.casts
+      o.material = this.look === -2 ? veilOf(own) : this.look < 0 ? FLASH_MATERIAL : this.look > 0 && heats(o, own) ? HOT_MATERIALS[this.look - 1] : own
     })
   }
 
