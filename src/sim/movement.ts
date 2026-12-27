@@ -10,7 +10,7 @@ const STALL_TIME = 1.5, STALL_MOVE = 0.5, NEAR_GOAL = 4
 export function goTo(w: World, u: Unit, to: Vec): void {
   const from = u.hop?.to ?? u.pos // 떠 있으면 내린 뒤의 길을 찾는다
   u.leap = null
-  u.path = u.stats.air ? [clampToMap(w.map, to)] : findPath(w.map, from, to)
+  u.path = u.stats.air || u.perched ? [clampToMap(w.map, to)] : findPath(w.map, from, to)
   if (u.leg === 'hopper') planLeap(w, u, from)
 }
 

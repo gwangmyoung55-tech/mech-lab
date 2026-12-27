@@ -10,7 +10,7 @@
 
 | 종류 | 이름 |
 |---|---|
-| 다리 | `hopper` 메뚜기 · `biped` 두발이 · `crab` 꽃게 · `track` 무한궤도 · `dragonfly` 잠자리 · `beetle` 풍뎅이 |
+| 다리 | `hopper` 메뚜기 · `biped` 두발이 · `crab` 꽃게 · `track` 무한궤도 · `dragonfly` 잠자리 · `beetle` 풍뎅이 · `wheel` 외바퀴 · `strider` 소금쟁이 · `centipede` 지네 · `spider` 거미 · `snail` 달팽이 · `lizard` 도마뱀 · `moth` 나방 · `cicada` 매미 |
 | 몸통 | `sentry` 보초 · `shield` 방패 · `herald` 전령 · `porter` 장사 · `watchtower` 망루 · `granary` 곳간 · `brawler` 싸움꾼 · `turtle` 자라 · `candle` 촛불 · `urchin` 고슴도치 · `jar` 항아리 · `drummer` 북잡이 · `goblin` 도깨비 · `junker` 고물상 · `hive` 벌통 |
 | 무기 | `drill` 드릴주먹 · `rapid` 속사포 · `twin` 쌍발포 · `flak` 대공미사일 · `sniper` 저격포 · `mortar` 박격포 · `shotgun` 산탄포 · `lance` 철갑포 · `leech` 흡수포 · `burst` 파편포 · `flame` 화염방사기 · `hammer` 충격망치 · `jammer` 교란포 · `frost` 냉각포 · `beam` 광선포 · `rockets` 로켓다발 · `siege` 공성포 · `aegis` 방벽탑 |
 | 보조 | `saver` 절전기 · `plate` 장갑판 · `amp` 증폭기 · `scope` 망원경 · `repair` 수리통 · `fin` 방어핀 · `dash` 질주기 · `overheat` 과열기 · `barrel` 긴 포신 · `kit` 만능키트 |
@@ -44,6 +44,13 @@ Blender 단위는 그대로, Blockbench에서는 **16을 곱한 값**으로 만�
 | biped | 0.66 |
 | crab, track, beetle | 0.46 |
 | dragonfly | 0.42 |
+| wheel | 0.74 |
+| strider | 0.62 |
+| centipede | 0.46 |
+| spider | 0.66 |
+| snail, moth | 0.44 |
+| lizard | 0.59 |
+| cicada | 0.455 |
 
 | 몸통 | 높이 | 가운데에서 옆면까지 | 가운데에서 뒷면까지 |
 |---|---|---|---|
@@ -72,7 +79,7 @@ Blender 단위는 그대로, Blockbench에서는 **16을 곱한 값**으로 만�
 
 ## 움직이는 다리와 금속
 
-- 다리 모델에서 `legA`(+X쪽), `legB`(-X쪽) 그룹은 걸을 때, `wingA`, `wingB` 그룹은 날 때 따로 움직입니다. 그룹의 원점이 도는 축입니다. 어느 쪽을 묶는지는 `src/render/mech.ts`의 `LEG_PIECES`를 따릅니다.
+- 다리 모델에서 `legA`(+X쪽), `legB`(-X쪽) 그룹은 걸을 때, `wingA`, `wingB` 그룹은 날 때 따로 움직입니다. 그룹의 원점이 도는 축입니다. 어느 쪽을 묶는지는 `src/render/mech.ts`의 `LEG_PIECES`를 따릅니다. 도마뱀의 `tail` 그룹은 걸을 때 흔들리고, 끊기면 따로 떨어집니다.
 - 무기 모델에서는 `gun` 그룹만 쏠 때 움직이고 나머지는 몸통에 고정됩니다. 드릴은 이 그룹의 원점을 축으로 돕니다.
 - 이런 그룹이 없으면 부품 전체가 한 덩어리로 움직입니다.
 - 재질의 Metallic이 0.5 이상이고 Roughness가 0.9보다 작으면 금속처럼 햇빛에 반짝입니다.

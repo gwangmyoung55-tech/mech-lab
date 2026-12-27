@@ -211,9 +211,10 @@ export function act(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
     const alive = isBase || w.units.some(x => x.id === o.target)
     const t = seen.find(x => x.id === o.target) ?? (isBase ? baseTarget(w, other(u.side)) : null)
     if (!alive || (!t && !u.path.length)) { u.order = { t: 'idle' }; u.path = []; return false }
+    const up = t?.unit && !canHit(u.stats, t.air) // 앉거나 떠서 맞힐 수 없게 된 매미. 명령은 지키며 다른 적을 쏜다
     if (!t) return true // 놓친 적은 마지막으로 본 곳까지 쫓아간다.
-    if (inRange(u, t) && seen.some(x => x.id === t.id)) { fire(w, u, t, seen, hits); return false }
-    if (gap(u, t) >= u.stats.minRange) { chase(w, u, t.pos); return true }
+    if (!up && inRange(u, t) && seen.some(x => x.id === t.id)) { fire(w, u, t, seen, hits); return false }
+    if (gap(u, t) >= u.stats.minRange && !(up && inRange(u, t))) { chase(w, u, t.pos); return true }
   }
 
   const t = nearest(u, seen, x => inRange(u, x))
@@ -337,6 +338,7 @@ const COUNTER: Record<string, string> = {
   rockets: '계속 움직이거나 3칸 안으로 파고드세요.',
   siege: '바닥에 표시가 뜨면 1.5초 안에 비키고, 6칸 안으로 파고드세요.',
   track: '돌진은 3칸 안으로 붙거나 공중 유닛으로 피할 수 있어요.',
+  moth: '나방은 지나갈 때만 폭탄을 떨어뜨려요. 대공 무기로 막거나 흩어지세요.',
   beetle: '풍뎅이는 내 부대 위로 오기 전에 격추하세요.',
   urchin: '4칸 밖에서 쏘거나 박격포를 써 보세요. 되갚기는 가까이 쏜 적에게만 와요.',
   drone: '드론은 벌통을 부수면 함께 사라져요. 벌통부터 노리거나 공중을 쏘는 무기를 섞어 보세요.',

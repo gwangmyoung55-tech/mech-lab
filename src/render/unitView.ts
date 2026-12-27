@@ -104,6 +104,9 @@ export class UnitView {
   ward = 0
   private bubble: THREE.Group | null = null
   private readonly scale: number
+  private goal = 1
+  /** 떠 있는 정도 0–1. 매미만 오르내린다 */
+  private alt = 1
 
   /** 도마뱀이 두고 간 꼬리인지 */
   readonly loose: boolean
@@ -131,6 +134,7 @@ export class UnitView {
     this.air = LEGS[build.leg]?.air ?? build.body === 'drone'
     this.pace = (LEGS[build.leg]?.speed ?? TRAITS.droneSpeed) / 25
     this.heading = this.aim = heading
+    this.alt = this.goal = +this.air
     const upper = this.mech.getObjectByName('upper')
     if (upper) upper.rotation.y = heading
     this.prev = this.cur = { ...pos }
@@ -149,6 +153,7 @@ export class UnitView {
     if (u.shed && !this.loose) { const t = this.mech.getObjectByName('tail'); if (t) t.visible = false }
     this.turret = u.turretUntil && !this.loose ? TRAITS.turretTime - (u.turretUntil - time) : -1
     this.marked = time < u.markedUntil
+    if (u.leg === 'cicada') this.goal = u.perched && !u.riseAt ? 0 : 1
     this.ward = u.ward / TRAITS.ward
     this.drummed = u.drummed
     this.veil = u.veil
@@ -159,6 +164,8 @@ export class UnitView {
     this.mood = { shut: time < u.shutUntil - 1e-9 ? 1 : 0, rage: u.raging ? 1 : 0, fuel: Math.max(0, Math.min(1, u.hp / u.stats.hp)) }
     this.stance = { dug: u.dug ? 1 : 0, rush: u.dash ? (time < u.dash.go ? -1 : 1) : 0, backing: !!u.sway || !!u.knock || (!!u.orbit && time - u.orbit.seen < 0.1) }
   }
+  /** 그려진 높이 0–1. air는 규칙에서 공중인지. 매미는 내려앉는 중이면 그 사이 */
+  level(air: boolean): number { return this.build.leg === 'cicada' && this.turret < 0 ? this.alt : +air }
   get raging(): boolean { return this.mood.rage > 0 }
   get rushing(): boolean { return this.stance.rush > 0 }
   /** 땅에 내린 순간 */
@@ -171,7 +178,7 @@ export class UnitView {
   }
   /** 걸린 상태를 그린다. */
   showAils(fx: Effects, dt: number, clock: number): void {
-    if (this.ails.length && this.root.visible) for (const k of this.ails) fx.ail(k, this.root.position.clone().setY(this.air ? AIR_Y - 0.3 : this.lift), this.size, dt, clock)
+    if (this.ails.length && this.root.visible) for (const k of this.ails) fx.ail(k, this.root.position.clone().setY(this.air ? (AIR_Y - 0.3) * this.alt : this.lift), this.size, dt, clock)
   }
   /** 떨어지기 시작하면 방패를 끈다. */
   fall(): void { this.ward = this.jar = 0; if (this.pot) this.pot.parent!.visible = false; if (this.bubble) this.bubble.visible = false; if (this.guard) this.guard.visible = false }
@@ -220,6 +227,8 @@ export class UnitView {
     m.prick = kick(clock - this.prickAt, 0.45); m.beat = kick(clock - this.beatAt, 0.35)
     this.lift = 4 * m.hop * (1 - m.hop) * HOP_HEIGHT
     m.loose = this.loose
+    if (this.turret < 0) this.alt = near(this.alt + (this.goal - this.alt) * (1 - Math.exp(-dt * 7)))
+    m.perch = this.build.leg === 'cicada' ? 1 - this.alt : 0
     poseMech(this.mech, this.build.leg, this.build.weapon, m, clock + this.root.id)
 
     const back = -drive(this.build.weapon, m.sinceShot) * (PUSH[this.build.weapon] ?? 0), shove = kick(clock - this.hitAt, NUDGE_TIME) * NUDGE
@@ -229,20 +238,20 @@ export class UnitView {
     if (d > MAX_LAG) { ox *= MAX_LAG / d; oy *= MAX_LAG / d }
     this.root.position.set(goal.x + ox, 0, goal.y + oy)
     const down = this.air && this.turret >= 0 ? 1 - Math.min(1, this.turret / TRAITS.crashTime) ** 2 : 1
-    this.mech.position.y = (this.air ? FALL * down : 0) + this.lift - (this.loose ? 0.3 * this.scale : 0) // 끊긴 꼬리는 땅에 떨어져 있다
+    this.mech.position.y = (this.air ? FALL * down * this.alt : 0) + this.lift - (this.loose ? 0.3 * this.scale : 0) // 끊긴 꼬리는 땅에 떨어져 있다
     if (lower) lower.visible = this.turret < 0
     if (upper && this.turret >= 0) upper.position.y -= (upper.userData.y as number) - 0.08 // 다리가 사라지고 포만 땅에 남는다
     if (this.pot) {
       if (this.jarHit) { this.jarHit = false; this.jarAt = clock }
       const g = this.pot.parent!, hit = clock - this.jarAt < 0.14
       g.visible = this.jar > 0
-      g.position.y = (this.air ? FALL : 0) + this.lift; g.scale.setScalar(this.size * (0.72 + 0.16 * this.jar) * (hit ? 1.06 : 1)); g.rotation.y = clock * 0.4
+      g.position.y = (this.air ? FALL * this.alt : 0) + this.lift; g.scale.setScalar(this.size * (0.72 + 0.16 * this.jar) * (hit ? 1.06 : 1)); g.rotation.y = clock * 0.4
       this.pot.material = POT_MATERIALS[hit ? 1 : 0]; this.pot.visible = true
     }
     if (this.guard) {
       const blocking = clock - this.guardAt < GUARD_TIME
       this.guard.rotation.y = clock - this.guardAt < 1 ? this.guardAim : upper?.rotation.y ?? this.heading
-      this.guard.position.y = (this.air ? AIR_Y : 0) + 0.75 * this.size
+      this.guard.position.y = (this.air ? AIR_Y * this.alt : 0) + 0.75 * this.size
       this.guard.material = GUARD_MATERIALS[blocking ? 1 : 0]
       this.guard.scale.setScalar(this.size * (1 + (blocking ? 0.14 * (1 - (clock - this.guardAt) / GUARD_TIME) : 0)))
     }
@@ -254,7 +263,7 @@ export class UnitView {
     }
     if (this.bubble) {
       this.bubble.visible = this.ward > 0
-      this.bubble.position.y = (this.air ? AIR_Y : this.lift) + 0.72 * this.size
+      this.bubble.position.y = (this.air ? AIR_Y * this.alt : this.lift) + 0.72 * this.size
       this.bubble.scale.setScalar(this.size * (0.86 + 0.14 * this.ward)); this.bubble.rotation.y = clock * 0.5
     }
     const blink = this.turret >= 0 && this.turret % (this.turret > TRAITS.turretTime - 2 ? 0.25 : 0.7) < 0.08

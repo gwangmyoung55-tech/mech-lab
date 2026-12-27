@@ -120,7 +120,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
     r.as.forEach((a, i) => { a.sync(r.mine[i], r.w.time); a.heat = heatOf(r.w, r.mine[i]) }); r.bs.forEach((b, i) => b.sync(r.targets[i], r.w.time))
     for (const e of r.w.events) {
       const from = 'from' in e ? e.from : r.shooters[0].pos, toward = (p: { x: number; y: number }) => Math.atan2(p.x - from.x, p.y - from.y)
-      const viewOf = (id: number) => r.bs[r.targets.findIndex(t => t.id === id)] ?? r.as[r.mine.findIndex(u => u.id === id)], at = (id: number) => { const b = viewOf(id); return new THREE.Vector3(b.root.position.x, b.air ? AIR_Y + 0.45 : 0.75, b.root.position.z) }
+      const viewOf = (id: number) => r.bs[r.targets.findIndex(t => t.id === id)] ?? r.as[r.mine.findIndex(u => u.id === id)], at = (id: number) => { const b = viewOf(id); return new THREE.Vector3(b.root.position.x, 0.75 + (AIR_Y - 0.3) * b.level(b.air), b.root.position.z) }
       if (e.t === 'shot') {
         const a = viewOf(e.by ?? 0), aim = toward(e.to)
         if (!a) continue

@@ -138,7 +138,7 @@ export class BattleScene {
   private bodyOf(id: number, pos: Vec, air: boolean): THREE.Vector3 {
     if (id < 0) return new THREE.Vector3(pos.x, 1.2, pos.y)
     const v = this.views.get(id)?.unit, p = v?.root.position, k = v?.size ?? 1
-    return new THREE.Vector3(p?.x ?? pos.x, (air ? AIR_Y + 0.45 * k : 0.75 * k) + (v?.lift ?? 0), p?.z ?? pos.y)
+    return new THREE.Vector3(p?.x ?? pos.x, 0.75 * k + (AIR_Y - 0.3 * k) * (v?.level(air) ?? +air) + (v?.lift ?? 0), p?.z ?? pos.y)
   }
   private onScreen(at: THREE.Vector3): boolean {
     const p = this.project(at.x, at.y, at.z)
@@ -212,7 +212,7 @@ export class BattleScene {
     if (u.drummed && !v.drum) { v.drum = new THREE.Mesh(drumGeo, drumMat); v.drum.name = 'model'; v.drum.position.y = 0.06; v.drum.renderOrder = 2; v.unit.root.add(v.drum) }
     if (v.drum) { v.drum.visible = u.drummed; v.drum.rotation.y = this.clock * 0.8; v.drum.scale.setScalar(v.unit.size * (1 + Math.max(0, Math.sin(this.clock * Math.PI * 2)) * 0.1)) }
     v.mark.visible = v.unit.marked // 내 유닛에 붙었으면 상대가 보고 있다는 뜻이다
-    if (v.mark.visible) { v.mark.position.y = (u.stats.air ? AIR_Y : 0) + 1.65 * v.unit.size + Math.sin(this.clock * 5) * 0.06; v.mark.rotation.y = this.clock * 3 }
+    if (v.mark.visible) { v.mark.position.y = AIR_Y * v.unit.level(u.stats.air) + 1.65 * v.unit.size + Math.sin(this.clock * 5) * 0.06; v.mark.rotation.y = this.clock * 3 }
     const t = u.healing === null ? undefined : this.views.get(u.healing)
     if (!t || !v.unit.root.visible || !t.unit.root.visible) { if (v.beam) v.beam.visible = false; return }
     if (!v.beam) { v.beam = new THREE.Mesh(beamGeo, beamMat); v.beam.name = 'model'; v.beam.renderOrder = 3; this.scene.add(v.beam) }
@@ -228,6 +228,8 @@ export class BattleScene {
     const at = new THREE.Vector3(e.pos.x, 0.1, e.pos.y)
     if (e.act === 'crash') { this.fx.explode(at.setY(0.4), 0.7, SIDE_COLOR[e.side]); this.fx.pulse(at.clone().setY(0.12), TRAITS.crashRadius, 0xe0672e, 0.5); this.shake(at, 0.6) }
     else if (e.act === 'ram') { this.fx.slam(at.setY(0.6), unit?.heading ?? 0); this.shake(at, 0.4) }
+    else if (e.act === 'bomb') this.fx.shell(this.bodyOf(e.id, e.pos, true).setY(AIR_Y - 0.2), () => new THREE.Vector3(e.pos.x, 0.1, e.pos.y), 'moth', TRAITS.bombFall, TRAITS.bombRadius)
+    else if (e.act === 'boom') return // 폭탄이 땅에 닿을 때 이미 그렸다
     else if (e.act === 'web') this.fx.pulse(at, TRAITS.webReach, e.side === this.side ? 0x8fd0ff : 0xff8f70, 0.35, true)
     else this.fx.puff(at, e.act === 'land' ? 12 : e.act === 'dig' ? 14 : 7)
   }
@@ -363,8 +365,8 @@ export class BattleScene {
 
   /** 유닛 몸통 가운데의 화면 좌표. dy는 위로 올릴 높이 */
   screenOf(u: Unit, dy = 0): ScreenPoint {
-    const p = this.views.get(u.id)?.unit.root.position
-    return this.project(p?.x ?? u.pos.x, (u.stats.air ? AIR_Y + 0.2 : 0.6) + dy, p?.z ?? u.pos.y)
+    const v = this.views.get(u.id)?.unit, p = v?.root.position
+    return this.project(p?.x ?? u.pos.x, 0.6 + (AIR_Y - 0.4) * (v?.level(u.stats.air) ?? +u.stats.air) + dy, p?.z ?? u.pos.y)
   }
   project(x: number, y: number, z: number): ScreenPoint {
     const v = new THREE.Vector3(x, y, z).project(this.camera)

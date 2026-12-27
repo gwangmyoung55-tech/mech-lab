@@ -31,7 +31,7 @@ const FWD: Rot = [Math.PI / 2, 0, 0]
 const both = (f: (s: 1 | -1) => Shape[]): Shape[] => [...f(1), ...f(-1)]
 
 /** 하체 윗면의 높이 */
-const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.66, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46, wheel: 0.74, strider: 0.62, centipede: 0.46, spider: 0.66, snail: 0.44, lizard: 0.59 }
+const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.66, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46, wheel: 0.74, strider: 0.62, centipede: 0.46, spider: 0.66, snail: 0.44, lizard: 0.59, moth: 0.44, cicada: 0.455 }
 /** at은 조각이 도는 축의 위치. 모양의 좌표는 하체(또는 상체) 기준 그대로 적는다. */
 type Piece = { name: string; at: Rot; shapes: Shape[] }
 const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
@@ -57,6 +57,12 @@ const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
     box(0.22, 0.28, 0.66, s * 0.36, 0.2, 0, DARK),
     cyl(0.14, 0.14, 0.22, s * 0.36, 0.2, 0.33, DARK, [0, 0, Math.PI / 2]), cyl(0.14, 0.14, 0.22, s * 0.36, 0.2, -0.33, DARK, [0, 0, Math.PI / 2]),
     box(0.24, 0.05, 0.6, s * 0.36, 0.37, 0, k)])] }],
+  moth: (m, k) => [
+    { name: 'hull', at: [0, 0, 0], shapes: [box(0.24, 0.18, 0.84, 0, 0.34, 0, k), box(0.2, 0.06, 0.46, 0, 0.22, 0, DARK), ...both(s => [box(0.03, 0.03, 0.38, s * 0.13, 0.015, 0, DARK), box(0.03, 0.22, 0.05, s * 0.13, 0.13, 0, DARK)])] },
+    ...([1, -1] as const).map((s): Piece => ({ name: s > 0 ? 'wingA' : 'wingB', at: [s * 0.12, 0.38, 0], shapes: [box(0.78, 0.03, 0.42, s * 0.5, 0.38, -0.08, m, [0, s * 0.35, 0])] }))],
+  cicada: (m, k) => [
+    { name: 'hull', at: [0, 0, 0], shapes: [box(0.34, 0.26, 0.8, 0, 0.3, -0.04, k), ...both(s => [0.2, -0.2].map(z => box(0.05, 0.3, 0.06, s * 0.27, 0.13, z, DARK, [0, 0, s * 0.5])))] },
+    ...([1, -1] as const).map((s): Piece => ({ name: s > 0 ? 'wingA' : 'wingB', at: [s * 0.14, 0.42, 0], shapes: [box(0.7, 0.02, 0.2, s * 0.42, 0.43, -0.2, m, [0, s * 0.7, 0])] }))],
   dragonfly: (m, k) => [
     { name: 'hull', at: [0, 0, 0], shapes: [box(0.26, 0.2, 0.5, 0, 0.3, 0, m), cyl(0.04, 0.09, 0.72, 0, 0.32, -0.55, k, FWD), ...both(s => [
       box(0.03, 0.28, 0.03, s * 0.13, 0.13, 0.14, DARK, [0, 0, s * 0.3]), box(0.05, 0.03, 0.4, s * 0.17, 0.015, 0.06, DARK)])] },

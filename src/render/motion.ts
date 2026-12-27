@@ -18,6 +18,8 @@ export type Motion = {
   dug?: number
   /** 무한궤도의 웅크림(−1)과 돌진(+1) */
   rush?: number
+  /** 매미가 앉은 정도 0–1 */
+  perch?: number
   /** 끊긴 꼬리 */
   loose?: boolean
   /** 자라의 등딱지가 닫힌 정도 0–1 */
@@ -113,6 +115,17 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
     if (tail) tail.rotation.y = m.loose ? sin(time * 26) * 0.55 : sin(t * 0.5 + time * 1.4) * (0.12 + 0.2 * s)
     for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z += f * sin(t) * 0.12 * s; g.position.y += max(0, f * cos(t)) * 0.07 * s }
     return { y: abs(cos(t)) * 0.03 * s, pitch: 0.04 * s + m.lean * 0.08, roll: sin(t) * 0.05 * s }
+  }
+  if (leg === 'moth') {
+    flap(0.1 + sin(time * 13) * 0.3)
+    return { y: sin(time * 13 + 2.4) * 0.03 + sin(time * 1.6) * 0.06, pitch: 0.16 * s + m.lean * 0.12, roll: sin(time * 1.1) * 0.04 }
+  }
+  if (leg === 'cicada') {
+    const k = m.perch ?? 0, up = 1 - k
+    flap(sin(time * 54) * 0.4 * up - 0.12 * k)
+    if (wa) wa.rotation.y = 0.5 * k
+    if (wb) wb.rotation.y = -0.5 * k
+    return { y: sin(time * 2.2) * 0.07 * up, pitch: (0.18 * s + m.lean * 0.12) * up, roll: 0 }
   }
   if (leg === 'dragonfly') {
     flap(sin(time * 62) * 0.55)

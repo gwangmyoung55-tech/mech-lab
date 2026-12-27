@@ -16,7 +16,7 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
     else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me || e.marked)
     else if (e.t === 'body' && e.act === 'drum') { if (!drums++) at('drum', e.pos, e.side === me || marked(e.id)) } // 북이 여럿이어도 박자는 하나
     else if (e.t === 'body' && e.act !== 'fold') at(e.act, e.pos, e.side === me || marked(e.id))
-    else if (e.t === 'leg') at({ hop: 'hop', land: 'dig', dig: 'dig', dash: 'hop', ram: 'ram', crash: 'blast-big', web: 'web', shed: 'shed' }[e.act], e.pos, e.side === me)
+    else if (e.t === 'leg') at({ hop: 'hop', land: 'dig', dig: 'dig', dash: 'hop', ram: 'ram', crash: 'blast-big', web: 'web', shed: 'shed', bomb: 'launch', boom: 'bomb', perch: 'perch', rise: 'hop' }[e.act], e.pos, e.side === me)
     else if (e.t === 'warn' || e.t === 'body') continue
     else if (e.t === 'scrap') { if (e.side === me) at('scrap', e.pos, true) }
     else if (e.t === 'ward') at('shot-aegis', e.pos, e.side === me)

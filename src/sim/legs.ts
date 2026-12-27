@@ -83,7 +83,7 @@ export function tryDash(w: World, u: Unit, foes: Unit[]): boolean {
 
 function rush(w: World, u: Unit, hits: Hit[]): boolean {
   const dash = u.dash!, t = w.units.find(x => x.id === dash.target)
-  if (!t || t.hop || pinned(w, u) || w.time > dash.until) { u.dash = null; return false }
+  if (!t || t.hop || t.stats.air || pinned(w, u) || w.time > dash.until) { u.dash = null; return false }
   if (w.time < dash.go) return true
   const next = toward(u.pos, t.pos, Math.min(gap(u.pos, t.pos), (u.stats.speed / 25) * TRAITS.dashSpeed * tempo(w, u) * TICK))
   if (!clearLine(w.map, u.pos, next)) { u.dash = null; return false }
@@ -223,7 +223,19 @@ export function move(w: World, u: Unit, go: boolean): void {
       u.dug = false; u.riseAt = 0
     }
   }
+  if (u.leg === 'cicada') {
+    if (!go || !u.path.length) { u.still += TICK; u.riseAt = 0 } else {
+      u.still = 0
+      if (u.perched) {
+        if (pinned(w, u)) u.riseAt = 0
+        else if (!u.riseAt) { u.riseAt = w.time + TRAITS.perchOut; tell(w, u, 'rise') }
+        return
+      }
+    }
+  }
+  const { x, y } = u.pos
   if (go) walk(w, u)
   else if (u.sway) drift(w, u)
   else if (u.leg === 'strider') circle(w, u)
+  if (go && (u.pos.x !== x || u.pos.y !== y)) u.flewAt = w.time
 }

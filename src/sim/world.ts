@@ -7,6 +7,7 @@ import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTarge
 import type { Survival } from './survival.ts'
 import { spotted } from './vision.ts'
 import { useSkill } from './skills.ts'
+import { bomb, roost } from './wings.ts'
 import { lay, tread, type Trail } from './trails.ts'
 import { busy, crash, move, settle, shed } from './legs.ts'
 import { goTo, separate, spreadOffset } from './movement.ts'
@@ -48,6 +49,8 @@ export type Unit = Ailments & {
   orbit: { x: number; y: number; seen: number } | null; spin: 1 | -1
   /** 밟고 있는 것: 적의 거미줄, 아군 달팽이의 길. 거미와 달팽이가 마지막으로 자국을 남긴 자리 */
   webbed: boolean; slick: boolean; trod: Vec | null
+  /** 나방: 마지막으로 날아간 시각과 다음 폭탄을 떨어뜨릴 수 있는 시각. 매미: 앉아 있는지 */
+  flewAt: number; bombReady: number; perched: boolean
   /** 도마뱀: 꼬리를 끊었는지. tail은 이 유닛이 끊긴 꼬리일 때 그 주인의 번호 */
   shed: boolean; tail: number
   /** 지금 쏘고 있는 적과, 대신 쏘게 된 꼬리 */
@@ -109,7 +112,7 @@ export type SimEvent =
   | { t: 'hit'; target: number; side: Side; weapon: string; from: Vec; to: Vec; air: boolean; amount: number; bounced: boolean }
   | { t: 'death'; id: number; side: Side; pos: Vec; air: boolean; watt: number; leg: string; /** 표식이 붙어 있었는지 */ marked: boolean }
   /** 다리 고유 행동. id는 그 행동을 한 유닛 */
-  | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash' | 'web' | 'shed'; id: number; side: Side; pos: Vec }
+  | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash' | 'web' | 'shed' | 'bomb' | 'boom' | 'perch' | 'rise'; id: number; side: Side; pos: Vec }
   /** 몸통 고유 행동. id는 막은 방패, 표식이 붙은 유닛, 포탑이 된 망루. from은 막은 탄을 쏜 자리 */
   | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open' | 'thorn' | 'crack' | 'drum' | 'reveal' | 'launch' | 'fold'; id: number; side: Side; pos: Vec; from: Vec }
   /** 고물상(id)이 from에서 부서진 적의 고철을 주움 */
@@ -119,12 +122,14 @@ export type SimEvent =
 export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean }
 export type Fire = { until: number; from: Side; slot: number; pos: Vec }
 /** 떨어지는 중인 풍뎅이 */
+/** 나방이 떨어뜨려 땅에 닿기 전인 폭탄 */
+export type Bomb = { at: number; from: Side; slot: number; by: number; pos: Vec }
 export type Wreck = { id: number; at: number; from: Side; slot: number; pos: Vec }
 export type World = {
   time: number; units: Unit[]; players: [Player, Player]; map: GameMap
   /** 두 기지가 같은 순간에 부서지면 'draw' */
   winner: Side | 'draw' | null
-  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; trails: Trail[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Side; slot: number; air: boolean; origin: Vec; amount: number }[]; rules: Rules
+  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; bombs: Bomb[]; trails: Trail[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Side; slot: number; air: boolean; origin: Vec; amount: number }[]; rules: Rules
   /** 버티기 진행 상황. 다른 모드에서는 null */
   survival: Survival | null
   rng: () => number; nextId: number
@@ -168,7 +173,7 @@ export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: n
   })
   return {
     time: 0, units: [], players: [player(decks[0]), player(decks[1])], map: MAP, winner: null,
-    events: [], rules, survival: null, shells: [], fires: [], wrecks: [], trails: [], thorns: [], rng: mulberry32(seed), nextId: 1,
+    events: [], rules, survival: null, shells: [], fires: [], wrecks: [], bombs: [], trails: [], thorns: [], rng: mulberry32(seed), nextId: 1,
   }
 }
 
@@ -181,7 +186,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
     id, side, slot, leg: build.leg, body: build.body, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight, watt: r.stats.watt / r.stats.count },
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity, focus: null,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0, roll: null, orbit: null, spin: id % 2 ? 1 : -1,
-    webbed: false, slick: false, trod: null, shed: false, tail: 0, eye: null, lure: null,
+    webbed: false, slick: false, trod: null, shed: false, tail: 0, eye: null, lure: null, flewAt: -1, bombReady: 0, perched: false,
     share: 1 / r.stats.count, markedUntil: 0, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
@@ -270,6 +275,7 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   burn(w, hits)
   wear(w, hits)
   crash(w, hits)
+  bomb(w, hits)
   prick(w, hits)
   expire(w)
   resolveHits(w, hits)
@@ -277,6 +283,7 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   heal(w)
   change(w)
   shed(w)
+  roost(w)
   cloak(w)
   for (const u of w.units) if (u.stats.regen && !isTurret(u)) u.hp = Math.min(u.stats.hp, u.hp + u.stats.hp * u.stats.regen * TICK)
 }

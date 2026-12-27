@@ -1,3 +1,4 @@
+import { perch } from './wings.ts'
 import { TRAITS } from '../data/parts.ts'
 import type { Hit } from './combat.ts'
 import { free, settle } from './legs.ts'
@@ -46,6 +47,7 @@ export function mark(w: World, u: Unit): void {
 export function becomeTurret(w: World, u: Unit): boolean {
   if (u.body !== 'watchtower' || isTurret(u)) return false
   const fell = u.stats.air
+  if (u.perched) perch(u, false) // 앉으며 얻은 방어는 다리와 함께 사라진다
   settle(u)
   if (u.hop) u.pos = { ...u.hop.to }
   if (fell) u.pos = landing(w, u.pos)
