@@ -18,12 +18,15 @@ const opener = opened => async (query = '', init) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } }), page = await ctx.newPage(), errors = []
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()))
   if (init) await page.addInitScript(init)
-  await page.goto(URL_ + query); await page.waitForSelector('.lab')
+  await page.goto(URL_ + query); await page.waitForSelector('.home')
   opened.push(ctx)
   return { page, errors }
 }
 const sim = (page, f) => page.evaluate(`(() => { const { w, scene, selected } = window.__battle; return (${f})(w, scene, selected) })()`)
 const until = (page, f) => page.waitForFunction(`(() => { const b = window.__battle; return b && (${f})(b.w, b.scene, b.selected) })()`, null, { timeout: 50000 })
+
+/** 부품을 골라 단다 */
+const equip = async (page, ...ids) => { for (const id of ids) { await page.click(`[data-part=${id}]`); await page.click('[data-act=wear]') } }
 
 const flows = {
   async '전체화면'(open) {
@@ -50,22 +53,23 @@ const flows = {
   async '조립 → 승리 → 크레딧 → 새로고침'(open) {
     const { page, errors } = await open('?speed=4&foeHp=150')
     await page.click('[data-slot="3"]')
-    assert.match(await page.textContent('.note'), /골라 주세요/)
-    assert.match(await page.textContent('[data-part=hopper] strong'), /뛰어넘어요/)
-    await page.click('[data-kind=body]'); assert.match(await page.textContent('[data-part=watchtower] strong'), /포탑/); await page.click('[data-kind=leg]')
-    await page.click('[data-part=crab]'); await page.click('[data-kind=body]'); await page.click('[data-part=sentry]')
+    await page.waitForSelector('.lab'); assert.match(await page.textContent('.stats'), /골라 주세요/)
+    assert.equal(await page.isDisabled('[data-act=wear]'), true)
+    await page.click('[data-part=hopper]'); assert.match(await page.textContent('.stats'), /뛰어넘어요/)
+    await page.click('[data-kind=body]'); await page.click('[data-part=watchtower]'); assert.match(await page.textContent('.stats'), /포탑/); await page.click('[data-kind=leg]')
+    await equip(page, 'crab'); await page.click('[data-kind=body]'); await equip(page, 'sentry')
     await page.click('[data-kind=weapon]')
-    assert.match(await page.textContent('[data-part=drill] strong'), /붙잡고/)
-    await page.click('[data-part=mortar]')
-    assert.match(await page.textContent('.note'), /맞지 않아요/)
-    await page.click('[data-part=rapid]')
-    assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
+    await page.click('[data-part=drill]'); assert.match(await page.textContent('.stats'), /붙잡고/)
+    await page.click('[data-part=mortar]'); assert.match(await page.textContent('.stats'), /맞지 않아요/)
+    await equip(page, 'rapid')
+    assert.match(await page.textContent('h1'), /4번 칸.*꽃게 보초/); assert.match(await page.textContent('[data-part=rapid]'), /장착 중/)
     await page.click('[data-act=fire]')
     await page.waitForSelector('.dmg', { state: 'attached' })
     await page.waitForFunction(() => /초당 \d+.*셋 합쳐 초당 \d+/.test(document.querySelector('.stats').textContent), null, { timeout: 40000 })
     assert.equal(await page.locator('.dmg').count(), 0)
     await page.screenshot({ path: 'shots/lab.png' })
-    await page.click('[data-level=hard]'); await page.click('[data-foe=air]'); await page.click('.start .go')
+    await page.click('[data-act=home]'); assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/); await page.screenshot({ path: 'shots/home.png' })
+    await page.click('[data-act=match]'); await page.click('[data-level=hard]'); await page.click('[data-foe=air]'); await page.click('[data-act=done]'); assert.match(await page.textContent('.foecard'), /말벌 · 어려움/); await page.click('.start .go')
     assert.match(await page.textContent('.veil'), /말벌 · 어려움/)
     await page.waitForSelector('.veil'); await page.screenshot({ path: 'shots/start.png' })
     await page.click('[data-act=resume]')
@@ -94,68 +98,75 @@ const flows = {
     await page.keyboard.press('Space')
     assert.equal(await page.locator('.result').count(), 1) // 전투 중 누르던 Space가 결과를 넘기지 않는다
     await page.click('.result .go'); await page.waitForTimeout(300)
-    assert.equal(await page.locator('.lab').count(), 1)
+    assert.equal(await page.locator('.home').count(), 1)
     assert.equal(await page.locator('.battle').count(), 0)
-    await page.reload(); await page.waitForSelector('.lab')
+    await page.reload(); await page.waitForSelector('.home')
     assert.match(await page.textContent('[data-foe=air] .stars'), /☆☆★☆/)
     assert.equal(await page.getAttribute('[data-level=hard]', 'aria-pressed'), 'true')
-    assert.match(await page.textContent('header'), new RegExp(`12 / ${TOTAL}`)); assert.match(await page.textContent('.toshop'), /250/)
+    assert.match(await page.textContent('header'), new RegExp(`12 / ${TOTAL}`)); assert.match(await page.textContent('header'), /크레딧 250/)
     assert.match(await page.textContent('[data-slot="3"]'), /꽃게 보초/)
     assert.deepEqual(errors, [])
   },
   async '상점에서 부품 사기'(open) {
     const { page, errors } = await open('', () => { if (!localStorage.getItem('mech-lab')) localStorage.setItem('mech-lab', JSON.stringify({ v: 1, owned: [], coins: 260, deck: [{ leg: 'biped', body: 'porter', weapon: 'twin' }] })) })
-    await page.click('[data-slot="0"]'); await page.click('[data-part=wheel]') // 잠긴 부품을 누르면 그 부품의 상점 화면
-    await page.waitForSelector('.shop'); assert.match(await page.textContent('.stats h2'), /외바퀴/); assert.match(await page.textContent('.title'), /외바퀴 장사/)
+    await page.click('[data-slot="0"]'); await page.click('[data-part=wheel]')
+    assert.match(await page.textContent('.stats'), /지금 · 두발이.*바꾸면 · 외바퀴/); await page.click('.act [data-act=shop]') // 잠긴 부품도 달아 보고 상점으로
+    await page.waitForSelector('.shop'); assert.match(await page.textContent('.detail h2'), /외바퀴/); assert.match(await page.textContent('.title'), /외바퀴 장사/)
     assert.match(await page.textContent('.stats'), /조립하던 유닛에 달면/)
     await page.screenshot({ path: 'shots/shop.png' })
-    await page.click('.stats [data-act=fire]'); await page.waitForSelector('.dmg', { state: 'attached' }) // 사기 전에 쏴 본다
+    await page.click('.detail [data-act=fire]'); await page.waitForSelector('.dmg', { state: 'attached' }) // 사기 전에 쏴 본다
     const price = Number((await page.textContent('[data-act=buy]')).match(/\d+/)[0])
     await page.click('[data-act=buy]'); await page.click('[data-act=no]'); assert.match(await page.textContent('.coins'), /260/)
     await page.click('[data-act=buy]'); await page.click('[data-act=yes]')
-    assert.match(await page.textContent('.coins'), new RegExp(`크레딧 ${260 - price}$`)); assert.match(await page.textContent('[data-part=wheel]'), /가지고 있어요/)
-    await page.click('[data-kind=weapon]'); await page.click('[data-part=siege]'); assert.equal(await page.isDisabled('[data-act=buy]'), true); assert.match(await page.textContent('.stats'), /모자라요/)
+    assert.match(await page.textContent('.coins'), new RegExp(`크레딧 ${260 - price}$`)); assert.match(await page.textContent('[data-part=wheel]'), /보유/)
+    await page.click('[data-kind=weapon]'); await page.click('[data-part=siege]'); assert.equal(await page.isDisabled('[data-act=buy]'), true); assert.match(await page.textContent('.act'), /모자라요/)
     await page.click('[data-kind=leg]'); await page.click('[data-part=wheel]'); await page.click('[data-act=wear]')
-    await page.waitForSelector('.lab:not(.shop)'); await page.click('[data-part=wheel]'); assert.match(await page.textContent('[data-slot="0"]'), /외바퀴 장사/)
-    await page.reload(); await page.waitForSelector('.lab')
-    assert.match(await page.textContent('.toshop'), new RegExp(`${260 - price}`)); assert.match(await page.textContent('[data-slot="0"]'), /외바퀴 장사/)
-    await page.click('.toshop'); await page.setViewportSize({ width: 1024, height: 680 })
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.lab header > *')].filter(b => b.getBoundingClientRect().right > innerWidth + 1 || b.getBoundingClientRect().height > 48).map(b => b.className)), [])
-    await page.click('[data-act=back]'); await page.waitForSelector('.lab:not(.shop)')
+    await page.waitForSelector('.lab'); await equip(page, 'wheel'); await page.click('[data-act=home]'); assert.match(await page.textContent('[data-slot="0"]'), /외바퀴 장사/)
+    await page.reload(); await page.waitForSelector('.home')
+    assert.match(await page.textContent('header'), new RegExp(`크레딧 ${260 - price}`)); assert.match(await page.textContent('[data-slot="0"]'), /외바퀴 장사/)
+    await page.click('[data-act=shop]'); await page.setViewportSize({ width: 1024, height: 680 })
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.screen header > *')].filter(b => b.getBoundingClientRect().right > innerWidth + 1 || b.getBoundingClientRect().height > 48).map(b => b.className)), [])
+    await page.click('[data-act=back]'); await page.waitForSelector('.home')
     assert.deepEqual(errors, [])
   },
   async '능력치 비교와 시험 사격 멈춤'(open) {
     const { page, errors } = await open()
-    await page.click('[data-slot="1"]'); await page.click('[data-kind=leg]')
-    await page.hover('[data-part=crab]')
-    assert.match(await page.textContent('.stats'), /꽃게로 바꾸면/)
-    assert.match(await page.textContent('[data-stat=hp]'), /460 → 500.*\+40 ▲/)
-    assert.equal(await page.locator('[data-stat=watt] em.down').count(), 1)
-    await page.hover('h1')
-    assert.equal(await page.locator('.stats em').count(), 0)
+    await page.click('[data-slot="1"]'); await page.click('[data-part=crab]')
+    assert.match(await page.textContent('.stats'), /지금 · 두발이.*체력460.*바꾸면 · 꽃게.*체력500 좋아져요/)
+    assert.equal(await page.locator('[data-stat=watt] b.down').count(), 1)
+    await page.click('[data-part=biped]'); assert.equal(await page.locator('.versus').count(), 0) // 지금 단 부품을 누르면 비교를 거둔다
     await page.click('[data-act=fire]'); await page.waitForSelector('.dmg', { state: 'attached' })
-    await page.click('[data-part=crab]') // 쏘는 중에 부품을 바꾸면 바로 멈춘다
+    await page.click('[data-part=crab]') // 쏘는 중에 부품을 고르면 바로 멈춘다
     assert.equal(await page.locator('.dmg').count(), 0)
     assert.doesNotMatch(await page.textContent('.stats'), /쏘고 있어요|초당/)
     await page.click('[data-act=fire]'); await page.waitForSelector('.dmg', { state: 'attached' })
-    await page.click('[data-slot="4"]') // 빈 칸: 덜 고른 조합에 마우스를 올려도 괜찮다
-    assert.equal(await page.locator('.dmg').count(), 0)
-    await page.hover('[data-part=hopper]')
+    for (let i = 0; i < 3; i++) await page.click('[data-act=next]') // 빈 칸: 덜 고른 조합도 괜찮다
+    assert.equal(await page.locator('.dmg').count(), 0); assert.match(await page.textContent('h1'), /5번 칸/)
+    await page.click('[data-part=hopper]')
     assert.match(await page.textContent('.stats'), /골라 주세요/)
-    await page.click('[data-slot="0"]'); await page.click('[data-act=fire]'); await page.click('.start .go') // 쏘는 중에 전투로
-    await page.waitForSelector('.battle'); await page.click('[data-act=quit]'); await page.waitForSelector('.lab')
+    await page.click('[data-act=home]'); assert.match(await page.textContent('[data-slot="1"]'), /두발이/) // 장착하지 않은 부품은 저장되지 않는다
+    await page.click('[data-slot="0"]'); await page.click('[data-act=fire]'); await page.click('[data-act=home]'); await page.click('.start .go') // 쏘는 중에 나와서 전투로
+    await page.waitForSelector('.battle'); await page.click('[data-act=quit]'); await page.waitForSelector('.home')
     await page.click('.volume button')
-    await page.reload(); await page.waitForSelector('.lab')
+    await page.reload(); await page.waitForSelector('.home')
     assert.equal(await page.textContent('.volume button'), '소리 꺼짐')
     assert.deepEqual(errors, [])
   },
   async '저장이 깨져도 시작'(open) {
     const { page, errors } = await open('', () => localStorage.setItem('mech-lab', '{broken'))
     assert.match(await page.textContent('header'), new RegExp(`12 / ${TOTAL}`))
-    assert.equal(await page.locator('.slot img').count(), 3); assert.equal(await page.locator('.part img').count(), await page.locator('.part').count())
+    assert.equal(await page.locator('.slot:has(.num)').count(), 3)
     await page.setViewportSize({ width: 1024, height: 680 })
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.lab footer button')].filter(b => { const r = b.getBoundingClientRect(), p = b.closest('.deck, .match, .start').getBoundingClientRect(); return r.right > p.right + 1 || r.bottom > p.bottom + 1 }).map(b => b.textContent)), []) // 작은 창에서도 단추가 패널을 넘지 않는다
-    for (const i of [0, 1, 2]) { await page.click(`[data-slot="${i}"]`); await page.click('[data-act=clear]') }
+    // 작은 창에서도 단추가 화면과 패널을 넘지 않는다
+    const spill = () => page.evaluate(() => [...document.querySelectorAll('.screen button')].filter(b => { const r = b.getBoundingClientRect(), list = b.closest('.plist'), p = b.closest('.rail, .start, .act, .sheet, .deck')?.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || (!list && r.bottom > innerHeight + 1) || (p && (r.right > p.right + 1 || r.bottom > p.bottom + 1)) || b.scrollWidth > b.clientWidth + 1) }).map(b => b.textContent))
+    assert.deepEqual(await spill(), [])
+    for (const mode of ['siege', 'survival', 'special']) { await page.click('[data-act=match]'); await page.click(`[data-mode=${mode}]`); assert.deepEqual(await spill(), []); await page.keyboard.press('Escape') }
+    assert.equal(await page.isVisible('.sheet'), false); await page.click('[data-act=match]'); await page.click('[data-mode=siege]'); await page.click('[data-act=done]')
+    for (const i of [0, 1, 2]) {
+      await page.click(`[data-slot="${i}"]`)
+      for (const k of ['leg', 'body', 'weapon', 'support']) { await page.click(`[data-kind=${k}]`); assert.equal(await page.locator('.part img').count(), await page.locator('.part').count()); assert.deepEqual(await spill(), []) }
+      await page.click('[data-act=clear]'); await page.click('[data-act=home]')
+    }
     assert.equal(await page.isDisabled('.start .go'), true)
     assert.match(await page.textContent('.start'), /하나 이상/)
     assert.deepEqual(errors, [])
@@ -181,7 +192,7 @@ const flows = {
     assert.equal(await sim(page, 'w => w.time'), t)
     assert.match(await page.textContent('.veil'), /일시정지/)
     await page.keyboard.press('Escape'); await until(page, `w => w.time > ${t}`)
-    await page.keyboard.press('Escape'); await page.click('[data-act=quit]'); await page.waitForSelector('.lab')
+    await page.keyboard.press('Escape'); await page.click('[data-act=quit]'); await page.waitForSelector('.home')
     assert.deepEqual(errors, [])
   },
   async '잘못된 조작에 안내'(open) {
@@ -222,7 +233,7 @@ const flows = {
     // 검사 도구가 요소를 붙잡아 결과를 흐리지 않도록 페이지 안에서 누른다
     const trip = () => cdp.send('Runtime.evaluate', { awaitPromise: true, expression: `(async () => {
       const click = q => document.querySelector(q).click(), wait = ms => new Promise(r => setTimeout(r, ms)), key = code => dispatchEvent(new KeyboardEvent('keydown', { code }))
-      click('.start .go'); await wait(100); click('[data-act=resume]'); await wait(50); key('Digit1'); await wait(300)
+      click('[data-slot]'); await wait(80); click('[data-act=home]'); await wait(50); click('.start .go'); await wait(100); click('[data-act=resume]'); await wait(50); key('Digit1'); await wait(300)
       key('Escape'); await wait(50); click('[data-act=quit]'); await wait(150)
     })()` })
     await cdp.send('Performance.enable')
@@ -236,7 +247,7 @@ const flows = {
   },
   async '버티기 기록이 남음'(open) {
     const { page, errors } = await open('?speed=4')
-    await page.click('[data-mode=survival]'); await page.click('[data-level=easy]')
+    await page.click('[data-act=match]'); await page.click('[data-mode=survival]'); await page.click('[data-level=easy]'); await page.click('[data-act=done]')
     await page.click('.start .go'); await page.waitForSelector('.veil'); assert.match(await page.textContent('.veil'), /버티기 · 쉬움/)
     await page.click('[data-act=resume]')
     assert.match(await page.textContent('.waves'), /다음 \d+초 뒤/)
@@ -244,15 +255,15 @@ const flows = {
     await until(page, 'w => w.survival.cleared >= 1')
     await page.keyboard.press('Escape'); await page.click('[data-act=quit]') // 그만둬도 기록된다
     await page.waitForSelector('.result'); assert.match(await page.textContent('.result'), /막아 냈어요.*새 최고 기록/s)
-    await page.click('.result .go'); await page.reload(); await page.waitForSelector('.lab')
+    await page.click('.result .go'); await page.reload(); await page.waitForSelector('.home')
     assert.match(await page.textContent('.bests'), /쉬움 [1-9]\d*번/)
     assert.deepEqual(errors, [])
   },
   async '특별 규칙'(open) {
     const { page, errors } = await open('?speed=4&foeHp=30')
-    await page.click('[data-mode=special]')
+    await page.click('[data-act=match]'); await page.click('[data-mode=special]')
     assert.equal(await page.isDisabled('[data-rule=sky]'), true)
-    await page.click('[data-rule=noskill]'); await page.click('[data-foe=air]'); await page.click('[data-level=easy]')
+    await page.click('[data-rule=noskill]'); await page.click('[data-foe=air]'); await page.click('[data-level=easy]'); await page.click('[data-act=done]')
     await page.click('.start .go'); assert.match(await page.textContent('.veil'), /스킬 없음/); await page.click('[data-act=resume]')
     await page.keyboard.press('KeyQ'); assert.match(await page.textContent('.toast'), /스킬을 쓸 수 없어요/)
     await page.keyboard.press('Digit1'); await page.keyboard.press('Digit1'); await until(page, 'w => w.units.filter(u => u.side === 0).length >= 2')

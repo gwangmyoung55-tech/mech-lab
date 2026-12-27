@@ -176,10 +176,34 @@ export function hangar(): THREE.Group {
     s(new THREE.BoxGeometry(w * 0.5, h * 0.4, 0.02), FRAME, [x, Y + h * 0.5, z + w * 0.485]); l(w * 0.34, 0.035, 0.02, [x, Y + h * 0.62, z + w * 0.5])
   }
   const group = new THREE.Group()
-  for (const [g, m] of [[solid, new THREE.MeshLambertMaterial({ vertexColors: true })], [light, glowing()]] as const) {
+  for (const [g, m] of [[solid, new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x86adee })], [light, glowing()]] as const) {
     const o = new THREE.Mesh(mergeGeometries(g), m)
     o.receiveShadow = g === solid
     group.add(o)
+  }
+  return group
+}
+
+/** 부대가 선 격납고의 창밖. 밝은 하늘과 도시를 뒷벽 앞에 세운다. */
+export function skyline(): THREE.Group {
+  const rnd = random(11), W = 15, Z = -4.55, sky = new THREE.PlaneGeometry(W, 4.2).translate(0, 2.3, Z), at = sky.getAttribute('position')
+  const low = new THREE.Color(0x8fdcff), high = new THREE.Color(0x1f5fa6)
+  sky.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => (at.getY(i) > 2 ? high : low).toArray()).flat(), 3))
+  const city: THREE.BufferGeometry[] = [], frame: THREE.BufferGeometry[] = []
+  for (const [far, color] of [[0, 0x5fb0de], [1, 0x3a83b5], [2, 0x23577f]] as const) for (let x = -W / 2; x < W / 2;) {
+    const w = 0.35 + rnd() * 0.6, h = (2.7 - far * 0.65) * (0.45 + rnd() * 0.55)
+    city.push(tinted(new THREE.BoxGeometry(w, h, 0.01), color, [x + w / 2, 0.2 + h / 2, Z + 0.02 + far * 0.03]))
+    if (far === 2 && rnd() > 0.4) city.push(tinted(new THREE.BoxGeometry(w * 0.5, 0.035, 0.01), 0xc9f2ff, [x + w / 2, 0.2 + h * 0.7, Z + 0.1]))
+    x += w + rnd() * 0.25
+  }
+  frame.push(tinted(new THREE.BoxGeometry(W + 3, 0.3, 0.5), STEEL, [0, 0.05, Z + 0.2]), tinted(new THREE.BoxGeometry(W + 3, 0.5, 0.6), STEEL, [0, 4.4, Z + 0.2]))
+  for (const side of [-1, 1]) {
+    frame.push(tinted(new THREE.BoxGeometry(3, 6, 0.5), STEEL, [side * (W / 2 + 0.9), 2.2, Z + 0.2], [0, 0, side * 0.3]))
+    for (const x of [W / 6]) frame.push(tinted(new THREE.BoxGeometry(0.12, 4.2, 0.2), FRAME, [side * x, 2.3, Z + 0.2]))
+  }
+  const group = new THREE.Group()
+  for (const [g, m] of [[sky, new THREE.MeshBasicMaterial({ vertexColors: true })], [mergeGeometries(city), new THREE.MeshBasicMaterial({ vertexColors: true })], [mergeGeometries(frame), new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x86adee })]] as const) {
+    const o = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(g, m); o.name = 'sky'; group.add(o)
   }
   return group
 }

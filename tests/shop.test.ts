@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { PARTS, STARTING_PARTS, UNLOCK_ORDER } from '../src/data/parts.ts'
 import { defaultSave, loadSave, writeSave } from '../src/progress.ts'
-import { buy, buyProblem, kindOf, PAY, priceOf, trial } from '../src/shop.ts'
+import { buy, buyProblem, gradeOf, kindOf, PAY, priceOf, trial } from '../src/shop.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 
 const rich = (coins = 1000) => ({ ...defaultSave(), coins })
@@ -11,6 +11,11 @@ test('시작 부품을 뺀 모든 부품을 100–250에 팔고, 전투에서 �
   expect([...UNLOCK_ORDER].sort()).toEqual(all.filter(id => !STARTING_PARTS.includes(id)).sort())
   for (const id of UNLOCK_ORDER) { expect(priceOf(id), id).toBeGreaterThanOrEqual(100); expect(priceOf(id), id).toBeLessThanOrEqual(250); expect(priceOf(id) % 10).toBe(0) }
   expect(priceOf('siege')).toBeGreaterThan(priceOf('drill')); expect(priceOf('beetle')).toBeGreaterThan(priceOf('wheel'))
+})
+test('등급은 값이 비쌀수록 높고, 시작 부품은 기본이다', () => {
+  for (const id of STARTING_PARTS) expect(gradeOf(id), id).toBe(0)
+  const byPrice = [...UNLOCK_ORDER].sort((a, b) => priceOf(a) - priceOf(b)).map(gradeOf)
+  expect(byPrice).toEqual([...byPrice].sort()); expect(new Set(byPrice)).toEqual(new Set([1, 2, 3]))
 })
 test('모두 모으는 데 보통 난이도로 35–50번 이기면 된다', () => {
   const total = UNLOCK_ORDER.reduce((n, id) => n + priceOf(id), 0), firsts = 3 * Object.values(PAY.win).reduce((n, v) => n + v + PAY.first, 0), wins = 12 + (total - firsts) / PAY.win.normal

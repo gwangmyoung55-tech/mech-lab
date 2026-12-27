@@ -22,7 +22,7 @@ export function mountResult(root: HTMLElement, w: World, match: Match, best: num
     <div class="earned num"><b>크레딧 +${earned.pay + earned.first}</b><span>${why}</span><span>지금 ${coins}</span></div>
     ${saved ? '' : `<p class="warn">${NOT_SAVED}</p>`}
     <div style="display:grid;gap:7px"><b>유닛별로 준 피해</b>${rows}</div>
-    <div class="actions"><button class="go">다시 조립</button><button data-act="shop">상점 가기</button><button data-act="retry">같은 덱으로 다시</button></div></div></div>`
+    <div class="actions"><button class="go">격납고로</button><button data-act="shop">상점 가기</button><button data-act="retry">같은 덱으로 다시</button></div></div></div>`
   root.querySelector<HTMLElement>('.go')!.onclick = onLab
   root.querySelector<HTMLElement>('[data-act=shop]')!.onclick = onShop
   root.querySelector<HTMLElement>('[data-act=retry]')!.onclick = onRetry
