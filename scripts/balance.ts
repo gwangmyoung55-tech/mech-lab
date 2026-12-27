@@ -1,4 +1,4 @@
-// 화면 없이 AI끼리 싸우게 해 밸런스를 점검한다. 사용: npm run balance [-- --decks | --levels | --survival | --supports | --weapons [무기 id…] | --bodies | --legs [다리 id…]]
+// 화면 없이 AI끼리 싸우게 해 밸런스를 점검한다. 사용: npm run balance [-- --decks | --levels | --survival | --supports | --weapons [무기 id…] | --bodies [몸통 id…] | --legs [다리 id…]]
 // --survival: 시작 덱이 버티기에서 막아 내는 횟수
 // --supports: 같은 유닛에 보조 부품만 바꿔 서로 싸운 승률. 정찰 유닛은 모두 같다
 // --weapons: 무기마다 어울리는 두 유닛으로 서로 싸운 승률. 무기 id를 적으면 그 무기의 판만 한다
@@ -38,6 +38,7 @@ const UNITS: Record<string, Build> = {
 const RIGS: Record<string, Omit<Build, 'body'>> = {
   '두발이 속사': { leg: 'biped', weapon: 'rapid' }, '꽃게 속사': { leg: 'crab', weapon: 'rapid' }, '궤도 드릴': { leg: 'track', weapon: 'drill' }, '풍뎅이 속사': { leg: 'beetle', weapon: 'rapid' },
   '두발이 쌍발': { leg: 'biped', weapon: 'twin' }, '꽃게 쌍발': { leg: 'crab', weapon: 'twin' }, '메뚜기 쌍발': { leg: 'hopper', weapon: 'twin' }, '풍뎅이 쌍발': { leg: 'beetle', weapon: 'twin' },
+  '섞은 덱 쌍발': { leg: 'crab', weapon: 'twin' },
   '두발이 저격': { leg: 'biped', weapon: 'sniper' }, '꽃게 저격': { leg: 'crab', weapon: 'sniper' }, '궤도 박격': { leg: 'track', weapon: 'mortar' }, '두발이 박격': { leg: 'biped', weapon: 'mortar' },
 }
 /** 다리를 비교할 몸통과 무기. 가벼운 것과 무거운 것을 섞는다 */
@@ -49,6 +50,7 @@ const LOADS: Record<string, Omit<Build, 'leg'>> = {
 const equipped = (name: string): Army => {
   const [u, support] = name.split('|')
   if (LOADS[u] && LEGS[support]) return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, { ...LOADS[u], leg: support }, null, null, null, null], cycle: [0, 1, 1, 1], wave: 5 }
+  if (u === '섞은 덱 쌍발') return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, ...MATES, { ...RIGS[u], body: support }, null], cycle: [0, 1, 2, 3, 4], wave: 5 }
   if (RIGS[u] && BODIES[support]) return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, { ...RIGS[u], body: support }, null, null, null, null], cycle: [0, 1, 1, 1], wave: 5 }
   return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, { ...UNITS[u], support }, null, null, null, null], cycle: [0, 1, 1, 1], wave: 5 }
 }
@@ -103,7 +105,7 @@ if (!isMainThread) {
   const legs = process.argv.includes('--legs'), bodies = legs || process.argv.includes('--bodies'), supports = bodies || process.argv.includes('--supports'), weapons = process.argv.includes('--weapons')
   const only = process.argv.slice(2).filter(a => WEAPONS[a]), mixed = only.length ? only.includes('aegis') : true, fighters = Object.keys(WEAPONS).filter(id => WEAPONS[id].hitsGround), guns = weapons && mixed ? [...fighters, 'aegis', 'none'] : fighters
   const units = Object.keys(legs ? LOADS : bodies ? RIGS : UNITS), items: Record<string, { name: string }> = legs ? LEGS : bodies ? BODIES : SUPPORTS
-  const mainly = process.argv.slice(2).filter(a => legs && LEGS[a]), picked = (a: string, b: string) => !mainly.length || [a, b].some(n => mainly.includes(n.split('|')[1]))
+  const mainly = process.argv.slice(2).filter(a => legs ? LEGS[a] : bodies && BODIES[a]), picked = (a: string, b: string) => !mainly.length || [a, b].some(n => mainly.includes(n.split('|')[1]))
   const fits = (u: string) => Object.keys(items).filter(s => assemble(legs ? { ...LOADS[u], leg: s } : bodies ? { ...RIGS[u], body: s } : { ...UNITS[u], support: s }).ok).map(s => `${u}|${s}`)
   const pairs: [string, string, LevelId?][] = weapons
     ? guns.flatMap((a, i) => guns.slice(i + 1).filter(b => !(a === 'aegis' && b === 'none') && (!only.length || only.includes(a) || only.includes(b) || (mixed && b === 'none'))).map((b): [string, string] => [`w:${a}`, `w:${b}`]))
@@ -139,6 +141,7 @@ if (!isMainThread) {
       const rs = done.flatMap(({ j, r }) => (j.a === `${u}|${s}` && !enemies.includes(j.b) ? [r.win] : j.b === `${u}|${s}` ? [1 - r.win] : []))
       if (!rs.length) return '–'
       const real = done.flatMap(({ j, r }) => (j.a === `${u}|${s}` && enemies.includes(j.b) ? [r.win] : [])), v = mean(bodies ? real : rs)
+      if (bodies && !real.length) return '–'
       ;(total[s] ??= []).push(v / 100)
       return bodies ? `${mean(rs).toFixed(0)}/${v.toFixed(0)}` : v.toFixed(0)
     }).join('\t')}`)

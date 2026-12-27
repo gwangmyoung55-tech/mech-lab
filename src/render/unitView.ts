@@ -15,15 +15,18 @@ const HOT_MATERIALS = [0.3, 0.65, 1].map(k => new THREE.MeshLambertMaterial({ ve
 const GUARD_MATERIALS = [0.16, 0.62].map(opacity => new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }))
 const GUARD = new THREE.CylinderGeometry(0.85, 0.85, 1.05, 14, 1, true, -Math.PI / 3, (Math.PI * 2) / 3)
 const GUARD_TIME = 0.3, FALL = AIR_Y - 0.3
+/** 항아리의 보호막. 항아리 모양으로 몸을 감싼다. */
+const POT = new THREE.LatheGeometry([[0.5, 0.05], [0.72, 0.35], [0.78, 0.7], [0.68, 1.05], [0.44, 1.3], [0.34, 1.42], [0.42, 1.5]].map(([x, y]) => new THREE.Vector2(x, y)), 14)
+const POT_MATERIALS = [0.1, 0.36].map(opacity => new THREE.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }))
 /** 방벽탑이 씌운 보호막 */
 const WARD_MATERIAL = new THREE.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity: 0.2, depthWrite: false }), WARD_EDGE = new THREE.MeshBasicMaterial({ color: 0xc9f6ff, transparent: true, opacity: 0.18, wireframe: true, depthWrite: false })
 const WARD = new THREE.IcosahedronGeometry(0.86, 1)
-const SHARED = new Set<unknown>([WARD_MATERIAL, WARD_EDGE, MECH_MATERIAL, LIT_MATERIAL, FLASH_MATERIAL, ...HOT_MATERIALS, ...GUARD_MATERIALS])
+const SHARED = new Set<unknown>([WARD_MATERIAL, WARD_EDGE, MECH_MATERIAL, LIT_MATERIAL, FLASH_MATERIAL, ...HOT_MATERIALS, ...GUARD_MATERIALS, ...POT_MATERIALS])
 /** 유닛 모양에 함께 쓰는 재질인지. 화면을 닫을 때 지우면 안 된다. */
 export const isShared = (m: THREE.Material | THREE.Material[]): boolean => SHARED.has(m)
 
 /** 화면을 닫을 때 공용 자원을 놓아준다. 다시 그리면 알아서 올라간다. */
-export const releaseUnits = (): void => { releaseMechs(); FLASH_MATERIAL.dispose(); GUARD.dispose(); WARD.dispose(); for (const m of [WARD_MATERIAL, WARD_EDGE, ...HOT_MATERIALS, ...GUARD_MATERIALS]) m.dispose() }
+export const releaseUnits = (): void => { releaseMechs(); FLASH_MATERIAL.dispose(); GUARD.dispose(); POT.dispose(); WARD.dispose(); for (const m of [WARD_MATERIAL, WARD_EDGE, ...HOT_MATERIALS, ...GUARD_MATERIALS, ...POT_MATERIALS]) m.dispose() }
 
 const between = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 export const turn = (from: number, to: number, max: number): number => {
@@ -73,6 +76,15 @@ export class UnitView {
   private guardAim = 0
   /** 포탑이 된 뒤 지난 시간(초). 아직이면 −1 */
   private turret = -1
+  private pot: THREE.Mesh | null = null
+  /** 항아리 보호막이 남은 정도 0–1 */
+  private jar = 0
+  private jarAt = -Infinity
+  private jarHit = false
+  private prickAt = -Infinity
+  private beatAt = -Infinity
+  /** 북소리를 받아 빨리 쏘는지 */
+  drummed = false
   /** 전령의 표식이 붙어 있는지 */
   marked = false
   /** 무기에 맞아 걸린 상태 */
@@ -96,6 +108,11 @@ export class UnitView {
       this.guard.name = 'model'; this.guard.position.y = 0.75 * size; this.guard.scale.setScalar(size); this.guard.renderOrder = 2
       this.root.add(this.guard)
     }
+    if (build.body === 'jar') {
+      this.pot = new THREE.Mesh(POT, POT_MATERIALS[0])
+      this.pot.name = 'model'; this.pot.renderOrder = 3; this.pot.visible = false
+      const at = new THREE.Group(); at.name = 'pot'; at.visible = false; at.add(this.pot); this.root.add(at)
+    }
     this.air = !!LEGS[build.leg].air
     this.heading = this.aim = heading
     const upper = this.mech.getObjectByName('upper')
@@ -116,6 +133,8 @@ export class UnitView {
     this.turret = u.turretUntil ? TRAITS.turretTime - (u.turretUntil - time) : -1
     this.marked = time < u.markedUntil
     this.ward = u.ward / TRAITS.ward
+    this.drummed = u.drummed
+    if (u.stats.shield) { const k = u.jar / u.stats.shield; if (k < this.jar - 1e-6) this.jarHit = true; this.jar = k }
     this.ails = ([['stun', u.stunnedUntil], ['chill', u.chilledUntil], ['jam', u.jammedUntil], ['scorch', u.scorch?.until ?? 0]] as const).flatMap(([k, until]) => (time < until ? [k] : []))
     this.hop = [this.hop[1], u.hop ? Math.min(1, Math.max(0, (time - u.hop.at) / TRAITS.hopTime)) : this.hop[1] > 0 && this.hop[1] < 1 ? 1 : 0]
     if (this.hop[0] === 1 && this.hop[1] === 0) this.hop[0] = 0
@@ -137,9 +156,13 @@ export class UnitView {
     if (this.ails.length && this.root.visible) for (const k of this.ails) fx.ail(k, this.root.position.clone().setY(this.air ? AIR_Y - 0.3 : this.lift), this.size, dt, clock)
   }
   /** 떨어지기 시작하면 방패를 끈다. */
-  fall(): void { this.ward = 0; if (this.bubble) this.bubble.visible = false; if (this.guard) this.guard.visible = false }
+  fall(): void { this.ward = this.jar = 0; if (this.pot) this.pot.parent!.visible = false; if (this.bubble) this.bubble.visible = false; if (this.guard) this.guard.visible = false }
   /** 방패로 막은 순간. 막은 쪽으로 방패를 돌린다. */
   block(from: Vec, clock: number): void { this.guardAim = Math.atan2(from.x - this.cur.x, from.y - this.cur.y); this.guardAt = clock }
+  /** 고슴도치가 가시를 세운 순간 */
+  prick(clock: number): void { this.prickAt = clock }
+  /** 북잡이가 북을 친 순간 */
+  beat(clock: number): void { this.beatAt = clock }
   /** 드릴에 붙잡혀 떤다. */
   hold(clock: number): void { this.heldAt = clock }
   held(clock: number): boolean { return clock - this.heldAt < TRAITS.hold }
@@ -176,6 +199,7 @@ export class UnitView {
     m.rush = near((m.rush ?? 0) + (this.stance.rush - (m.rush ?? 0)) * settle)
     m.dug = this.build.leg === 'hopper' ? kick(clock - this.landedAt, 0.35) : near((m.dug ?? 0) + (this.stance.dug - (m.dug ?? 0)) * settle)
     for (const k of ['shut', 'rage', 'fuel'] as const) m[k] = near((m[k] ?? this.mood[k]) + (this.mood[k] - (m[k] ?? this.mood[k])) * settle)
+    m.prick = kick(clock - this.prickAt, 0.45); m.beat = kick(clock - this.beatAt, 0.35)
     this.lift = 4 * m.hop * (1 - m.hop) * HOP_HEIGHT
     poseMech(this.mech, this.build.leg, this.build.weapon, m, clock + this.root.id)
 
@@ -189,6 +213,13 @@ export class UnitView {
     this.mech.position.y = (this.air ? FALL * down : 0) + this.lift
     if (lower) lower.visible = this.turret < 0
     if (upper && this.turret >= 0) upper.position.y -= (upper.userData.y as number) - 0.08 // 다리가 사라지고 포만 땅에 남는다
+    if (this.pot) {
+      if (this.jarHit) { this.jarHit = false; this.jarAt = clock }
+      const g = this.pot.parent!, hit = clock - this.jarAt < 0.14
+      g.visible = this.jar > 0
+      g.position.y = (this.air ? FALL : 0) + this.lift; g.scale.setScalar(this.size * (0.72 + 0.16 * this.jar) * (hit ? 1.06 : 1)); g.rotation.y = clock * 0.4
+      this.pot.material = POT_MATERIALS[hit ? 1 : 0]; this.pot.visible = true
+    }
     if (this.guard) {
       const blocking = clock - this.guardAt < GUARD_TIME
       this.guard.rotation.y = clock - this.guardAt < 1 ? this.guardAim : upper?.rotation.y ?? this.heading

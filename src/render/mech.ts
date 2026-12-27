@@ -90,6 +90,7 @@ const BODY_SIZE: Record<string, Size> = {
   sentry: { h: 0.4, half: 0.22, back: 0.19 }, shield: { h: 0.52, half: 0.36, back: 0.22 }, herald: { h: 0.38, half: 0.16, back: 0.14 },
   porter: { h: 0.44, half: 0.34, back: 0.3 }, watchtower: { h: 0.46, half: 0.2, back: 0.12 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
   brawler: { h: 0.46, half: 0.32, back: 0.22 }, turtle: { h: 0.5, half: 0.34, back: 0.4 }, candle: { h: 0.42, half: 0.2, back: 0.17 },
+  urchin: { h: 0.48, half: 0.34, back: 0.31 }, jar: { h: 0.5, half: 0.29, back: 0.29 }, drummer: { h: 0.42, half: 0.24, back: 0.18 },
 }
 const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
   sentry: (m, k) => [box(0.42, 0.36, 0.38, 0, 0.18, 0, m), cyl(0.1, 0.1, 0.06, 0, 0.22, 0.2, GLASS, FWD), box(0.3, 0.06, 0.28, 0, 0.38, 0, k)],
@@ -101,6 +102,9 @@ const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
   brawler: (m, k) => [box(0.5, 0.4, 0.34, 0, 0.22, 0, k), box(0.18, 0.14, 0.2, 0, 0.47, 0.06, m), box(0.14, 0.03, 0.03, 0, 0.48, 0.17, GLASS), ...both(s => [box(0.18, 0.24, 0.36, s * 0.27, 0.38, 0, m, [0, 0, -s * 0.18])])],
   turtle: (m, k) => [box(0.48, 0.28, 0.4, 0, 0.18, 0, k), cyl(0.2, 0.37, 0.22, 0, 0.39, -0.08, m, [-0.3, 0, 0], 10), box(0.15, 0.11, 0.18, 0, 0.27, 0.28, m), box(0.16, 0.03, 0.05, 0, 0.29, 0.35, GLASS)],
   candle: (m, k) => [cyl(0.24, 0.17, 0.06, 0, 0.09, 0, k, undefined, 10), cyl(0.145, 0.165, 0.26, 0, 0.24, 0, m, undefined, 10), cyl(0.17, 0.13, 0.05, 0, 0.385, 0, k, undefined, 10), box(0.13, 0.05, 0.04, 0, 0.21, 0.16, GLASS)],
+  urchin: (m, k) => [box(0.5, 0.38, 0.44, 0, 0.25, -0.06, k), box(0.36, 0.1, 0.3, 0, 0.44, 0.02, m), box(0.16, 0.13, 0.2, 0, 0.25, 0.25, m), box(0.17, 0.03, 0.05, 0, 0.29, 0.31, GLASS)],
+  jar: (m, k) => [cyl(0.27, 0.17, 0.2, 0, 0.15, 0, m, undefined, 12), cyl(0.18, 0.28, 0.18, 0, 0.35, 0, m, undefined, 12), cyl(0.21, 0.19, 0.06, 0, 0.47, 0, k, undefined, 12), box(0.2, 0.05, 0.06, 0, 0.24, 0.27, GLASS)],
+  drummer: (m, k) => [box(0.34, 0.34, 0.28, 0, 0.2, 0, k), cyl(0.21, 0.18, 0.18, 0, 0.5, -0.02, m, [0.45, 0, 0], 12), cyl(0.185, 0.185, 0.02, 0, 0.585, 0.02, PALE, [0.45, 0, 0], 12), box(0.18, 0.04, 0.04, 0, 0.26, 0.15, GLASS)],
 }
 /** 스스로 빛나는 불꽃과 화난 눈 */
 export const LIT_MATERIAL = new THREE.MeshBasicMaterial({ vertexColors: true })
@@ -115,6 +119,14 @@ const EXTRA: Record<string, (main: number) => [string, Rot, Shape[]][]> = {
     ...[-0.5, 0, 0.5].map(a => place(new THREE.TorusGeometry(0.455, 0.018, 4, 10, PI).rotateZ(-H).rotateY(-H + a).scale(1, 0.78, 0.95), 0, 0.27, -0.02, DARK)),
     place(new THREE.TorusGeometry(0.455, 0.022, 4, 12, PI).rotateX(H).scale(1, 1, 0.95), 0, 0.27, -0.02, DARK),
   ]]],
+  urchin: main => [['spikes', [0, 0.28, -0.08], Array.from({ length: 17 }, (_, i) => {
+    // 등과 어깨 위로 부채처럼 뻗는다
+    const row = i < 5 ? 0 : i < 11 ? 1 : 2, n = [5, 6, 6][row], k = i - [0, 5, 11][row], a = ((k + 0.5) / n - 0.5) * 2.3, up = [1.25, 0.72, 0.2][row]
+    const dir = new THREE.Vector3(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up)), at = dir.clone().multiplyScalar(0.36).add(new THREE.Vector3(0, 0.28, -0.08))
+    const g = new THREE.CylinderGeometry(0, 0.042, 0.32, 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir))
+    return place(g, at.x, at.y, at.z, k % 2 ? main : PALE)
+  })]],
+  drummer: () => [['sticks', [0, 0.52, -0.2], both(s => [cyl(0.014, 0.018, 0.34, s * 0.1, 0.64, -0.06, BRASS, [1.2, 0, s * 0.25], 5), ball(0.036, s * 0.075, 0.7, 0.1, PALE)])]],
   candle: () => [['flame', [0, 0.43, 0], [
     cyl(0, 0.15, 0.4, 0, 0.75, 0, 0xff7a1e, undefined, 7), place(new THREE.SphereGeometry(0.15, 7, 4, 0, PI * 2, H, H), 0, 0.55, 0, 0xff7a1e),
     ...[0, 1, 2, 3, 4].map(i => cyl(0, 0.06, 0.26, Math.sin(i * 1.257) * 0.085, 0.64, Math.cos(i * 1.257) * 0.085, 0xffe08a, undefined, 5)),
@@ -318,8 +330,8 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
   for (const [name, at, shapes] of EXTRA[body]?.(main) ?? []) {
     add(upper, name, at, body, () => shapes)
     const m = upper.children[upper.children.length - 1] as THREE.Mesh
-    if (name !== 'shell') { m.material = LIT_MATERIAL; m.castShadow = false }
-    m.visible = name === 'flame'
+    if (name === 'flame' || name === 'rage') { m.material = LIT_MATERIAL; m.castShadow = false }
+    m.visible = name !== 'rage' && name !== 'shell'
   }
   if (still.length) own(upper, 'torso', [0, 0, 0], still)
   upper.userData.muzzles = (gun?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))

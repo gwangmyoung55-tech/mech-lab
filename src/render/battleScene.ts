@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import { explodes, steady, heatOf } from '../sim/combat.ts'
@@ -10,13 +11,16 @@ import { SIDE_COLOR } from './mech.ts'
 import { baseModel, blocks, paintGround } from './scenery.ts'
 import { AIR_Y, isShared, releaseUnits, UnitView } from './unitView.ts'
 
-type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number; mark: THREE.Mesh; beam: THREE.Mesh | null }
+type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number; mark: THREE.Mesh; beam: THREE.Mesh | null; /** 북소리를 받는 유닛의 발밑 */ drum: THREE.Mesh | null }
 /** 이보다 비싼 유닛이 부서지면 화면이 흔들린다. */
 const HEAVY = 400
 export type ScreenPoint = { x: number; y: number; behind: boolean }
 
 const ringGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2)
 /** 전령의 표식과 곳간의 광선. 모양과 재질은 모든 유닛이 함께 쓴다. */
+/** 네 토막으로 끊긴 북소리 표시 */
+const drumGeo = mergeGeometries([0, 1, 2, 3].map(i => new THREE.RingGeometry(0.62, 0.72, 5, 1, (i * Math.PI) / 2, 0.85).rotateX(-Math.PI / 2)))
+const drumMat = new THREE.MeshBasicMaterial({ color: 0xffc65c, transparent: true, opacity: 0.8, depthWrite: false })
 const markGeo = new THREE.ConeGeometry(0.16, 0.3, 4).rotateX(Math.PI), beamGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 6, 1, true).rotateX(Math.PI / 2)
 const markMat = new THREE.MeshBasicMaterial({ color: 0xffc62e }), beamMat = new THREE.MeshBasicMaterial({ color: 0x57e07a, transparent: true, opacity: 0.6, depthWrite: false })
 
@@ -121,7 +125,7 @@ export class BattleScene {
     ring.scale.setScalar(u.boss ? 1.2 : 0.62); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
     const mark = new THREE.Mesh(markGeo, markMat); mark.name = 'model'; mark.visible = false
     unit.root.add(ring, mark); this.scene.add(unit.root)
-    this.views.set(u.id, { unit, ring, dustAt: 0, mark, beam: null })
+    this.views.set(u.id, { unit, ring, dustAt: 0, mark, beam: null, drum: null })
   }
 
   private see(p: Vec): boolean { return isVisible(this.w, this.side, p) }
@@ -177,13 +181,16 @@ export class BattleScene {
   }
   private showBody(e: Extract<SimEvent, { t: 'body' }>): void {
     const unit = this.views.get(e.id)?.unit
-    if (e.act === 'guard') unit?.block(e.from, this.clock)
+    if (e.act === 'guard') unit?.block(e.from, this.clock); else if (e.act === 'thorn') unit?.prick(this.clock); else if (e.act === 'drum') unit?.beat(this.clock)
     if (e.side !== this.side && !this.seeUnit(e.id, e.pos)) return
     const at = new THREE.Vector3(e.pos.x, 0.12, e.pos.y)
     if (e.act === 'guard') this.fx.guard(this.bodyOf(e.id, e.pos, !!unit?.air), Math.atan2(e.from.x - e.pos.x, e.from.y - e.pos.y))
     else if (e.act === 'rage') { this.fx.pulse(at, 1, 0xff4a1c, 0.45); this.steam(e.id, e.pos, !!unit?.air, 5) }
     else if (e.act === 'shut') { this.fx.pulse(at, 1.1, 0x9fe0ff, 0.45); this.fx.puff(at, 10); this.shake(at, 0.25) }
     else if (e.act === 'open') this.steam(e.id, e.pos, !!unit?.air, 3)
+    else if (e.act === 'thorn') this.fx.spines(this.bodyOf(e.id, e.pos, !!unit?.air), new THREE.Vector3(e.from.x, 0.75, e.from.y))
+    else if (e.act === 'crack') { const p = this.bodyOf(e.id, e.pos, !!unit?.air); this.fx.shatter(p) }
+    else if (e.act === 'drum') this.fx.pulse(at, TRAITS.drumReach, 0xffc65c, 0.7, true)
     else if (e.act === 'mark') this.fx.pulse(at, 1.1, 0xffc62e, 0.6)
     else { this.fx.explode(at.setY(0.4), 0.15, SIDE_COLOR[e.side]); this.fx.puff(at.clone().setY(0.1), 10) }
   }
@@ -192,6 +199,8 @@ export class BattleScene {
   /** 머리 위 표식과, 곳간에서 고치는 유닛까지 이어지는 광선 */
   private showLinks(u: Unit, v: View, dt: number): void {
     if (v.unit.raging && v.unit.root.visible && Math.random() < dt * 5) this.steam(u.id, u.pos, u.stats.air, 1)
+    if (u.drummed && !v.drum) { v.drum = new THREE.Mesh(drumGeo, drumMat); v.drum.name = 'model'; v.drum.position.y = 0.06; v.drum.renderOrder = 2; v.unit.root.add(v.drum) }
+    if (v.drum) { v.drum.visible = u.drummed; v.drum.rotation.y = this.clock * 0.8; v.drum.scale.setScalar(v.unit.size * (1 + Math.max(0, Math.sin(this.clock * Math.PI * 2)) * 0.1)) }
     v.mark.visible = v.unit.marked // 내 유닛에 붙었으면 상대가 보고 있다는 뜻이다
     if (v.mark.visible) { v.mark.position.y = (u.stats.air ? AIR_Y : 0) + 1.65 * v.unit.size + Math.sin(this.clock * 5) * 0.06; v.mark.rotation.y = this.clock * 3 }
     const t = u.healing === null ? undefined : this.views.get(u.healing)
@@ -365,7 +374,7 @@ export class BattleScene {
       const mat = m.material as THREE.MeshLambertMaterial
       mat.map?.dispose(); mat.dispose()
     })
-    releaseUnits(); for (const x of [ringGeo, markGeo, beamGeo, markMat, beamMat]) x.dispose()
+    releaseUnits(); for (const x of [ringGeo, markGeo, beamGeo, drumGeo, markMat, beamMat, drumMat]) x.dispose()
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove()
   }
 }

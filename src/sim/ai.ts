@@ -19,7 +19,7 @@ function worth(s: UnitStats, foes: UnitStats[]): number {
   const dps = (armor: number, air: boolean) => ((air ? s.hitsAir : s.hitsGround) ? damage(s.attack, s.pierce, armor) * rate(s) * (s.splash ? 1.6 : 1) : 0)
   const deal = (dps(BASE_ARMOR, false) + foes.reduce((n, f) => n + dps(f.armor, f.air), 0)) / (foes.length + 1)
   const take = foes.reduce((n, f) => n + ((s.air ? f.hitsAir : f.hitsGround) ? damage(f.attack, f.pierce, s.armor) * rate(f) * (f.splash ? 1.6 : 1) : 0), 4) / (foes.length + 1)
-  return Math.sqrt((deal * s.hp) / take) * (1 + s.range / 20) / s.watt
+  return Math.sqrt((deal * (s.hp + s.shield)) / take) * (1 + s.range / 20) / s.watt
 }
 
 /** 플레이어와 같은 정보(자기 상태, 보이는 적, 기지 위치)만 보고 명령을 만든다. */

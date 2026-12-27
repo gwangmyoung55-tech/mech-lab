@@ -19,7 +19,7 @@ type Ring = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; radius: number; ag
 
 const HOT = 0xfff1c9, FIRE = 0xff9a3c, SMOKE = 0x6d756c, DUST = 0x98a2aa, STEEL = 0x3a4541, BRASS = 0xe0a32e, MINT = 0x57e07a, ICE = 0x9fe6ff, VIOLET = 0xa884ff
 const SCORCH = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2)
-const RING = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2)
+const RING = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), /** 북소리처럼 넓게 퍼지는 가는 고리 */ THIN = new THREE.RingGeometry(0.97, 1, 56).rotateX(-Math.PI / 2)
 const FORWARD = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0)
 const rand = (a: number, b: number): number => a + Math.random() * (b - a)
 /** 무기별 총구 불꽃의 크기 */
@@ -168,6 +168,13 @@ export class Effects {
     for (let i = 0; i < (big ? 5 : 2); i++) this.add(at, new THREE.Vector3(Math.sin(aim) * rand(0.5, 2) + rand(-1, 1), rand(1.5, 3), Math.cos(aim) * rand(0.5, 2) + rand(-1, 1)), STEEL, 0.55, rand(0.05, 0.1), { gravity: 11, spin: 10, floor: true })
   }
   /** 방어에 막혀 튕김. 쏜 쪽으로 되돌아 튀는 차가운 색 불꽃 */
+  /** 고슴도치의 가시가 쏜 적에게 튄다. */
+  spines(from: THREE.Vector3, to: THREE.Vector3): void {
+    const aim = Math.atan2(to.x - from.x, to.z - from.z)
+    this.flash(from, 0.3, 0xffd9a0, 0.08); this.sparks(from, aim, 9, 0xffa24a, 9, 0.35, 0.06); this.sparks(to, aim + Math.PI, 5, 0xffd9a0, 4, 1.2, 0.045)
+  }
+  /** 항아리의 보호막이 조각난다. */
+  shatter(at: THREE.Vector3): void { this.flash(at, 1, 0xbfefff, 0.12); this.sparks(at, 0, 18, 0x8fe9ff, 5, Math.PI, 0.075); this.pulse(at.clone().setY(0.12), 1.3, 0x8fe9ff, 0.4) }
   bounce(at: THREE.Vector3, aim: number): void { this.sparks(at, aim + Math.PI, 7, 0x3f8fe0, 5.5, 0.8, 0.055); this.flash(at, 0.2, 0xffffff, 0.07) }
 
   /** 방패에 막힌 자리의 물결. aim은 쏜 쪽 방향 */
@@ -195,9 +202,9 @@ export class Effects {
   /** 들이받은 자리 */
   slam(at: THREE.Vector3, aim: number): void { this.flash(at, 0.9); this.sparks(at, aim, 16, HOT, 7, 1.1, 0.05); this.puff(at.clone().setY(0.1), 10); this.pulse(at.clone().setY(0.12), 1.1, 0xfff1c9, 0.35) }
   smoulder(at: THREE.Vector3): void { this.smoke(at, 1, 0.55, 0x4c534d, 1.5) }
-  pulse(at: THREE.Vector3, radius: number, color: number, life = 0.45): void {
+  pulse(at: THREE.Vector3, radius: number, color: number, life = 0.45, thin = false): void {
     if (this.rings.length >= 80) return
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }), mesh = new THREE.Mesh(RING, mat)
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }), mesh = new THREE.Mesh(thin ? THIN : RING, mat)
     mesh.position.copy(at); mesh.renderOrder = 3; mesh.scale.setScalar(0.2)
     this.scene.add(mesh); this.rings.push({ mesh, mat, radius, age: 0, life })
   }

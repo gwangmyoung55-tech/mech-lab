@@ -72,6 +72,9 @@ npm run dev
 | 싸움꾼 | 체력이 절반 아래면 공격이 50% 올라갑니다. 회복하면 꺼집니다 |
 | 자라 | 체력이 35% 아래로 내려가면 한 번, 4초 동안 등딱지를 닫아 피해를 80% 덜 받습니다. 그동안 쏘지 못합니다 |
 | 촛불 | 사거리 +2, 공격 +15%. 대신 초마다 체력이 0.5%씩 닳아 10%에서 멈춥니다 |
+| 고슴도치 | 4칸 안에서 쏜 적에게 받은 피해의 30%를 돌려줍니다. 방어를 무시하고, 박격포·공성포·불·돌진은 되갚지 못합니다 |
+| 항아리 | 체력과 따로 보호막 200이 있어 먼저 닳고, 5초 동안 맞지 않으면 초당 25씩 다시 찹니다 |
+| 북잡이 | 4칸 안의 다른 아군이 12% 빨리 쏩니다. 여럿이어도 한 번만 셉니다 |
 
 수치는 `src/data/parts.ts`의 `LEGS`, `BODIES`, `WEAPONS`, `TRAITS`에 있습니다.
 
@@ -96,7 +99,7 @@ npm run balance               # AI끼리 자동 대전
 npm run balance -- --decks    # 시작 덱과 AI의 자동 대전
 npm run balance -- --levels    # 난이도별 승률
 npm run balance -- --supports  # 보조 부품끼리 비교
-npm run balance -- --bodies    # 몸통끼리 비교
+npm run balance -- --bodies    # 몸통끼리 비교 (뒤에 몸통 id를 쓰면 그것만)
 npm run balance -- --legs      # 다리끼리 비교 (다리 id를 적으면 그 다리만)
 npm run balance -- --weapons   # 무기끼리 비교
 npm run balance -- --survival  # 버티기에서 막아 내는 횟수
