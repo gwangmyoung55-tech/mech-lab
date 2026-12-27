@@ -223,13 +223,14 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     og.clearRect(0, 0, el.clientWidth, el.clientHeight)
     for (const u of w.units) {
       if (u.side === FOE && !spotted(w, ME, u)) continue
-      if (!u.boss && u.hp >= u.stats.hp && !u.ward && !selected.has(u.id)) continue
+      if (!u.boss && u.hp >= u.stats.hp && !u.ward && u.jar >= u.stats.shield && !selected.has(u.id)) continue
       const s = scene.screenOf(u, u.boss ? 2.2 : 1)
       if (s.behind) continue
       const width = u.boss ? 78 : 34, k = Math.max(0, u.hp / u.stats.hp)
       og.fillStyle = 'rgba(34,48,43,.75)'; og.fillRect(s.x - width / 2 - 1, s.y - 1, width + 2, 6)
       og.fillStyle = u.side === ME ? '#6fb0f2' : '#f0836d'; og.fillRect(s.x - width / 2, s.y, width * k, 4)
-      if (u.ward) { og.fillStyle = '#a9f0ff'; og.fillRect(s.x - width / 2, s.y - 4, width * (u.ward / TRAITS.ward), 3) }
+      if (u.stats.shield) { og.fillStyle = 'rgba(34,48,43,.75)'; og.fillRect(s.x - width / 2 - 1, s.y - 5, width + 2, 4); og.fillStyle = '#5fd4e8'; og.fillRect(s.x - width / 2, s.y - 4, width * (u.jar / u.stats.shield), 3) }
+      if (u.ward) { og.fillStyle = '#a9f0ff'; og.fillRect(s.x - width / 2, s.y - (u.stats.shield ? 8 : 4), width * (u.ward / TRAITS.ward), 3) }
     }
     if (drag) {
       og.strokeStyle = '#fff'; og.lineWidth = 1.5; og.fillStyle = 'rgba(255,255,255,.14)'

@@ -3,7 +3,7 @@ export type PartKind = 'leg' | 'body' | 'weapon' | 'support'
 
 interface Base { name: string; watt: number; desc: string }
 export interface Leg extends Base { load: number; speed: number; hp: number; armor: number; attackBonus?: number; air?: boolean; trait: string }
-export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number; trait: string; range?: number; attackBonus?: number }
+export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number; trait: string; range?: number; attackBonus?: number; /** 체력과 따로 닳고 다시 차는 보호막 */ shield?: number }
 export interface Weapon extends Base {
   mount: Mount; weight: number; attack: number; interval: number; minRange: number; range: number
   splash: number; pierce: number; hitsGround: boolean; hitsAir: boolean
@@ -39,6 +39,9 @@ export const BODIES: Record<string, Body> = {
   brawler: { name: '싸움꾼', mount: 'arm', weight: 20, hp: 340, sight: 8, armor: 3, watt: 110, trait: '다칠수록 세게 때려요', desc: '체력이 절반 아래면 공격 +50%' },
   turtle: { name: '자라', mount: 'arm', weight: 25, hp: 360, sight: 7, armor: 8, watt: 150, trait: '위급하면 등딱지를 닫아요', desc: '한 번, 4초 동안 피해 -80%' },
   candle: { name: '촛불', mount: 'shoulder', weight: 15, hp: 320, sight: 8, armor: 0, watt: 100, range: 2, attackBonus: 0.15, trait: '제 몸을 태워 멀리 쏴요', desc: '사거리 +2, 공격 +15%, 대신 체력이 닳아요' },
+  urchin: { name: '고슴도치', mount: 'arm', weight: 30, hp: 440, sight: 7, armor: 6, watt: 170, trait: '가까이서 맞으면 되갚아요', desc: '4칸 안에서 쏜 적에게 피해 30%' },
+  jar: { name: '항아리', mount: 'tower', weight: 20, hp: 200, sight: 8, armor: 2, watt: 140, shield: 200, trait: '쉬면 보호막이 다시 차요', desc: '5초 동안 안 맞으면 보호막 회복' },
+  drummer: { name: '북잡이', mount: 'shoulder', weight: 20, hp: 300, sight: 9, armor: 2, watt: 90, trait: '곁의 아군이 빨리 쏴요', desc: '4칸 안의 아군 공격 12% 빨리' },
 }
 export const WEAPONS: Record<string, Weapon> = {
   drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
@@ -122,6 +125,12 @@ export const TRAITS = {
   shutUnder: 0.35, shutTime: 4, shutPart: 0.2,
   /** 촛불이 1초에 태우는 체력(배)과 멈추는 체력(배) */
   melt: 0.005, meltTo: 0.1,
+  /** 고슴도치가 되갚는 피해(배)와 거리 */
+  thorn: 0.3, thornReach: 4,
+  /** 항아리 보호막이 차기까지 쉬는 시간과 1초에 차는 양 */
+  jarRest: 5, jarRate: 25,
+  /** 북잡이가 닿는 거리, 빨라지는 정도(배), 북을 치는 간격 */
+  drumReach: 4, drum: 0.12, drumBeat: 1,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },
@@ -139,7 +148,7 @@ export const PARTS = { leg: LEGS, body: BODIES, weapon: WEAPONS, support: SUPPOR
 export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어깨형', tower: '탑형' }
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
-export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle']
+export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer']
 
 export const partName = (id: string): string =>
   (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id

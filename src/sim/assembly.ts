@@ -4,7 +4,7 @@ export type Build = { leg: string; body: string; weapon: string; support?: strin
 export type UnitStats = {
   weight: number; load: number; watt: number; hp: number; armor: number; speed: number; sight: number
   attack: number; interval: number; minRange: number; range: number; splash: number; pierce: number; regen: number
-  fastest: number; salvo: number
+  fastest: number; salvo: number; /** 항아리의 보호막 */ shield: number
   hitsGround: boolean; hitsAir: boolean; air: boolean
   /** 한 번에 나오는 수. 체력과 공격은 한 기의 값, 와트는 모두 합친 값이다. */
   count: number
@@ -37,6 +37,7 @@ export function assemble(b: Build): AssemblyResult {
       hp: (leg.hp + body.hp + sum('hp')) * part,
       armor: leg.armor + body.armor + sum('armor'),
       speed: leg.speed + sum('speed'),
+      shield: body.shield ?? 0,
       sight: body.sight + sum('sight'),
       attack: weapon.attack * (1 + (leg.attackBonus ?? 0) + (body.attackBonus ?? 0) + sum('attackBonus')) * part,
       interval: interval * pace, fastest: fastest * pace, salvo, minRange, range: range + (body.range ?? 0) + sum('range'), regen: sum('regen'), splash, pierce, hitsGround, hitsAir, air: leg.air ?? false, count: twins ? 2 : 1,

@@ -1,6 +1,6 @@
 import { partName, TRAITS, WEAPONS } from '../data/parts.ts'
 import type { UnitStats } from './assembly.ts'
-import { becomeTurret, guardOf, isShut, mark, rage } from './bodies.ts'
+import { becomeTurret, crack, guardOf, isShut, mark, rage, thorns } from './bodies.ts'
 import { damage } from './damage.ts'
 import { reach, shove, startSway, tryDash } from './legs.ts'
 import { goTo } from './movement.ts'
@@ -262,12 +262,15 @@ export function resolveHits(w: World, hits: Hit[]): void {
   for (const h of all) {
     const foe = w.players[other(h.from)]
     const hp = h.target ? h.target.hp : foe.baseHp
-    const left = h.target ? soak(h.target, h.amount) : h.amount, dealt = Math.max(0, Math.min(left, hp))
+    if (h.target && h.amount > 0) h.target.hurtAt = w.time
+    const past = h.target ? soak(h.target, h.amount) : h.amount, held = h.target ? crack(w, h.target, past) : 0
+    const left = past - held, dealt = held + Math.max(0, Math.min(left, hp))
     if (h.target) h.target.hp -= left
     else foe.baseHp -= h.amount
     if (h.slot !== null) w.players[h.from].tally.dealtBySlot[h.slot] += dealt
     foe.tally.takenFromWeapon[h.weapon] = (foe.tally.takenFromWeapon[h.weapon] ?? 0) + dealt
     if (h.air) foe.tally.lostToAir += dealt
+    thorns(w, h, dealt)
     if (h.burn) continue
     if (h.weapon === 'leech' && h.target && h.by) drained.set(h.by, (drained.get(h.by) ?? 0) + dealt * TRAITS.leech)
     if (h.mark && h.target) mark(w, h.target)
@@ -310,6 +313,7 @@ const COUNTER: Record<string, string> = {
   siege: '바닥에 표시가 뜨면 1.5초 안에 비키고, 6칸 안으로 파고드세요.',
   track: '돌진은 3칸 안으로 붙거나 공중 유닛으로 피할 수 있어요.',
   beetle: '풍뎅이는 내 부대 위로 오기 전에 격추하세요.',
+  urchin: '4칸 밖에서 쏘거나 박격포를 써 보세요. 되갚기는 가까이 쏜 적에게만 와요.',
   mortar: '불이 붙은 자리에서 비키고, 유닛을 흩어 놓거나 공중 유닛을 써 보세요.',
 }
 

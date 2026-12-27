@@ -108,6 +108,43 @@ export function change(w: World): void {
     } else if (u.body === 'candle') {
       const end = u.stats.hp * TRAITS.meltTo
       if (u.hp > end) u.hp = Math.max(end, u.hp - u.stats.hp * TRAITS.melt * TICK)
-    }
+    } else if (u.stats.shield && w.time - u.hurtAt >= TRAITS.jarRest - 1e-9) u.jar = Math.min(u.stats.shield, u.jar + TRAITS.jarRate * TICK)
   }
+}
+
+// ── 고슴도치 ────────────────────────────────────────
+
+/** 떨어지는 포탄은 쏜 적이 가까이 있어도 되갚지 않는다. */
+const FALLS = new Set(['mortar', 'siege'])
+/** 가까이에서 직접 쏜 적에게 돌려줄 피해를 적어 둔다. 다음 틱에 들어간다. */
+export function thorns(w: World, h: Hit, dealt: number): void {
+  const t = h.target
+  if (!t || t.body !== 'urchin' || dealt <= 0 || h.by === undefined || h.burn || FALLS.has(h.weapon) || gap(h.origin, t.pos) > TRAITS.thornReach + 1e-9) return
+  w.thorns.push({ id: h.by, from: t.side, slot: t.slot, air: t.stats.air, origin: { ...t.pos }, amount: dealt * TRAITS.thorn })
+  if (w.time - t.thornAt < 0.25 - 1e-9) return // 쉬지 않고 닿는 무기에 가시가 떨리지 않게 한다
+  t.thornAt = w.time; tell(w, t, 'thorn', h.origin)
+}
+/** 지난 틱에 적어 둔 되갚기를 넣는다. by가 없어 다시 되갚지 못한다. */
+export function prick(w: World, hits: Hit[]): void {
+  for (const { id, ...h } of w.thorns) { const target = w.units.find(u => u.id === id); if (target) hits.push({ ...h, target, weapon: 'urchin', bounced: false, burn: true }) }
+  w.thorns = []
+}
+
+// ── 항아리 ──────────────────────────────────────────
+
+/** 항아리의 보호막이 막은 만큼을 돌려준다. */
+export function crack(w: World, u: Unit, amount: number): number {
+  const held = Math.min(u.jar, amount)
+  u.jar -= held
+  if (held > 0 && u.jar <= 0) tell(w, u, 'crack')
+  return held
+}
+
+// ── 북잡이 ──────────────────────────────────────────
+
+/** 틱을 시작한 자리에서 북잡이 곁에 있는 아군을 정한다. 싸우는 아군이 있으면 박자마다 북을 친다. */
+export function muster(w: World): void {
+  const drums = w.units.filter(u => u.body === 'drummer' && u.hp > 0), beat = Math.floor(w.time / TRAITS.drumBeat + 1e-6) > Math.floor((w.time - TICK) / TRAITS.drumBeat + 1e-6)
+  for (const u of w.units) u.drummed = drums.some(d => d !== u && d.side === u.side && gap(d.pos, u.pos) <= TRAITS.drumReach + 1e-9)
+  if (beat) for (const d of drums) if (w.units.some(u => u !== d && u.side === d.side && w.time - u.firedAt < 1.5 && gap(d.pos, u.pos) <= TRAITS.drumReach)) tell(w, d, 'drum')
 }

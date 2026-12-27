@@ -21,7 +21,7 @@ export const stunned = (w: World, u: Unit): boolean => w.time < u.stunnedUntil -
 /** 움직이는 빠르기(배) */
 export const tempo = (w: World, u: Unit): number => (w.time < u.chilledUntil - 1e-9 ? 1 - TRAITS.chill : 1)
 /** 다음 공격을 준비하는 빠르기(배) */
-export const reload = (w: World, u: Unit): number => (w.time < u.jammedUntil - 1e-9 ? 1 / (1 + TRAITS.jam) : 1)
+export const reload = (w: World, u: Unit): number => (w.time < u.jammedUntil - 1e-9 ? 1 / (1 + TRAITS.jam) : 1) * (u.drummed ? 1 + TRAITS.drum : 1)
 
 const stun = (w: World, u: Unit): void => {
   if (u.boss || u.stats.air || u.hop || w.time < u.stunReady - 1e-9) return

@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import type { Build } from '../sim/assembly.ts'
 import { createRange, FIRE_SECONDS, RANGE_TARGET, type Firing } from '../sim/testfire.ts'
 import { explodes, FIXED, steady, heatOf } from '../sim/combat.ts'
-import { step, TICK } from '../sim/world.ts'
+import { spawnUnit, step, TICK, type Unit } from '../sim/world.ts'
+import { TRAITS } from '../data/parts.ts'
 import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
 import { buildMech, TWIN } from './mech.ts'
@@ -19,7 +20,7 @@ export type Preview = {
   snap(b: Partial<Build>): string
   dispose(): void
 }
-type Range = Firing & { as: UnitView[]; bs: UnitView[]; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; /** 도중에 이만큼(배)으로 다친다 */ wound: number; gap: number; onDone: () => void }
+type Range = Firing & { as: UnitView[]; bs: UnitView[]; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; /** 도중에 이만큼(배)으로 다친다 */ wound: number; /** 도중에 표적이 쏜다 */ hostile: boolean; /** 구경 온 아군까지 넣은 유닛 */ mine: Unit[]; gap: number; onDone: () => void }
 
 function light(scene: THREE.Scene, at: THREE.Vector3, size: number): void {
   scene.add(new THREE.HemisphereLight(0xeaf2fa, 0x6f7a85, 2.4))
@@ -40,6 +41,10 @@ function pose(b: Partial<Build>): THREE.Group {
 
 /** 시험 사격 도중에 다친 모습을 보여 줄 몸통과 남길 체력(배) */
 const WOUND: Record<string, number> = { brawler: 0.4, turtle: 0.3 }
+/** 맞아야 행동이 보이는 몸통 */
+const HIT = new Set(['urchin', 'jar'])
+/** 북잡이 곁에서 함께 쏘는 아군 */
+const MATE: Build = { leg: 'biped', body: 'sentry', weapon: 'rapid' }
 const SNAP = { w: 176, h: 132 }, HALF = Math.tan(THREE.MathUtils.degToRad(15))
 const snaps = new Map<string, string>()
 
@@ -104,14 +109,15 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
     host.append(n)
   }
   const tick = (r: Range) => {
-    if (r.w.time > FIRE_SECONDS) for (const u of r.shooters) u.cooldown = 1e6
+    if (r.w.time > FIRE_SECONDS) for (const u of [...r.mine, ...r.targets]) u.cooldown = 1e6
+    if (r.hostile && r.w.time > FIRE_SECONDS * 0.2) { for (const t of r.targets) { t.cooldown = 0; if (r.mine[0].stats.shield) t.stats = { ...t.stats, attack: 40 } } r.hostile = false }
     if (r.wound && r.w.time > FIRE_SECONDS * 0.4) { for (const u of r.shooters) u.hp = u.stats.hp * r.wound; r.wound = 0 }
-    step(r.w, [[], []]); r.as.forEach((a, i) => { a.sync(r.shooters[i], r.w.time); a.heat = heatOf(r.w, r.shooters[i]) }); r.bs.forEach((b, i) => b.sync(r.targets[i], r.w.time))
+    step(r.w, [[], []]); r.as.forEach((a, i) => { a.sync(r.mine[i], r.w.time); a.heat = heatOf(r.w, r.mine[i]) }); r.bs.forEach((b, i) => b.sync(r.targets[i], r.w.time))
     for (const e of r.w.events) {
       const from = 'from' in e ? e.from : r.shooters[0].pos, toward = (p: { x: number; y: number }) => Math.atan2(p.x - from.x, p.y - from.y)
-      const viewOf = (id: number) => r.bs[r.targets.findIndex(t => t.id === id)], at = (id: number) => { const b = viewOf(id); return new THREE.Vector3(b.root.position.x, b.air ? AIR_Y + 0.45 : 0.75, b.root.position.z) }
+      const viewOf = (id: number) => r.bs[r.targets.findIndex(t => t.id === id)] ?? r.as[r.mine.findIndex(u => u.id === id)], at = (id: number) => { const b = viewOf(id); return new THREE.Vector3(b.root.position.x, b.air ? AIR_Y + 0.45 : 0.75, b.root.position.z) }
       if (e.t === 'shot') {
-        const a = r.as[r.shooters.findIndex(u => u.id === e.by)], aim = toward(e.to)
+        const a = viewOf(e.by ?? 0), aim = toward(e.to)
         if (!a) continue
         a.fire(aim, r.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
         const points = a.muzzles()
@@ -128,12 +134,15 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         const b = viewOf(e.target), p = at(e.target), aim = toward(e.to)
         if (!steady(e.weapon)) b.hit(e.from, r.clock, !e.bounced)
         if (e.weapon === 'drill') b.hold(r.clock)
-        damage(p.clone().setY(p.y + 0.6), e.amount, e.bounced)
+        if (e.side === 1) damage(p.clone().setY(p.y + 0.6), e.amount, e.bounced)
         p.x -= 0.25
         if (e.weapon === 'flame') continue
         if (e.bounced && !steady(e.weapon)) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!explodes(e.weapon)) { r.fx.impact(p, aim, e.weapon); if (!steady(e.weapon)) sound.play('hit') }
       } else if (e.t === 'body') {
-        const a = r.as[r.shooters.findIndex(u => u.id === e.id)], p = new THREE.Vector3(e.pos.x, 0.12, e.pos.y), top = p.clone().setY((a?.air ? AIR_Y : 0) + 1.2)
+        const a = r.as[r.mine.findIndex(u => u.id === e.id)], p = new THREE.Vector3(e.pos.x, 0.12, e.pos.y), top = p.clone().setY((a?.air ? AIR_Y : 0) + 1.2)
+        if (a && e.act === 'thorn') { a.prick(r.clock); r.fx.spines(p.setY(0.75), new THREE.Vector3(e.from.x, 0.75, e.from.y)); sound.play('thorn') }
+        if (a && e.act === 'crack') { r.fx.shatter(top.setY(top.y - 0.4)); sound.play('crack') }
+        if (a && e.act === 'drum') { a.beat(r.clock); r.fx.pulse(p, TRAITS.drumReach, 0xffc65c, 0.7, true); sound.play('drum') }
         if (!a || (e.act !== 'rage' && e.act !== 'shut' && e.act !== 'open')) continue
         r.fx.pulse(p, 1, e.act === 'rage' ? 0xff4a1c : 0x9fe0ff, 0.45); r.fx.steam(top); sound.play(e.act)
       } else if (e.t === 'warn') r.fx.warn(new THREE.Vector3(e.pos.x, 0, e.pos.y), e.radius, e.time, 0x6fb0f2)
@@ -180,10 +189,11 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         const o = platform(1)
         o.name = 'floor'; o.position.set(u.pos.x, -0.06, u.pos.y); o.receiveShadow = true; field.add(o)
       }
-      const as = r.shooters.map(u => new UnitView(b, 0, u.pos)), bs = r.targets.map(t => new UnitView(RANGE_TARGET[kind], 1, t.pos))
+      const mates = b.body === 'drummer' ? [spawnUnit(r.w, 0, 0, MATE, { x: r.shooters[0].pos.x - 0.6, y: r.shooters[0].pos.y + 1.9 })!] : [], mine = [...r.shooters, ...mates]
+      const as = mine.map((u, i) => new UnitView(i < r.shooters.length ? b : MATE, 0, u.pos)), bs = r.targets.map(t => new UnitView(RANGE_TARGET[kind], 1, t.pos))
       field.add(...as.map(a => a.root), ...bs.map(b => b.root))
-      for (const [i, u] of r.shooters.entries()) u.cooldown = 0.5 + i * 0.15 // 표적을 알아볼 틈을 준다
-      range = { ...r, as, bs, fx: new Effects(field), scene: field, clock: 0, acc: 0, quiet: 0, wound: WOUND[b.body] ?? 0, gap, onDone }
+      for (const [i, u] of mine.entries()) u.cooldown = 0.5 + i * 0.15 // 표적을 알아볼 틈을 준다
+      range = { ...r, as, bs, fx: new Effects(field), scene: field, clock: 0, acc: 0, quiet: 0, wound: WOUND[b.body] ?? 0, hostile: HIT.has(b.body), mine, gap, onDone }
       aimCamera()
     },
     stop,

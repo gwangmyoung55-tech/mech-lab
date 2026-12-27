@@ -41,6 +41,9 @@ export function bodyNote(body: string, s: UnitStats): string {
   if (body === 'brawler') return `체력이 ${n(s.hp * TRAITS.rageUnder)} 아래로 내려가면 공격이 ${n(s.attack)}에서 ${n(s.attack * TRAITS.rageAttack)}로 올라요.`
   if (body === 'turtle') return `체력이 ${n(s.hp * TRAITS.shutUnder)} 아래로 내려가면 한 번, ${TRAITS.shutTime}초 동안 피해를 ${Math.round((1 - TRAITS.shutPart) * 100)}% 덜 받아요. 그동안은 쏘지 못해요.`
   if (body === 'candle') return `1초에 체력이 ${n(s.hp * TRAITS.melt)}씩 닳고, ${n(s.hp * TRAITS.meltTo)}에서 멈춰요.`
+  if (body === 'urchin') return `${TRAITS.thornReach}칸 안에서 쏜 적에게 받은 피해의 ${Math.round(TRAITS.thorn * 100)}%를 돌려줘요. 상대 방어를 무시해요. 박격포와 불, 돌진은 못 되갚아요.`
+  if (body === 'jar') return `보호막 ${s.shield}이 먼저 닳고, ${TRAITS.jarRest}초 동안 맞지 않으면 1초에 ${TRAITS.jarRate}씩 다시 차요.`
+  if (body === 'drummer') return `${TRAITS.drumReach}칸 안의 아군이 ${Math.round(TRAITS.drum * 100)}% 빨리 쏴요. 자신은 그대로고, 북잡이가 여럿이어도 한 번만 세요.`
   return ''
 }
 
@@ -55,7 +58,7 @@ export function compare(now: Draft, next: Draft): Row[] {
   const a = statsOf(now), b = statsOf(next)
   if (!b) return []
   return STATS.map(([key, label, max, low]) => {
-    const of = (s: UnitStats) => (s[key] as number) * (key === 'attack' ? s.salvo * s.count : key === 'hp' ? s.count : 1), to = of(b), from = a ? of(a) : null, delta = from === null ? 0 : Math.round((to - from) * 100) / 100
+    const of = (s: UnitStats) => (s[key] as number) * (key === 'attack' ? s.salvo * s.count : key === 'hp' ? s.count : 1) + (key === 'hp' ? s.shield : 0), to = of(b), from = a ? of(a) : null, delta = from === null ? 0 : Math.round((to - from) * 100) / 100
     return { key, label, max, from, to, delta, good: delta === 0 ? null : delta > 0 !== !!low }
   })
 }

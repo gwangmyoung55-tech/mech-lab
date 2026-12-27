@@ -24,6 +24,10 @@ export type Motion = {
   rage?: number
   /** 촛불의 불꽃 크기 0–1 */
   fuel?: number
+  /** 고슴도치의 가시가 솟은 정도 0–1 */
+  prick?: number
+  /** 북잡이가 북을 내리친 정도 0–1. 없으면 천천히 혼자 두드린다 */
+  beat?: number
 }
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
@@ -95,7 +99,9 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
 
 /** 체력에 따라 바뀌는 몸통의 모습: 불꽃, 화난 눈, 등딱지 */
 function change(upper: THREE.Object3D, m: Motion, time: number): void {
-  const get = (n: string) => upper.children.find(c => c.name === n), flame = get('flame'), rage = get('rage'), shell = get('shell')
+  const get = (n: string) => upper.children.find(c => c.name === n), flame = get('flame'), rage = get('rage'), shell = get('shell'), spikes = get('spikes'), sticks = get('sticks')
+  if (spikes) { const k = m.prick ?? 0; spikes.scale.setScalar(1 + k * 0.55); if (k) upper.rotation.x += k * 0.12 }
+  if (sticks) { const k = m.beat ?? max(0, sin(time * 3)) ** 6; sticks.rotation.x = -0.5 + k * 0.62; upper.position.y -= k * 0.025 }
   if (flame) {
     const k = 0.35 + 0.65 * (m.fuel ?? 1), beat = sin(time * 13) * 0.07 + sin(time * 23) * 0.05
     flame.scale.set(k * (1 - beat), k * (1 + beat * 1.6), k * (1 - beat)); flame.rotation.z = sin(time * 7) * 0.1
