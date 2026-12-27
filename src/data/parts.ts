@@ -31,6 +31,9 @@ export const LEGS: Record<string, Leg> = {
   wheel: { name: '외바퀴', load: 55, watt: 95, speed: 70, hp: 60, armor: 2, trait: '곧게 달릴수록 빨라져요', desc: '멀리서 들이닥치는 바퀴' },
   strider: { name: '소금쟁이', load: 50, watt: 80, speed: 90, hp: 90, armor: 0, trait: '적을 돌면서 쏴요', desc: '바닥에 떨어지는 공격을 피하는 다리' },
   centipede: { name: '지네', load: 95, watt: 135, speed: 60, hp: 145, armor: 4, trait: '무엇에도 묶이지 않아요', desc: '밀거나 얼려도 계속 가는 다리' },
+  spider: { name: '거미', load: 70, watt: 100, speed: 75, hp: 115, armor: 3, trait: '지나간 자리에 거미줄을 쳐요', desc: '길목을 막아 적을 늦추는 다리' },
+  snail: { name: '달팽이', load: 115, watt: 140, speed: 38, hp: 155, armor: 6, trait: '지나간 길로 아군이 빨리 가요', desc: '가장 많이 싣는 느린 다리' },
+  lizard: { name: '도마뱀', load: 60, watt: 110, speed: 85, hp: 60, armor: 0, trait: '위급하면 꼬리를 두고 달아나요', desc: '한 번, 꼬리로 적의 눈을 돌리는 다리' },
 }
 export const BODIES: Record<string, Body> = {
   sentry: { name: '보초', mount: 'arm', weight: 15, hp: 220, sight: 9, armor: 2, watt: 70, trait: '둘이 한 조로 나와요', desc: '값싼 기본 몸통' },
@@ -116,6 +119,12 @@ export const TRAITS = {
   rollMost: 1.8, rollTime: 2, rollTurn: 45,
   /** 소금쟁이가 표적 둘레를 도는 속도(배) */
   orbit: 0.6,
+  /** 거미가 거미줄을 치는 간격, 반지름, 남는 시간, 한 기의 최대 수, 밟은 적이 느려지는 비율 */
+  webEvery: 3, webReach: 0.8, webTime: 10, webMost: 3, web: 0.35,
+  /** 달팽이 길의 간격, 반지름, 남는 시간, 그 위의 아군이 빨라지는 비율 */
+  slimeEvery: 1, slimeReach: 0.9, slimeTime: 8, slime: 0.25,
+  /** 도마뱀이 꼬리를 끊는 체력(배), 꼬리의 체력과 시간, 물러나는 거리, 적이 꼬리에 속는 거리 */
+  shedUnder: 0.35, shedHp: 80, shedTime: 4, shedFar: 3, shedLure: 5,
   /** 보초 한 기의 체력과 공격(배) */
   twinPart: 0.6,
   /** 방패가 지켜 주는 거리, 앞쪽 각도(도), 대신 받는 피해(배) */
@@ -155,7 +164,7 @@ export const PARTS = { leg: LEGS, body: BODIES, weapon: WEAPONS, support: SUPPOR
 export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어깨형', tower: '탑형' }
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
-export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer', 'wheel', 'strider', 'centipede']
+export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer', 'wheel', 'strider', 'centipede', 'spider', 'snail', 'lizard']
 
 export const partName = (id: string): string =>
   (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id

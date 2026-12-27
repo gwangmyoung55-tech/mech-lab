@@ -18,6 +18,8 @@ export type Motion = {
   dug?: number
   /** 무한궤도의 웅크림(−1)과 돌진(+1) */
   rush?: number
+  /** 끊긴 꼬리 */
+  loose?: boolean
   /** 자라의 등딱지가 닫힌 정도 0–1 */
   shut?: number
   /** 싸움꾼이 화난 정도 0–1 */
@@ -99,6 +101,18 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
     const t = m.walk * 14
     for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z -= f * sin(t) * 0.07 * s; g.position.y += max(0, -f * cos(t)) * 0.05 * s }
     return { y: abs(cos(t)) * 0.012 * s, pitch: sin(m.walk * 7) * 0.02 * s, roll: sin(m.walk * 7) * 0.03 * s }
+  }
+  if (leg === 'spider') {
+    const t = m.walk * 9
+    for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.rotation.y = f * sin(t) * 0.13 * s; g.position.y += max(0, f * cos(t)) * 0.09 * s }
+    return { y: sin(time * 1.7) * 0.012 + abs(cos(t)) * 0.02 * s, pitch: 0.03 * s, roll: sin(t) * 0.02 * s }
+  }
+  if (leg === 'snail') return { y: 0.03 + sin(time * 2) * 0.012 + sin(m.walk * 5) * 0.012 * s, pitch: m.lean * 0.06, roll: sin(m.walk * 2.5) * 0.015 * s }
+  if (leg === 'lizard') {
+    const t = m.walk * 7, tail = get('tail')
+    if (tail) tail.rotation.y = m.loose ? sin(time * 26) * 0.55 : sin(t * 0.5 + time * 1.4) * (0.12 + 0.2 * s)
+    for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z += f * sin(t) * 0.12 * s; g.position.y += max(0, f * cos(t)) * 0.07 * s }
+    return { y: abs(cos(t)) * 0.03 * s, pitch: 0.04 * s + m.lean * 0.08, roll: sin(t) * 0.05 * s }
   }
   if (leg === 'dragonfly') {
     flap(sin(time * 62) * 0.55)

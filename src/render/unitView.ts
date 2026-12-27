@@ -94,16 +94,20 @@ export class UnitView {
   private bubble: THREE.Group | null = null
   private readonly scale: number
 
+  /** 도마뱀이 두고 간 꼬리인지 */
+  readonly loose: boolean
   /** 보통 유닛의 몇 배 크기인지. 버티기의 큰 유닛에 쓴다. */
   readonly size: number
 
-  constructor(readonly build: Build, readonly side: Side, pos: Vec, { size = 1, heading = side === 0 ? Math.PI / 2 : -Math.PI / 2 } = {}) {
+  constructor(readonly build: Build, readonly side: Side, pos: Vec, { size = 1, tail = false, heading = side === 0 ? Math.PI / 2 : -Math.PI / 2 } = {}) {
     this.size = size
-    this.mech = buildMech(build, side)
+    this.mech = buildMech(tail ? { leg: build.leg } : build, side)
+    this.loose = tail
+    if (tail) for (const p of this.mech.getObjectByName('lower')!.children) p.visible = p.name === 'tail'
     this.scale = SCALE * size * (build.body === 'sentry' ? TWIN : 1)
     this.mech.scale.setScalar(this.scale)
     this.root.add(this.mech)
-    if (build.body === 'shield') {
+    if (build.body === 'shield' && !tail) {
       this.guard = new THREE.Mesh(GUARD, GUARD_MATERIALS[0])
       this.guard.name = 'model'; this.guard.position.y = 0.75 * size; this.guard.scale.setScalar(size); this.guard.renderOrder = 2
       this.root.add(this.guard)
@@ -130,7 +134,8 @@ export class UnitView {
   /** 규칙의 유닛 상태를 받는다: 위치와 뛰기, 박히기, 돌진 */
   sync(u: Unit, time: number): void {
     this.tick(u.pos)
-    this.turret = u.turretUntil ? TRAITS.turretTime - (u.turretUntil - time) : -1
+    if (u.shed && !this.loose) { const t = this.mech.getObjectByName('tail'); if (t) t.visible = false }
+    this.turret = u.turretUntil && !this.loose ? TRAITS.turretTime - (u.turretUntil - time) : -1
     this.marked = time < u.markedUntil
     this.ward = u.ward / TRAITS.ward
     this.drummed = u.drummed
@@ -201,6 +206,7 @@ export class UnitView {
     for (const k of ['shut', 'rage', 'fuel'] as const) m[k] = near((m[k] ?? this.mood[k]) + (this.mood[k] - (m[k] ?? this.mood[k])) * settle)
     m.prick = kick(clock - this.prickAt, 0.45); m.beat = kick(clock - this.beatAt, 0.35)
     this.lift = 4 * m.hop * (1 - m.hop) * HOP_HEIGHT
+    m.loose = this.loose
     poseMech(this.mech, this.build.leg, this.build.weapon, m, clock + this.root.id)
 
     const back = -drive(this.build.weapon, m.sinceShot) * (PUSH[this.build.weapon] ?? 0), shove = kick(clock - this.hitAt, NUDGE_TIME) * NUDGE
@@ -210,7 +216,7 @@ export class UnitView {
     if (d > MAX_LAG) { ox *= MAX_LAG / d; oy *= MAX_LAG / d }
     this.root.position.set(goal.x + ox, 0, goal.y + oy)
     const down = this.air && this.turret >= 0 ? 1 - Math.min(1, this.turret / TRAITS.crashTime) ** 2 : 1
-    this.mech.position.y = (this.air ? FALL * down : 0) + this.lift
+    this.mech.position.y = (this.air ? FALL * down : 0) + this.lift - (this.loose ? 0.3 * this.scale : 0) // 끊긴 꼬리는 땅에 떨어져 있다
     if (lower) lower.visible = this.turret < 0
     if (upper && this.turret >= 0) upper.position.y -= (upper.userData.y as number) - 0.08 // 다리가 사라지고 포만 땅에 남는다
     if (this.pot) {

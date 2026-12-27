@@ -9,6 +9,7 @@ import { BASE_RADIUS, baseSight, hasBase, type Aim, type Side, type SimEvent, ty
 import { Effects } from './effects.ts'
 import { SIDE_COLOR } from './mech.ts'
 import { baseModel, blocks, paintGround } from './scenery.ts'
+import { Trails } from './trails.ts'
 import { AIR_Y, isShared, releaseUnits, UnitView } from './unitView.ts'
 
 type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number; mark: THREE.Mesh; beam: THREE.Mesh | null; /** 북소리를 받는 유닛의 발밑 */ drum: THREE.Mesh | null }
@@ -49,6 +50,7 @@ export class BattleScene {
   private aimRing: THREE.Mesh
   private ray = new THREE.Raycaster()
 
+  private readonly trails: Trails
   constructor(private host: HTMLElement, private w: World, private side: Side) {
     this.fullHp = w.players.map(p => p.baseHp)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -65,6 +67,7 @@ export class BattleScene {
     this.scene.add(sun, sun.target)
     this.terrain()
     this.fx = new Effects(this.scene)
+    this.trails = new Trails(this.scene, side)
 
     const c = document.createElement('canvas')
     c.width = w.map.width * 4; c.height = w.map.height * 4
@@ -120,7 +123,7 @@ export class BattleScene {
   }
 
   private addView(u: Unit, b: Build): void {
-    const unit = new UnitView(b, u.side, u.pos, { size: u.boss ? 1.9 : 1 })
+    const unit = new UnitView(b, u.side, u.pos, { size: u.boss ? 1.9 : 1, ...(u.tail ? { tail: true, heading: this.views.get(u.tail)?.unit.heading } : {}) })
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }))
     ring.scale.setScalar(u.boss ? 1.2 : 0.62); ring.position.y = 0.05; ring.visible = false; ring.renderOrder = 2
     const mark = new THREE.Mesh(markGeo, markMat); mark.name = 'model'; mark.visible = false
@@ -218,6 +221,7 @@ export class BattleScene {
     const at = new THREE.Vector3(e.pos.x, 0.1, e.pos.y)
     if (e.act === 'crash') { this.fx.explode(at.setY(0.4), 0.7, SIDE_COLOR[e.side]); this.fx.pulse(at.clone().setY(0.12), TRAITS.crashRadius, 0xe0672e, 0.5); this.shake(at, 0.6) }
     else if (e.act === 'ram') { this.fx.slam(at.setY(0.6), unit?.heading ?? 0); this.shake(at, 0.4) }
+    else if (e.act === 'web') this.fx.pulse(at, TRAITS.webReach, e.side === this.side ? 0x8fd0ff : 0xff8f70, 0.35, true)
     else this.fx.puff(at, e.act === 'land' ? 12 : e.act === 'dig' ? 14 : 7)
   }
   /** 격추된 풍뎅이는 연기를 끌며 떨어진다. */
@@ -338,6 +342,7 @@ export class BattleScene {
       mat.color.setHex(rooted ? 0x9a6cf0 : 0xffffff)
     }
     for (const u of this.w.units) { const v = this.views.get(u.id); if (v) this.showLinks(u, v, dt) }
+    this.trails.draw(this.w.trails, this.w.time, p => this.see(p))
     this.animateDrops()
     this.animateBases()
     this.fx.update(dt)

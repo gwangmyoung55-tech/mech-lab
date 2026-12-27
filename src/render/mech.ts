@@ -31,7 +31,7 @@ const FWD: Rot = [Math.PI / 2, 0, 0]
 const both = (f: (s: 1 | -1) => Shape[]): Shape[] => [...f(1), ...f(-1)]
 
 /** 하체 윗면의 높이 */
-const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.66, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46, wheel: 0.74, strider: 0.62, centipede: 0.46 }
+const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.66, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46, wheel: 0.74, strider: 0.62, centipede: 0.46, spider: 0.66, snail: 0.44, lizard: 0.59 }
 /** at은 조각이 도는 축의 위치. 모양의 좌표는 하체(또는 상체) 기준 그대로 적는다. */
 type Piece = { name: string; at: Rot; shapes: Shape[] }
 const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
@@ -81,6 +81,20 @@ const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
     return [
       { name: 'hull', at: [0, 0, 0], shapes: [...zs.map((z, i) => box(0.44, 0.24, 0.2, 0, 0.33, z, i % 2 ? k : m)), box(0.24, 0.16, 0.2, 0, 0.27, 0.62, k)] },
       { name: 'legA', at: [0, 0.3, 0], shapes: legs(0) }, { name: 'legB', at: [0, 0.3, 0], shapes: legs(1) }]
+  },
+  spider: (m, k) => {
+    const zs = [0.16, 0.05, -0.05, -0.16], legs = (odd: number) => both(s => zs.flatMap((z, i) => (i % 2 === (s > 0 ? odd : 1 - odd) ? [box(0.4, 0.06, 0.06, s * 0.34, 0.72, z * 1.6, m, [0, 0, s * 0.9]), box(0.05, 0.86, 0.05, s * 0.56, 0.44, z * 3, DARK, [0, 0, s * 0.2])] : [])))
+    return [
+      { name: 'hull', at: [0, 0, 0], shapes: [box(0.42, 0.2, 0.42, 0, 0.56, 0.02, k), box(0.3, 0.26, 0.36, 0, 0.58, -0.42, m)] },
+      { name: 'legA', at: [0, 0.55, 0], shapes: legs(0) }, { name: 'legB', at: [0, 0.55, 0], shapes: legs(1) }]
+  },
+  snail: (m, k) => [{ name: 'hull', at: [0, 0, 0], shapes: [box(0.9, 0.16, 1.1, 0, 0.12, 0, DARK), box(0.64, 0.24, 0.78, 0, 0.32, -0.02, m), ...both(s => [box(0.08, 0.16, 0.8, s * 0.42, 0.25, 0, k), cyl(0.015, 0.015, 0.26, s * 0.13, 0.45, 0.42, STEEL, [0.5, 0, 0]), cyl(0.08, 0.09, 0.2, s * 0.19, 0.23, -0.55, STEEL, FWD)])] }],
+  lizard: (m, k) => {
+    const leg = (s: number, z: number) => [box(0.24, 0.1, 0.1, s * 0.26, 0.44, z, m), box(0.08, 0.42, 0.09, s * 0.35, 0.21, z, DARK)]
+    return [
+      { name: 'hull', at: [0, 0, 0], shapes: [box(0.28, 0.2, 0.56, 0, 0.47, 0, k), box(0.18, 0.14, 0.34, 0, 0.45, 0.44, m)] },
+      { name: 'legA', at: [0, 0.46, 0], shapes: [...leg(1, 0.2), ...leg(-1, -0.2)] }, { name: 'legB', at: [0, 0.46, 0], shapes: [...leg(-1, 0.2), ...leg(1, -0.2)] },
+      { name: 'tail', at: [0, 0.47, -0.28], shapes: [0, 1, 2, 3].map(i => box(0.16 - i * 0.03, 0.14 - i * 0.025, 0.2, 0, 0.45 - i * 0.03, -0.38 - i * 0.18, i % 2 ? m : k)) }]
   },
 }
 

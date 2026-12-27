@@ -107,6 +107,7 @@ function strike(w: World, s: Shot, pos: Vec, target: Unit | 'base' | null, hits:
 }
 
 function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
+  u.eye = t.id
   if (u.leg === 'strider') u.orbit = { ...t.pos, seen: w.time }
   if (u.cooldown > 1e-9 || w.time < u.quietUntil - 1e-9 || isShut(w, u)) return
   const { interval, fastest, salvo } = u.stats
@@ -198,6 +199,8 @@ export function act(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
     if (t) { fire(w, u, t, seen, hits); u.pace = TRAITS.strafe }
     return true
   }
+  const bait = u.lure === null ? undefined : seen.find(x => x.id === u.lure)
+  if (bait && canHit(u.stats, bait.air) && inRange(u, bait)) { fire(w, u, bait, seen, hits); return false }
   if (tryDash(w, u, seen.flatMap(x => (x.unit && !x.air ? [x.unit] : [])))) return false
 
   if (o.t === 'attack') {

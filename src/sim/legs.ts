@@ -3,8 +3,8 @@ import type { Hit } from './combat.ts'
 import { damage } from './damage.ts'
 import { goTo, pinned, walk } from './movement.ts'
 import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
-import { tempo, unbound } from './status.ts'
-import { BASE_RADIUS, TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
+import { healthy, tempo, unbound } from './status.ts'
+import { BASE_RADIUS, other, TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type LegAct = Extract<SimEvent, { t: 'leg' }>['act']
 const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -148,6 +148,34 @@ function circle(w: World, u: Unit): void {
     const a = from + step * u.spin, p = { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r }, q = clampToMap(w.map, p)
     if (gap(p, q) < 1e-9 && free(w, p)) { u.pos = p; return }
     u.spin = u.spin === 1 ? -1 : 1
+  }
+}
+
+// ── 도마뱀 ──────────────────────────────────────────
+
+/** 위급해진 도마뱀은 한 번, 꼬리를 미끼로 두고 물러난다. 꼬리는 포탑처럼 명령과 유닛 수에서 빠진다. */
+export function shed(w: World): void {
+  for (const u of w.units.filter(u => u.leg === 'lizard' && !u.shed && !u.boss && u.hp < u.stats.hp * TRAITS.shedUnder)) {
+    const id = w.nextId++, fooled = w.units.filter(x => x.side !== u.side && gap(x.pos, u.pos) <= TRAITS.shedLure && (x.eye === u.id || x.chasing === u.id || (x.order.t === 'attack' && x.order.target === u.id)))
+    w.units.push({
+      ...u, ...healthy(), id, leg: '', body: '', weapon: '', pos: { ...u.pos }, hp: TRAITS.shedHp, tail: u.id, share: 0, turretUntil: w.time + TRAITS.shedTime,
+      stats: { ...u.stats, hp: TRAITS.shedHp, armor: 0, speed: 0, sight: 2, watt: 0, regen: 0, shield: 0, hitsGround: false, hitsAir: false },
+      order: { t: 'idle' }, path: [], cooldown: Infinity, rootedUntil: 0, heldUntil: 0, dug: false, knock: null, raging: false, shutUntil: 0, jar: 0, drummed: false, healing: null, markedUntil: 0,
+      chasing: null, eye: null, lure: null, stall: { at: { ...u.pos }, since: w.time, seen: w.time },
+    })
+    for (const x of fooled) x.lure = id
+    u.shed = true; u.heldUntil = 0
+    tell(w, u, 'shed')
+    if (pinned(w, u)) continue // 봉쇄나 기절에서는 꼬리만 남는다
+    const n = fooled.length, from = n ? { x: fooled.reduce((s, x) => s + x.pos.x, 0) / n, y: fooled.reduce((s, x) => s + x.pos.y, 0) / n } : w.map.bases[other(u.side)]
+    const back = Math.atan2(u.pos.y - from.y, u.pos.x - from.x)
+    let best = back, far = -1
+    for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) { // 막혀 있으면 가장 멀리 트인 쪽으로
+      let d = 0
+      while (d < TRAITS.shedFar && free(w, { x: u.pos.x + Math.cos(back + turn) * (d + 0.25), y: u.pos.y + Math.sin(back + turn) * (d + 0.25) })) d += 0.25
+      if (d > far + 0.5) { best = back + turn; far = d }
+    }
+    u.knock = { x: Math.cos(best), y: Math.sin(best), left: TRAITS.shedFar }
   }
 }
 

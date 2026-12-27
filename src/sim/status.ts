@@ -21,8 +21,8 @@ export const healthy = (): Ailments => ({ stunnedUntil: 0, stunReady: 0, jammedU
 export const unbound = (u: Unit): boolean => u.leg === 'centipede'
 
 export const stunned = (w: World, u: Unit): boolean => w.time < u.stunnedUntil - 1e-9
-/** 움직이는 빠르기(배) */
-export const tempo = (w: World, u: Unit): number => (w.time < u.chilledUntil - 1e-9 ? 1 - TRAITS.chill : 1)
+/** 움직이는 빠르기(배). 냉각과 거미줄은 더 센 쪽만 듣는다. */
+export const tempo = (w: World, u: Unit): number => Math.min(w.time < u.chilledUntil - 1e-9 ? 1 - TRAITS.chill : 1, u.webbed ? 1 - TRAITS.web : 1) * (u.slick ? 1 + TRAITS.slime : 1)
 /** 다음 공격을 준비하는 빠르기(배) */
 export const reload = (w: World, u: Unit): number => (w.time < u.jammedUntil - 1e-9 ? 1 / (1 + TRAITS.jam) : 1) * (u.drummed ? 1 + TRAITS.drum : 1)
 
