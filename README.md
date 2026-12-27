@@ -66,6 +66,9 @@ npm run dev
 | 장사 | 서로 다른 보조 부품을 둘 답니다. 장단점이 모두 더해집니다 |
 | 망루 | 부서지면 체력 30%의 포탑으로 6초 더 쏩니다 |
 | 곳간 | 4칸 안에서 가장 많이 다친 아군을 초당 12 회복합니다 |
+| 싸움꾼 | 체력이 절반 아래면 공격이 50% 올라갑니다. 회복하면 꺼집니다 |
+| 자라 | 체력이 35% 아래로 내려가면 한 번, 4초 동안 등딱지를 닫아 피해를 80% 덜 받습니다. 그동안 쏘지 못합니다 |
+| 촛불 | 사거리 +2, 공격 +15%. 대신 초마다 체력이 0.5%씩 닳아 10%에서 멈춥니다 |
 
 수치는 `src/data/parts.ts`의 `LEGS`, `BODIES`, `WEAPONS`, `TRAITS`에 있습니다.
 
@@ -90,6 +93,7 @@ npm run balance               # AI끼리 자동 대전
 npm run balance -- --decks    # 시작 덱과 AI의 자동 대전
 npm run balance -- --levels    # 난이도별 승률
 npm run balance -- --supports  # 보조 부품끼리 비교
+npm run balance -- --bodies    # 몸통끼리 비교
 npm run balance -- --weapons   # 무기끼리 비교
 npm run balance -- --survival  # 버티기에서 막아 내는 횟수
 npm run e2e                   # 실제 브라우저로 끝까지 조작 (Playwright 필요)

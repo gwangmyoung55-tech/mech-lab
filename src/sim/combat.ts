@@ -1,6 +1,6 @@
 import { partName, TRAITS, WEAPONS } from '../data/parts.ts'
 import type { UnitStats } from './assembly.ts'
-import { becomeTurret, guardOf, mark } from './bodies.ts'
+import { becomeTurret, guardOf, isShut, mark, rage } from './bodies.ts'
 import { damage } from './damage.ts'
 import { reach, shove, startSway, tryDash } from './legs.ts'
 import { goTo } from './movement.ts'
@@ -107,7 +107,7 @@ function strike(w: World, s: Shot, pos: Vec, target: Unit | 'base' | null, hits:
 }
 
 function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
-  if (u.cooldown > 1e-9 || w.time < u.quietUntil - 1e-9) return
+  if (u.cooldown > 1e-9 || w.time < u.quietUntil - 1e-9 || isShut(w, u)) return
   const { interval, fastest, salvo } = u.stats
   if (heatOf(w, u) === 0) u.heat = 0
   u.cooldown = Math.max(fastest, interval - u.heat * TRAITS.heatStep)
@@ -118,7 +118,7 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
   const fixed = FIXED.has(u.weapon), wide = u.weapon === 'twin' || (salvo > 1 && !fixed)
   const targets = wide ? [t, ...seen.filter(x => x.id !== t.id && canHit(u.stats, x.air) && inRange(u, x)).sort((a, b) => distance(u, a) - distance(u, b))] : [t]
   const split = u.weapon === 'twin' && targets.length > 1, count = split ? 2 : salvo
-  const stats = split ? { ...u.stats, attack: u.stats.attack * TRAITS.split } : u.weapon === 'beam' ? { ...u.stats, attack: u.stats.attack * intensity(w, u) } : u.dug ? { ...u.stats, range: reach(u) } : u.stats
+  const stats = { ...u.stats, attack: u.stats.attack * rage(u) * (split ? TRAITS.split : 1) * (u.weapon === 'beam' ? intensity(w, u) : 1), range: u.dug ? reach(u) : u.stats.range }
   const shot: Shot = { from: u.side, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos }, mark: u.body === 'herald', by: u.id }
   if (u.weapon === 'flame') { // 표적 쪽 부채꼴 안의 적이 모두 맞는다
     const dx = t.pos.x - u.pos.x, dy = t.pos.y - u.pos.y, d = Math.hypot(dx, dy) || 1, cos = Math.cos((TRAITS.flameArc / 2) * (Math.PI / 180))
@@ -257,6 +257,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
     if (!guard) { all.push(h); continue }
     all.push({ ...h, amount: h.amount * (1 - TRAITS.guardPart) }, { ...h, target: guard, amount: h.amount * TRAITS.guardPart, mark: false })
   }
+  for (const h of all) if (h.target && isShut(w, h.target)) h.amount *= TRAITS.shutPart
   const drained = new Map<number, number>()
   for (const h of all) {
     const foe = w.players[other(h.from)]

@@ -19,7 +19,7 @@ export type Preview = {
   snap(b: Partial<Build>): string
   dispose(): void
 }
-type Range = Firing & { as: UnitView[]; bs: UnitView[]; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; gap: number; onDone: () => void }
+type Range = Firing & { as: UnitView[]; bs: UnitView[]; fx: Effects; scene: THREE.Scene; clock: number; acc: number; quiet: number; /** 도중에 이만큼(배)으로 다친다 */ wound: number; gap: number; onDone: () => void }
 
 function light(scene: THREE.Scene, at: THREE.Vector3, size: number): void {
   scene.add(new THREE.HemisphereLight(0xeaf2fa, 0x6f7a85, 2.4))
@@ -38,6 +38,8 @@ function pose(b: Partial<Build>): THREE.Group {
   return g
 }
 
+/** 시험 사격 도중에 다친 모습을 보여 줄 몸통과 남길 체력(배) */
+const WOUND: Record<string, number> = { brawler: 0.4, turtle: 0.3 }
 const SNAP = { w: 176, h: 132 }, HALF = Math.tan(THREE.MathUtils.degToRad(15))
 const snaps = new Map<string, string>()
 
@@ -103,6 +105,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
   }
   const tick = (r: Range) => {
     if (r.w.time > FIRE_SECONDS) for (const u of r.shooters) u.cooldown = 1e6
+    if (r.wound && r.w.time > FIRE_SECONDS * 0.4) { for (const u of r.shooters) u.hp = u.stats.hp * r.wound; r.wound = 0 }
     step(r.w, [[], []]); r.as.forEach((a, i) => { a.sync(r.shooters[i], r.w.time); a.heat = heatOf(r.w, r.shooters[i]) }); r.bs.forEach((b, i) => b.sync(r.targets[i], r.w.time))
     for (const e of r.w.events) {
       const from = 'from' in e ? e.from : r.shooters[0].pos, toward = (p: { x: number; y: number }) => Math.atan2(p.x - from.x, p.y - from.y)
@@ -129,6 +132,10 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         p.x -= 0.25
         if (e.weapon === 'flame') continue
         if (e.bounced && !steady(e.weapon)) { r.fx.bounce(p, aim); sound.play('bounce') } else if (!explodes(e.weapon)) { r.fx.impact(p, aim, e.weapon); if (!steady(e.weapon)) sound.play('hit') }
+      } else if (e.t === 'body') {
+        const a = r.as[r.shooters.findIndex(u => u.id === e.id)], p = new THREE.Vector3(e.pos.x, 0.12, e.pos.y), top = p.clone().setY((a?.air ? AIR_Y : 0) + 1.2)
+        if (!a || (e.act !== 'rage' && e.act !== 'shut' && e.act !== 'open')) continue
+        r.fx.pulse(p, 1, e.act === 'rage' ? 0xff4a1c : 0x9fe0ff, 0.45); r.fx.steam(top); sound.play(e.act)
       } else if (e.t === 'warn') r.fx.warn(new THREE.Vector3(e.pos.x, 0, e.pos.y), e.radius, e.time, 0x6fb0f2)
       else if (e.t === 'fire') { r.fx.burn(new THREE.Vector3(e.pos.x, 0.03, e.pos.y), e.radius, e.time); sound.play('burn') }
     }
@@ -176,7 +183,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
       const as = r.shooters.map(u => new UnitView(b, 0, u.pos)), bs = r.targets.map(t => new UnitView(RANGE_TARGET[kind], 1, t.pos))
       field.add(...as.map(a => a.root), ...bs.map(b => b.root))
       for (const [i, u] of r.shooters.entries()) u.cooldown = 0.5 + i * 0.15 // 표적을 알아볼 틈을 준다
-      range = { ...r, as, bs, fx: new Effects(field), scene: field, clock: 0, acc: 0, quiet: 0, gap, onDone }
+      range = { ...r, as, bs, fx: new Effects(field), scene: field, clock: 0, acc: 0, quiet: 0, wound: WOUND[b.body] ?? 0, gap, onDone }
       aimCamera()
     },
     stop,

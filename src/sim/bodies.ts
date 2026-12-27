@@ -87,3 +87,27 @@ export function heal(w: World): void {
     best.hp = Math.min(best.stats.hp, best.hp + TRAITS.healRate * TICK)
   }
 }
+
+// ── 싸움꾼, 자라, 촛불 ──────────────────────────────
+
+/** 지금 쏘면 공격에 곱하는 값 */
+export const rage = (u: Unit): number => (u.body === 'brawler' && u.hp < u.stats.hp * TRAITS.rageUnder ? TRAITS.rageAttack : 1)
+/** 등딱지를 닫고 있는 자라인지 */
+export const isShut = (w: World, u: Unit): boolean => w.time < u.shutUntil - 1e-9
+
+/** 피해와 회복이 끝난 뒤 체력에 따라 모습을 바꾼다. */
+export function change(w: World): void {
+  for (const u of w.units) {
+    if (u.body === 'brawler') {
+      const on = rage(u) > 1
+      if (on && !u.raging) tell(w, u, 'rage')
+      u.raging = on
+    } else if (u.body === 'turtle') {
+      if (!u.shutUntil && u.hp < u.stats.hp * TRAITS.shutUnder) { u.shutUntil = w.time + TRAITS.shutTime; tell(w, u, 'shut') }
+      else if (u.shutUntil && !isShut(w, u) && w.time - TICK < u.shutUntil - 1e-9) tell(w, u, 'open')
+    } else if (u.body === 'candle') {
+      const end = u.stats.hp * TRAITS.meltTo
+      if (u.hp > end) u.hp = Math.max(end, u.hp - u.stats.hp * TRAITS.melt * TICK)
+    }
+  }
+}

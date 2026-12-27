@@ -3,7 +3,7 @@ export type PartKind = 'leg' | 'body' | 'weapon' | 'support'
 
 interface Base { name: string; watt: number; desc: string }
 export interface Leg extends Base { load: number; speed: number; hp: number; armor: number; attackBonus?: number; air?: boolean; trait: string }
-export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number; trait: string }
+export interface Body extends Base { mount: Mount; weight: number; hp: number; sight: number; armor: number; trait: string; range?: number; attackBonus?: number }
 export interface Weapon extends Base {
   mount: Mount; weight: number; attack: number; interval: number; minRange: number; range: number
   splash: number; pierce: number; hitsGround: boolean; hitsAir: boolean
@@ -36,6 +36,9 @@ export const BODIES: Record<string, Body> = {
   porter: { name: '장사', mount: 'shoulder', weight: 25, hp: 380, sight: 8, armor: 6, watt: 130, trait: '보조 부품을 둘 달아요', desc: '균형 잡힌 몸통' },
   watchtower: { name: '망루', mount: 'tower', weight: 10, hp: 180, sight: 10, armor: 0, watt: 80, trait: '부서져도 포탑으로 남아요', desc: '포를 얹기 좋은 가벼운 몸통' },
   granary: { name: '곳간', mount: 'tower', weight: 35, hp: 620, sight: 7, armor: 8, watt: 200, trait: '다친 아군을 고쳐요', desc: '체력이 가장 높은 몸통' },
+  brawler: { name: '싸움꾼', mount: 'arm', weight: 20, hp: 340, sight: 8, armor: 3, watt: 110, trait: '다칠수록 세게 때려요', desc: '체력이 절반 아래면 공격 +50%' },
+  turtle: { name: '자라', mount: 'arm', weight: 25, hp: 360, sight: 7, armor: 8, watt: 150, trait: '위급하면 등딱지를 닫아요', desc: '한 번, 4초 동안 피해 -80%' },
+  candle: { name: '촛불', mount: 'shoulder', weight: 15, hp: 320, sight: 8, armor: 0, watt: 100, range: 2, attackBonus: 0.15, trait: '제 몸을 태워 멀리 쏴요', desc: '사거리 +2, 공격 +15%, 대신 체력이 닳아요' },
 }
 export const WEAPONS: Record<string, Weapon> = {
   drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
@@ -113,6 +116,12 @@ export const TRAITS = {
   turretTime: 6, turretHp: 0.3,
   /** 곳간이 고치는 거리와 초당 회복 */
   healReach: 4, healRate: 12,
+  /** 싸움꾼이 화내는 체력(배)과 공격(배) */
+  rageUnder: 0.5, rageAttack: 1.5,
+  /** 자라가 등딱지를 닫는 체력(배), 닫는 시간, 닫은 동안 받는 피해(배) */
+  shutUnder: 0.35, shutTime: 4, shutPart: 0.2,
+  /** 촛불이 1초에 태우는 체력(배)과 멈추는 체력(배) */
+  melt: 0.005, meltTo: 0.1,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },
@@ -130,7 +139,7 @@ export const PARTS = { leg: LEGS, body: BODIES, weapon: WEAPONS, support: SUPPOR
 export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어깨형', tower: '탑형' }
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
-export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit']
+export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle']
 
 export const partName = (id: string): string =>
   (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id

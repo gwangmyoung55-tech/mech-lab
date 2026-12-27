@@ -181,11 +181,17 @@ export class BattleScene {
     if (e.side !== this.side && !this.seeUnit(e.id, e.pos)) return
     const at = new THREE.Vector3(e.pos.x, 0.12, e.pos.y)
     if (e.act === 'guard') this.fx.guard(this.bodyOf(e.id, e.pos, !!unit?.air), Math.atan2(e.from.x - e.pos.x, e.from.y - e.pos.y))
+    else if (e.act === 'rage') { this.fx.pulse(at, 1, 0xff4a1c, 0.45); this.steam(e.id, e.pos, !!unit?.air, 5) }
+    else if (e.act === 'shut') { this.fx.pulse(at, 1.1, 0x9fe0ff, 0.45); this.fx.puff(at, 10); this.shake(at, 0.25) }
+    else if (e.act === 'open') this.steam(e.id, e.pos, !!unit?.air, 3)
     else if (e.act === 'mark') this.fx.pulse(at, 1.1, 0xffc62e, 0.6)
     else { this.fx.explode(at.setY(0.4), 0.15, SIDE_COLOR[e.side]); this.fx.puff(at.clone().setY(0.1), 10) }
   }
+  /** 몸 위로 김을 뿜는다. */
+  private steam(id: number, pos: Vec, air: boolean, n: number): void { for (let i = 0; i < n; i++) { const p = this.bodyOf(id, pos, air); this.fx.steam(p.setY(p.y + 0.4)) } }
   /** 머리 위 표식과, 곳간에서 고치는 유닛까지 이어지는 광선 */
   private showLinks(u: Unit, v: View, dt: number): void {
+    if (v.unit.raging && v.unit.root.visible && Math.random() < dt * 5) this.steam(u.id, u.pos, u.stats.air, 1)
     v.mark.visible = v.unit.marked // 내 유닛에 붙었으면 상대가 보고 있다는 뜻이다
     if (v.mark.visible) { v.mark.position.y = (u.stats.air ? AIR_Y : 0) + 1.65 * v.unit.size + Math.sin(this.clock * 5) * 0.06; v.mark.rotation.y = this.clock * 3 }
     const t = u.healing === null ? undefined : this.views.get(u.healing)

@@ -3,7 +3,7 @@ import { LEGS, TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Side, Unit, Vec } from '../sim/world.ts'
 import type { Ail, Effects } from './effects.ts'
-import { buildMech, MECH_MATERIAL, releaseMechs, TWIN } from './mech.ts'
+import { buildMech, LIT_MATERIAL, MECH_MATERIAL, releaseMechs, TWIN } from './mech.ts'
 import { drive, follow, kick, MAX_LAG, poseMech, PUSH, type Follow, type Motion } from './motion.ts'
 
 export const AIR_Y = 1.7
@@ -18,7 +18,7 @@ const GUARD_TIME = 0.3, FALL = AIR_Y - 0.3
 /** 방벽탑이 씌운 보호막 */
 const WARD_MATERIAL = new THREE.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity: 0.2, depthWrite: false }), WARD_EDGE = new THREE.MeshBasicMaterial({ color: 0xc9f6ff, transparent: true, opacity: 0.18, wireframe: true, depthWrite: false })
 const WARD = new THREE.IcosahedronGeometry(0.86, 1)
-const SHARED = new Set<unknown>([WARD_MATERIAL, WARD_EDGE, MECH_MATERIAL, FLASH_MATERIAL, ...HOT_MATERIALS, ...GUARD_MATERIALS])
+const SHARED = new Set<unknown>([WARD_MATERIAL, WARD_EDGE, MECH_MATERIAL, LIT_MATERIAL, FLASH_MATERIAL, ...HOT_MATERIALS, ...GUARD_MATERIALS])
 /** 유닛 모양에 함께 쓰는 재질인지. 화면을 닫을 때 지우면 안 된다. */
 export const isShared = (m: THREE.Material | THREE.Material[]): boolean => SHARED.has(m)
 
@@ -66,6 +66,7 @@ export class UnitView {
   lift = 0
   private hop: [number, number] = [0, 0]
   private stance = { dug: 0, rush: 0, backing: false }
+  private mood = { shut: 0, rage: 0, fuel: 1 }
   private landedAt = -Infinity
   private guard: THREE.Mesh | null = null
   private guardAt = -Infinity
@@ -118,8 +119,10 @@ export class UnitView {
     this.ails = ([['stun', u.stunnedUntil], ['chill', u.chilledUntil], ['jam', u.jammedUntil], ['scorch', u.scorch?.until ?? 0]] as const).flatMap(([k, until]) => (time < until ? [k] : []))
     this.hop = [this.hop[1], u.hop ? Math.min(1, Math.max(0, (time - u.hop.at) / TRAITS.hopTime)) : this.hop[1] > 0 && this.hop[1] < 1 ? 1 : 0]
     if (this.hop[0] === 1 && this.hop[1] === 0) this.hop[0] = 0
+    this.mood = { shut: time < u.shutUntil - 1e-9 ? 1 : 0, rage: u.raging ? 1 : 0, fuel: Math.max(0, Math.min(1, u.hp / u.stats.hp)) }
     this.stance = { dug: u.dug ? 1 : 0, rush: u.dash ? (time < u.dash.go ? -1 : 1) : 0, backing: !!u.sway || !!u.knock }
   }
+  get raging(): boolean { return this.mood.rage > 0 }
   get rushing(): boolean { return this.stance.rush > 0 }
   /** 땅에 내린 순간 */
   land(clock: number): void { this.landedAt = clock }
@@ -172,6 +175,7 @@ export class UnitView {
     m.hop = k > 0 && k < 1 ? k : 0
     m.rush = near((m.rush ?? 0) + (this.stance.rush - (m.rush ?? 0)) * settle)
     m.dug = this.build.leg === 'hopper' ? kick(clock - this.landedAt, 0.35) : near((m.dug ?? 0) + (this.stance.dug - (m.dug ?? 0)) * settle)
+    for (const k of ['shut', 'rage', 'fuel'] as const) m[k] = near((m[k] ?? this.mood[k]) + (this.mood[k] - (m[k] ?? this.mood[k])) * settle)
     this.lift = 4 * m.hop * (1 - m.hop) * HOP_HEIGHT
     poseMech(this.mech, this.build.leg, this.build.weapon, m, clock + this.root.id)
 

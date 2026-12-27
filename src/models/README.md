@@ -3,7 +3,7 @@
 이 폴더에 `부품id.glb`를 넣으면 그 부품만 직접 만든 모델로 바뀝니다. 파일을 지우면 원래 모양으로 돌아갑니다.
 파일이 깨졌거나 이름이 틀리면 기본 모양으로 보이고, 브라우저 콘솔(F12)에 이유가 나옵니다.
 
-지금은 부품 40개 모두 SF 스타일 모델이 들어 있습니다. Blender에서 고친 뒤 같은 이름으로 덮어쓰면 원점과 크기를 그대로 쓸 수 있습니다.
+지금은 부품 43개 모두 SF 스타일 모델이 들어 있습니다. Blender에서 고친 뒤 같은 이름으로 덮어쓰면 원점과 크기를 그대로 쓸 수 있습니다.
 이 모델들은 `npm run models -- mortar`(하나) 또는 `npm run models -- all`(전부)로 다시 만들 수 있지만, 직접 고친 파일을 덮어쓰니 주의하세요.
 
 ## 파일 이름
@@ -11,7 +11,7 @@
 | 종류 | 이름 |
 |---|---|
 | 다리 | `hopper` 메뚜기 · `biped` 두발이 · `crab` 꽃게 · `track` 무한궤도 · `dragonfly` 잠자리 · `beetle` 풍뎅이 |
-| 몸통 | `sentry` 보초 · `shield` 방패 · `herald` 전령 · `porter` 장사 · `watchtower` 망루 · `granary` 곳간 |
+| 몸통 | `sentry` 보초 · `shield` 방패 · `herald` 전령 · `porter` 장사 · `watchtower` 망루 · `granary` 곳간 · `brawler` 싸움꾼 · `turtle` 자라 · `candle` 촛불 |
 | 무기 | `drill` 드릴주먹 · `rapid` 속사포 · `twin` 쌍발포 · `flak` 대공미사일 · `sniper` 저격포 · `mortar` 박격포 · `shotgun` 산탄포 · `lance` 철갑포 · `leech` 흡수포 · `burst` 파편포 · `flame` 화염방사기 · `hammer` 충격망치 · `jammer` 교란포 · `frost` 냉각포 · `beam` 광선포 · `rockets` 로켓다발 · `siege` 공성포 · `aegis` 방벽탑 |
 | 보조 | `saver` 절전기 · `plate` 장갑판 · `amp` 증폭기 · `scope` 망원경 · `repair` 수리통 · `fin` 방어핀 · `dash` 질주기 · `overheat` 과열기 · `barrel` 긴 포신 · `kit` 만능키트 |
 
@@ -53,6 +53,9 @@ Blender 단위는 그대로, Blockbench에서는 **16을 곱한 값**으로 만�
 | porter | 0.44 | 0.34 | 0.30 |
 | watchtower | 0.46 | 0.20 | 0.12 |
 | granary | 0.56 | 0.36 | 0.38 |
+| brawler | 0.46 | 0.32 | 0.22 |
+| turtle | 0.50 | 0.34 | 0.40 |
+| candle | 0.42 | 0.20 | 0.17 |
 
 ## 진영색
 

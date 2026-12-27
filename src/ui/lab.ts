@@ -6,7 +6,7 @@ import { createPreview } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { testFire, type Fired } from '../sim/testfire.ts'
 import type { Sound } from '../sound.ts'
-import { compare, problem, swap, targetChange, weightOf, withRo } from './compare.ts'
+import { bodyNote, compare, problem, swap, targetChange, weightOf, withRo } from './compare.ts'
 import { buildName, matchProblem, NOT_SAVED, roleOf } from './labels.ts'
 import { mountFullscreen } from './fullscreen.ts'
 import { mountVolume } from './volume.ts'
@@ -43,19 +43,19 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
   const worn = (id: string): boolean => draft[kind] === id || (kind === 'support' && draft.support2 === id)
   const renderParts = () => {
     $('.tabs').innerHTML = KINDS.map(([k, n]) => `<button role="tab" data-kind="${k}" aria-selected="${k === kind}">${n}</button>`).join('')
+    const need = kind === 'body' ? WEAPONS[draft.weapon ?? '']?.mount : kind === 'weapon' ? BODIES[draft.body ?? '']?.mount : undefined
     const card = ([id, p]: [string, (typeof PARTS)[PartKind][string]]) => {
       const locked = !save.owned.includes(id), mount = kind === 'body' ? BODIES[id].mount : kind === 'weapon' ? WEAPONS[id].mount : null
-      const need = kind === 'body' ? WEAPONS[draft.weapon ?? '']?.mount : kind === 'weapon' ? BODIES[draft.body ?? '']?.mount : undefined
       const clash = !!mount && !!need && mount !== need
       const tag = [mount && MOUNT_NAME[mount], `와트 ${p.watt}`].filter(Boolean).join(' · ')
       return `<button class="part${clash ? ' clash' : ''}" data-part="${id}" aria-pressed="${worn(id)}" ${locked ? 'disabled' : ''}>
         <span class="pic">${shot({ [kind]: id })}</span><b>${locked ? '🔒 ' : ''}${p.name}</b><i>${tag}</i>${'trait' in p ? `<strong>${p.trait}</strong>` : ''}<small>${'trait' in p ? '' : `${p.desc}<br>`}${locked ? '전투에서 이기면 열려요' : facts(kind, id)}</small></button>`
     }
     const all = Object.entries(PARTS[kind])
-    // 무기는 종류가 많아 형태별로 묶는다. 지금 몸통에 맞는 묶음이 맨 위에 온다.
-    const fit = BODIES[draft.body ?? '']?.mount, mounts = (Object.keys(MOUNT_NAME) as Mount[]).sort((a, b) => Number(b === fit) - Number(a === fit))
-    $('.plist').innerHTML = kind !== 'weapon' ? all.map(card).join('') : mounts.map(m => {
-      const list = all.filter(([id]) => WEAPONS[id].mount === m)
+    // 몸통과 무기는 종류가 많아 형태별로 묶는다. 고른 짝에 맞는 묶음이 맨 위에 온다.
+    const mountOf = (id: string): Mount => (kind === 'body' ? BODIES : WEAPONS)[id].mount, mounts = (Object.keys(MOUNT_NAME) as Mount[]).sort((a, b) => Number(b === need) - Number(a === need))
+    $('.plist').innerHTML = kind !== 'weapon' && kind !== 'body' ? all.map(card).join('') : mounts.map(m => {
+      const list = all.filter(([id]) => mountOf(id) === m)
       return `<h3>${MOUNT_NAME[m]} <span class="num">${list.filter(([id]) => save.owned.includes(id)).length}/${list.length}</span></h3>${list.map(card).join('')}`
     }).join('')
   }
@@ -76,6 +76,8 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
       const change = targetChange(draft, d)
       html += change ? `<p class="${change.good ? 'up' : 'down'}">${change.text}</p>`
         : `<p>${s.air ? '공중 유닛이에요. ' : ''}${aim}${s.range > s.sight ? ' 시야보다 멀리 쏘니 앞에서 비춰 줄 유닛이 필요해요.' : ''}${s.count > 1 ? ' 두 기가 함께 나와서 체력과 공격은 둘을 합친 값이에요.' : ''}${s.pierce ? ` 상대 방어를 ${s.pierce}까지 무시해요.` : ''}${s.regen ? ` 2초마다 체력을 ${n(s.hp * s.regen * 2)}씩 회복해요.` : ''}</p>`
+      const note = bodyNote(d.body!, s)
+      if (note) html += `<p>${note}</p>`
     } else if (next) html += `<p class="down">${bad}</p>`
     const el = $('.stats')
     el.classList.toggle('cmp', !!next)

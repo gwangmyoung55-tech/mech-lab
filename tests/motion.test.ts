@@ -21,8 +21,8 @@ test('로봇 하나는 6덩어리를 넘지 않는다', () => {
   for (const leg in LEGS) for (const body in BODIES) for (const weapon in WEAPONS) {
     if (BODIES[body].mount !== WEAPONS[weapon].mount) continue
     let n = 0
-    buildMech({ leg, body, weapon, support: 'plate' }, 0).traverse(o => { if (o instanceof THREE.Mesh) n++ })
-    expect(n).toBeLessThanOrEqual(6)
+    buildMech({ leg, body, weapon, support: 'plate' }, 0).traverse(o => { if (o instanceof THREE.Mesh && o.visible) n++ })
+    expect(n).toBeLessThanOrEqual(body === 'candle' ? 7 : 6) // 촛불은 불꽃이 하나 더 있다
   }
 })
 test('다리마다 걸음이 다르다', () => {
