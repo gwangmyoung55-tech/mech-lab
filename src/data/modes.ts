@@ -19,8 +19,8 @@ export type Level = Brain & {
 export const LEVELS: Record<LevelId, Level> = {
   easy: { name: '쉬움', desc: '상대 와트가 25% 느리게 차고, 늦게 출발하고, 스킬을 쓰지 않아요.', income: 0.75, siege: 0.75, skills: false, smart: false, marchFrom: 90 },
   normal: { name: '보통', desc: '상대도 나와 똑같은 조건으로 싸워요.', income: 1, siege: 1, skills: true, smart: false, marchFrom: 0 },
-  hard: { name: '어려움', desc: '조건은 같지만, 내 유닛을 보고 맞춰 생산하고 다친 유닛은 물려요. 이기면 부품이 하나 더 열려요.', income: 1, siege: 1.25, skills: true, smart: true, marchFrom: 0 },
-  nightmare: { name: '악몽', desc: '어려움처럼 싸우면서 상대 와트가 30% 빨리 차요. 이기면 부품이 하나 더 열려요.', income: 1.3, siege: 1.6, skills: true, smart: true, marchFrom: 0 },
+  hard: { name: '어려움', desc: '조건은 같지만, 내 유닛을 보고 맞춰 생산하고 다친 유닛은 물려요. 크레딧을 더 많이 받아요.', income: 1, siege: 1.25, skills: true, smart: true, marchFrom: 0 },
+  nightmare: { name: '악몽', desc: '어려움처럼 싸우면서 상대 와트가 30% 빨리 차요. 크레딧을 두 배로 받아요.', income: 1.3, siege: 1.6, skills: true, smart: true, marchFrom: 0 },
 }
 export const LEVEL_IDS = Object.keys(LEVELS) as LevelId[]
 
@@ -52,7 +52,7 @@ export const RULE_IDS = Object.keys(RULES) as RuleId[]
 
 export const MODES: Record<ModeId, { name: string; desc: string }> = {
   siege: { name: '기지전', desc: '상대 기지를 먼저 부수면 이겨요.' },
-  survival: { name: '버티기', desc: '점점 커지는 공격에서 기지를 지켜요. 5번째마다 큰 유닛이 와요. 5번째를 처음 막으면 부품 2개가 열려요.' },
+  survival: { name: '버티기', desc: '점점 커지는 공격에서 기지를 지켜요. 5번째마다 큰 유닛이 와요. 막아 낸 만큼 크레딧을 받아요.' },
   special: { name: '특별 규칙', desc: '규칙 하나를 바꿔 싸워요.' },
 }
 export const MODE_IDS = Object.keys(MODES) as ModeId[]

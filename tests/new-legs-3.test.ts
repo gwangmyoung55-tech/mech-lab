@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
-import { BODIES, LEGS, STARTING_PARTS, TRAITS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
-import { applyResult, defaultSave } from '../src/progress.ts'
+import { BODIES, LEGS, TRAITS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
 import { UnitView } from '../src/render/unitView.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { isTurret } from '../src/sim/bodies.ts'
@@ -80,8 +79,6 @@ test('같은 틱에 서로 앉고 쏘아도 유닛 순서와 상관없다', () =
 })
 test('새 다리는 앞 묶음 뒤에 이어 열리고, 달 수 있는 조합이 넉넉하다', () => {
   expect(UNLOCK_ORDER.slice(-2)).toEqual(NEW)
-  const s = applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.filter(id => !NEW.includes(id))] }, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 } as World)
-  expect(s.unlocked[0]).toBe('moth')
   for (const leg of NEW) { expect(LEGS[leg].air).toBe(true); expect(Object.keys(BODIES).flatMap(body => Object.keys(WEAPONS).filter(weapon => assemble({ leg, body, weapon }).ok)).length, LEGS[leg].name).toBeGreaterThan(20) }
 })
 test('화면: 매미는 앉으면 땅으로 내려오고, 뜨기 시작하면 올라간다', () => {

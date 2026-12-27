@@ -1,11 +1,14 @@
 import { ENEMIES, type EnemyId } from './data/enemies.ts'
 import { LEVEL_IDS, MODE_IDS, RULE_IDS, type LevelId, type Match, type RuleId } from './data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from './data/parts.ts'
+import { PAY } from './shop.ts'
 import { assemble, type Build } from './sim/assembly.ts'
 import { DECK_SIZE, type World } from './sim/world.ts'
 
 export type Save = {
   v: 1; owned: string[]; deck: (Build | null)[]
+  /** 상점에서 쓰는 크레딧 */
+  coins: number
   /** 상대별로 이긴 난이도 */
   stars: Record<EnemyId, LevelId[]>
   /** 버티기에서 막아 낸 최고 횟수 */
@@ -19,7 +22,7 @@ const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[]
 const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
-  v: 1, owned: [...STARTING_PARTS], stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [],
+  v: 1, owned: [...STARTING_PARTS], coins: 0, stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [],
   last: { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' },
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
@@ -63,7 +66,8 @@ export function loadSave(s: Storage): Save {
       const n = field(field(x, 'best'), id)
       return [id, Number.isSafeInteger(n) && (n as number) > 0 ? n : 0]
     })) as Save['best']
-    return { v: 1, owned, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, rules: pick(RULE_IDS, field(x, 'rules')), last: cleanLast(field(x, 'last')) }
+    const coins = field(x, 'coins')
+    return { v: 1, owned, coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, rules: pick(RULE_IDS, field(x, 'rules')), last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }
@@ -83,26 +87,22 @@ export function writeSave(s: Storage, x: Save): boolean {
   try { s.setItem(KEY, JSON.stringify(x)); return true } catch { return false }
 }
 
-/** 버티기에서 부품을 주는 공격 번호 */
-export const REWARD_WAVE = 5
+/** 이번 전투로 얻은 크레딧. first는 처음 이겨서 더 받은 몫 */
+export type Earned = { pay: number; first: number }
 
 /** 전투 결과를 저장에 반영한다. record는 새 기록인지. */
-export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'> & Partial<Pick<World, 'survival'>>): { save: Save; unlocked: string[]; record: boolean } {
-  const locked = UNLOCK_ORDER.filter(id => !x.owned.includes(id))
+export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'> & Partial<Pick<World, 'survival' | 'time'>>): { save: Save; earned: Earned; record: boolean } {
+  const done = (change: Partial<Save>, pay: number, first: number, record: boolean) => ({ save: { ...x, ...change, coins: x.coins + pay + first }, earned: { pay, first }, record })
   if (w.survival) {
-    const { cleared } = w.survival
-    if (cleared <= x.best[m.level]) return { save: x, unlocked: [], record: false }
-    const unlocked = cleared >= REWARD_WAVE && Math.max(...Object.values(x.best)) < REWARD_WAVE ? locked.slice(0, 2) : []
-    return { save: { ...x, owned: [...x.owned, ...unlocked], best: { ...x.best, [m.level]: cleared } }, unlocked, record: true }
+    const { cleared } = w.survival, record = cleared > x.best[m.level]
+    return done(record ? { best: { ...x.best, [m.level]: cleared } } : {}, Math.round(cleared * PAY.wave[m.level]), 0, record)
   }
-  if (w.winner !== 0) return { save: x, unlocked: [], record: false }
-  const bonus = m.level === 'hard' || m.level === 'nightmare' ? 1 : 0
+  if (w.winner !== 0) return done({}, (w.time ?? 0) >= PAY.loseAfter ? PAY.lose : 0, 0, false)
+  const pay = PAY.win[m.level]
   if (m.mode === 'special') {
-    const unlocked = locked.slice(0, 1 + bonus)
-    return { save: { ...x, owned: [...x.owned, ...unlocked], rules: pick(RULE_IDS, [...x.rules, m.rule]) }, unlocked, record: !x.rules.includes(m.rule) }
+    const record = !x.rules.includes(m.rule)
+    return done({ rules: pick(RULE_IDS, [...x.rules, m.rule]) }, pay, record ? PAY.first : 0, record)
   }
-  const won = x.stars[m.enemy]
-  const unlocked = locked.slice(0, (won.length ? 1 : 2) + bonus)
-  const stars = { ...x.stars, [m.enemy]: pick(LEVEL_IDS, [...won, m.level]) }
-  return { save: { ...x, owned: [...x.owned, ...unlocked], stars }, unlocked, record: !won.includes(m.level) }
+  const won = x.stars[m.enemy], record = !won.includes(m.level)
+  return done({ stars: { ...x.stars, [m.enemy]: pick(LEVEL_IDS, [...won, m.level]) } }, pay, record ? PAY.first : 0, record)
 }
