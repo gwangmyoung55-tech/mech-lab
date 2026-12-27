@@ -1,5 +1,5 @@
 import { explodes, steady } from '../sim/combat.ts'
-import { isVisible } from '../sim/vision.ts'
+import { isVisible, secret } from '../sim/vision.ts'
 import type { Side, Vec, World } from '../sim/world.ts'
 import { hear, type Sound } from '../sound.ts'
 
@@ -9,14 +9,16 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
   const marked = (id: number | null) => w.units.some(u => u.id === id && u.side !== me && w.time < u.markedUntil)
   let drums = 0
   for (const e of w.events) {
+    if ((e.t === 'leg' || e.t === 'body') && secret(w, me, e.id)) continue // 숨은 적의 발소리는 새지 않는다
     if (e.t === 'shot') at(e.weapon === 'base' ? 'shot-twin' : `shot-${e.weapon}`, e.from, e.side === me || marked(e.by))
     else if (e.t === 'hit' && steady(e.weapon)) continue // 0.25초마다 닿아 발사음으로 충분하다
     else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me || marked(e.target)); else if (!explodes(e.weapon)) at('hit', e.to, e.side === me || marked(e.target)) }
     else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me || e.marked)
     else if (e.t === 'body' && e.act === 'drum') { if (!drums++) at('drum', e.pos, e.side === me || marked(e.id)) } // 북이 여럿이어도 박자는 하나
-    else if (e.t === 'body') at(e.act, e.pos, e.side === me || marked(e.id))
+    else if (e.t === 'body' && e.act !== 'fold') at(e.act, e.pos, e.side === me || marked(e.id))
     else if (e.t === 'leg') at({ hop: 'hop', land: 'dig', dig: 'dig', dash: 'hop', ram: 'ram', crash: 'blast-big', web: 'web', shed: 'shed' }[e.act], e.pos, e.side === me)
-    else if (e.t === 'warn') continue
+    else if (e.t === 'warn' || e.t === 'body') continue
+    else if (e.t === 'scrap') { if (e.side === me) at('scrap', e.pos, true) }
     else if (e.t === 'ward') at('shot-aegis', e.pos, e.side === me)
     else if (e.t === 'fire') at('burn', e.pos, false)
     else if (e.side === me && e.skill !== 'root' && e.skill !== 'recall') sound.play(`skill-${e.skill}`)

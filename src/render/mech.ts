@@ -105,6 +105,7 @@ const BODY_SIZE: Record<string, Size> = {
   porter: { h: 0.44, half: 0.34, back: 0.3 }, watchtower: { h: 0.46, half: 0.2, back: 0.12 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
   brawler: { h: 0.46, half: 0.32, back: 0.22 }, turtle: { h: 0.5, half: 0.34, back: 0.4 }, candle: { h: 0.42, half: 0.2, back: 0.17 },
   urchin: { h: 0.48, half: 0.34, back: 0.31 }, jar: { h: 0.5, half: 0.29, back: 0.29 }, drummer: { h: 0.42, half: 0.24, back: 0.18 },
+  goblin: { h: 0.4, half: 0.2, back: 0.2 }, junker: { h: 0.49, half: 0.33, back: 0.23 }, hive: { h: 0.5, half: 0.34, back: 0.29 },
 }
 const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
   sentry: (m, k) => [box(0.42, 0.36, 0.38, 0, 0.18, 0, m), cyl(0.1, 0.1, 0.06, 0, 0.22, 0.2, GLASS, FWD), box(0.3, 0.06, 0.28, 0, 0.38, 0, k)],
@@ -118,6 +119,9 @@ const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
   candle: (m, k) => [cyl(0.24, 0.17, 0.06, 0, 0.09, 0, k, undefined, 10), cyl(0.145, 0.165, 0.26, 0, 0.24, 0, m, undefined, 10), cyl(0.17, 0.13, 0.05, 0, 0.385, 0, k, undefined, 10), box(0.13, 0.05, 0.04, 0, 0.21, 0.16, GLASS)],
   urchin: (m, k) => [box(0.5, 0.38, 0.44, 0, 0.25, -0.06, k), box(0.36, 0.1, 0.3, 0, 0.44, 0.02, m), box(0.16, 0.13, 0.2, 0, 0.25, 0.25, m), box(0.17, 0.03, 0.05, 0, 0.29, 0.31, GLASS)],
   jar: (m, k) => [cyl(0.27, 0.17, 0.2, 0, 0.15, 0, m, undefined, 12), cyl(0.18, 0.28, 0.18, 0, 0.35, 0, m, undefined, 12), cyl(0.21, 0.19, 0.06, 0, 0.47, 0, k, undefined, 12), box(0.2, 0.05, 0.06, 0, 0.24, 0.27, GLASS)],
+  goblin: (m, k) => [box(0.28, 0.32, 0.26, 0, 0.2, -0.01, k), box(0.2, 0.22, 0.08, 0, 0.24, 0.14, m), ...both(s => [cyl(0, 0.035, 0.24, s * 0.1, 0.48, 0.04, BRASS, [0, 0, -s * 0.25], 5), box(0.16, 0.05, 0.03, s * 0.2, 0.31, 0.02, m, [0, 0, s * 0.5]), box(0.05, 0.025, 0.02, s * 0.05, 0.26, 0.185, GLASS)])],
+  junker: (m, k) => [box(0.36, 0.38, 0.4, 0, 0.25, 0, k), cyl(0.17, 0.19, 0.05, 0, 0.46, 0, STEEL, undefined, 10), box(0.2, 0.05, 0.05, 0, 0.33, 0.2, GLASS), box(0.05, 0.05, 0.24, 0, 0.1, 0.32, BRASS), ...both(s => [box(0.13, 0.24, 0.34, s * 0.265, 0.28, -0.03, m), box(0.09, 0.06, 0.1, s * 0.27, 0.42, 0, STEEL, [0.4, 0.3, 0.3])])],
+  hive: (m, k) => [cyl(0.29, 0.21, 0.2, 0, 0.16, 0, m, undefined, 6), cyl(0.19, 0.28, 0.2, 0, 0.36, 0, m, undefined, 6), cyl(0.27, 0.27, 0.03, 0, 0.26, 0, k, undefined, 6), cyl(0.18, 0.2, 0.05, 0, 0.475, 0, k, undefined, 10), cyl(0.05, 0.05, 0.04, 0, 0.27, 0.25, BRASS, FWD, 6), ...both(s => [cyl(0.12, 0.12, 0.1, s * 0.29, 0.27, 0, BRASS, [0, 0, H], 6)])],
   drummer: (m, k) => [box(0.34, 0.34, 0.28, 0, 0.2, 0, k), cyl(0.21, 0.18, 0.18, 0, 0.5, -0.02, m, [0.45, 0, 0], 12), cyl(0.185, 0.185, 0.02, 0, 0.585, 0.02, PALE, [0.45, 0, 0], 12), box(0.18, 0.04, 0.04, 0, 0.26, 0.15, GLASS)],
 }
 /** 스스로 빛나는 불꽃과 화난 눈 */
@@ -309,6 +313,17 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
       own(lower, 'hull', [0, 0, 0], [{ id: leg, at: [0, 0, 0] }])
       for (const [name, axis] of modelPieces(leg)) own(lower, name, axis.toArray(), [{ id: leg, at: [0, 0, 0], piece: name }])
     } else for (const p of LEG_PIECES[leg](main, dark)) add(lower, p.name, p.at, leg, () => p.shapes)
+  }
+  if (b.body === 'drone') { // 벌통의 드론. 부품이 아니라 작은 기계 벌이다
+    const up = group('upper', 0.35)
+    add(up, 'torso', [0, 0, 0], 'drone', () => [
+      ball(0.15, 0, 0, -0.02, main), cyl(0.155, 0.155, 0.05, 0, 0, -0.07, BRASS, FWD, 8), cyl(0.02, 0.09, 0.14, 0, -0.01, -0.2, dark, [-H, 0, 0], 6),
+      box(0.17, 0.05, 0.07, 0, 0.04, 0.1, GLASS), cyl(0.022, 0.026, 0.2, 0, -0.08, 0.14, STEEL, FWD, 6), cyl(0.018, 0.018, 0.12, 0, 0.17, -0.02, STEEL, undefined, 5),
+      ...both(s => [box(0.12, 0.03, 0.05, s * 0.18, 0, -0.02, dark), cyl(0.05, 0.05, 0.05, s * 0.25, 0, -0.02, STEEL, undefined, 6)]),
+    ])
+    add(up, 'rotor', [0, 0.23, -0.02], 'drone', () => [box(0.56, 0.012, 0.03, 0, 0.23, -0.02, STEEL), box(0.03, 0.012, 0.56, 0, 0.23, -0.02, STEEL)])
+    up.userData.muzzles = [new THREE.Vector3(0, -0.08, 0.26)]
+    return root
   }
   if (!b.body && !b.weapon && !b.support) return root
   const size = BODY_SIZE[b.body ?? ''] ?? { h: 0.2, half: 0.2, back: 0.2 }

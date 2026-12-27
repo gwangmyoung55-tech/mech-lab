@@ -101,3 +101,9 @@ test('화면: 도마뱀은 끊긴 뒤 꼬리가 없고, 남은 꼬리만 따로 
   const t = tailOf(w)!, tv = new UnitView(b, 0, t.pos, { tail: true }); draw(tv, t)
   expect(get(tv, 'upper')).toBeUndefined(); expect(get(tv, 'tail')!.visible).toBe(true); expect(get(tv, 'legA')!.visible).toBe(false); expect(get(tv, 'lower')!.visible).toBe(true)
 })
+test('숨은 도깨비가 거미줄을 치면 드러나고, 벌통의 꼬리는 드론을 띄우지 않는다', () => {
+  const w = field(), g = mine(w, 'spider', { x: 12, y: 13 }, 'goblin', Object.keys(WEAPONS).find(x => assemble({ leg: 'spider', body: 'goblin', weapon: x }).ok)!)
+  run(w, 5); expect(g.veil).toBe(true); run(w, 45, go(g, 30)); expect(webs(w).length).toBeGreaterThan(0); expect(g.veil).toBe(false)
+  const v = field(), h = put(v, 0, Object.keys(WEAPONS).map(weapon => ({ leg: 'lizard', body: 'hive', weapon })).find(b => assemble(b).ok) ?? { leg: 'lizard', body: 'hive', weapon: '' }, { x: 20, y: 13 })
+  h.hp = h.stats.hp * 0.3; run(v, 1); expect(tailOf(v)!.nest).toHaveLength(0)
+})

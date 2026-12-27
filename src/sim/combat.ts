@@ -1,11 +1,12 @@
 import { partName, TRAITS, WEAPONS } from '../data/parts.ts'
 import type { UnitStats } from './assembly.ts'
-import { becomeTurret, crack, guardOf, isShut, mark, rage, thorns } from './bodies.ts'
+import { becomeTurret, crack, expose, guardOf, isShut, mark, rage, scrap, thorns } from './bodies.ts'
 import { damage } from './damage.ts'
 import { reach, shove, startSway, tryDash } from './legs.ts'
-import { goTo } from './movement.ts'
-import { afflict, soak, unbound } from './status.ts'
-import { isVisible, spotted, visibleEnemies } from './vision.ts'
+import { goTo, pinned } from './movement.ts'
+import { clampToMap } from './path.ts'
+import { afflict, soak, tempo, unbound } from './status.ts'
+import { isVisible, spotted, veiled, visibleEnemies } from './vision.ts'
 import {
   BASE_ARMOR, BASE_ATTACK, BASE_INTERVAL, BASE_RADIUS, BASE_RANGE, baseId, hasBase, other, TICK,
   type Aim, type Shell, type Side, type Unit, type Vec, type World,
@@ -114,7 +115,8 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
   if (heatOf(w, u) === 0) u.heat = 0
   u.cooldown = Math.max(fastest, interval - u.heat * TRAITS.heatStep)
   if (u.weapon === 'beam' && (u.focus?.id !== t.id || w.time - u.firedAt > TRAITS.focusRest + 1e-9)) u.focus = { id: t.id, since: w.time }
-  u.heat++; u.firedAt = w.time
+  u.heat++; u.firedAt = w.time; u.aimAt = t.id
+  if (u.body === 'goblin') expose(w, u)
 
   // 여러 발을 쏘는 무기는 첫 표적부터 가까운 순서로 나눈다
   const fixed = FIXED.has(u.weapon), wide = u.weapon === 'twin' || (salvo > 1 && !fixed)
@@ -158,7 +160,7 @@ export function landShells(w: World, hits: Hit[]): void {
     let tracked = unit && between(unit.pos, s.pos) <= JUMP ? unit : null
     if (!tracked && s.weapon === 'flak') { // 미사일은 가까운 다른 적을 다시 쫓는다
       let best = TRAITS.seek
-      for (const v of w.units) if (v.side !== s.from && canHit(s.stats, v.stats.air) && between(v.pos, s.pos) <= best) { tracked = v; best = between(v.pos, s.pos) }
+      for (const v of w.units) if (v.side !== s.from && canHit(s.stats, v.stats.air) && !veiled(w, v) && between(v.pos, s.pos) <= best) { tracked = v; best = between(v.pos, s.pos) }
       if (tracked) s.target = tracked.id
     }
     if (tracked) s.pos = { ...tracked.pos }
@@ -193,6 +195,7 @@ function chase(w: World, u: Unit, to: Vec): void {
 export function act(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
   const o = u.order
   u.pace = 1
+  if (u.hive !== null) return buzz(w, u, seen, hits)
   if (u.weapon === 'aegis') return escort(w, u, seen)
   if (o.t === 'move') {
     const t = u.leg === 'biped' ? nearest(u, seen, x => inRange(u, x)) : null
@@ -241,6 +244,23 @@ function escort(w: World, u: Unit, seen: Target[]): boolean {
   return !ahead.length || between(u.pos, o.to) - Math.min(...ahead) >= TRAITS.wardBehind
 }
 
+/** 드론: 벌통이 노리는 적을, 없으면 가까운 적을 맴돌며 쏜다. 벌통에서 멀리 나가지 않는다. 움직임까지 여기서 끝낸다. */
+function buzz(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
+  const h = w.units.find(x => x.id === u.hive)
+  if (!h) return false
+  if (between(u.pos, h.pos) > TRAITS.droneReach + TRAITS.droneRange) u.pos = { ...h.pos } // 벌통이 소환됐다
+  const near = seen.filter(t => between(h.pos, t.pos) - t.radius <= TRAITS.droneReach + u.stats.range)
+  const t = near.find(x => x.id === h.aimAt) ?? nearest(u, near, () => true)
+  const turn = w.time * 1.8 + u.berth * Math.PI + h.id, mid = t ? t.pos : h.pos, r = t ? t.radius + 1.6 : 1.3
+  let to = { x: mid.x + Math.cos(turn) * r, y: mid.y + Math.sin(turn) * r }
+  const out = between(to, h.pos)
+  if (out > TRAITS.droneReach) to = { x: h.pos.x + ((to.x - h.pos.x) * TRAITS.droneReach) / out, y: h.pos.y + ((to.y - h.pos.y) * TRAITS.droneReach) / out }
+  const d = between(u.pos, to), k = d < 1e-6 ? 0 : Math.min(1, ((u.stats.speed / 25) * tempo(w, u) * TICK) / d)
+  if (!pinned(w, u)) u.pos = clampToMap(w.map, { x: u.pos.x + (to.x - u.pos.x) * k, y: u.pos.y + (to.y - u.pos.y) * k })
+  if (t && inRange(u, t)) fire(w, u, t, seen, hits)
+  return false
+}
+
 export function baseFire(w: World, side: Side, seen: Target[], hits: Hit[]): void {
   const p = w.players[side], base = w.map.bases[side]
   p.baseCooldown = Math.max(0, p.baseCooldown - TICK)
@@ -266,7 +286,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
   for (const h of all) {
     const foe = w.players[other(h.from)]
     const hp = h.target ? h.target.hp : foe.baseHp
-    if (h.target && h.amount > 0) h.target.hurtAt = w.time
+    if (h.target && h.amount > 0) { h.target.hurtAt = w.time; if (h.target.body === 'goblin') expose(w, h.target) }
     const past = h.target ? soak(h.target, h.amount) : h.amount, held = h.target ? crack(w, h.target, past) : 0
     const left = past - held, dealt = held + Math.max(0, Math.min(left, hp))
     if (h.target) h.target.hp -= left
@@ -290,6 +310,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
   for (const u of w.units) if (u.hp <= 0) {
     if (u.leg === 'beetle') w.wrecks.push({ id: u.id, at: w.time + TRAITS.crashTime, from: u.side, slot: u.slot, pos: { ...u.pos } })
     if (becomeTurret(w, u)) continue
+    scrap(w, u)
     w.events.push({ t: 'death', id: u.id, side: u.side, pos: { ...u.pos }, air: u.stats.air, watt: u.stats.watt, leg: u.leg, marked: w.time < u.markedUntil })
   }
   w.units = w.units.filter(u => u.hp > 0)
@@ -318,6 +339,7 @@ const COUNTER: Record<string, string> = {
   track: '돌진은 3칸 안으로 붙거나 공중 유닛으로 피할 수 있어요.',
   beetle: '풍뎅이는 내 부대 위로 오기 전에 격추하세요.',
   urchin: '4칸 밖에서 쏘거나 박격포를 써 보세요. 되갚기는 가까이 쏜 적에게만 와요.',
+  drone: '드론은 벌통을 부수면 함께 사라져요. 벌통부터 노리거나 공중을 쏘는 무기를 섞어 보세요.',
   mortar: '불이 붙은 자리에서 비키고, 유닛을 흩어 놓거나 공중 유닛을 써 보세요.',
 }
 

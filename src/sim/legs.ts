@@ -161,7 +161,7 @@ export function shed(w: World): void {
       ...u, ...healthy(), id, leg: '', body: '', weapon: '', pos: { ...u.pos }, hp: TRAITS.shedHp, tail: u.id, share: 0, turretUntil: w.time + TRAITS.shedTime,
       stats: { ...u.stats, hp: TRAITS.shedHp, armor: 0, speed: 0, sight: 2, watt: 0, regen: 0, shield: 0, hitsGround: false, hitsAir: false },
       order: { t: 'idle' }, path: [], cooldown: Infinity, rootedUntil: 0, heldUntil: 0, dug: false, knock: null, raging: false, shutUntil: 0, jar: 0, drummed: false, healing: null, markedUntil: 0,
-      chasing: null, eye: null, lure: null, stall: { at: { ...u.pos }, since: w.time, seen: w.time },
+      chasing: null, eye: null, lure: null, veil: false, shownUntil: 0, nest: [], aimAt: null, stall: { at: { ...u.pos }, since: w.time, seen: w.time },
     })
     for (const x of fooled) x.lure = id
     u.shed = true; u.heldUntil = 0

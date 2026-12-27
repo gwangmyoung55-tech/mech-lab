@@ -2,7 +2,8 @@ import { TRAITS } from '../data/parts.ts'
 import type { Hit } from './combat.ts'
 import { free, settle } from './legs.ts'
 import { clampToMap } from './path.ts'
-import { TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
+import { veiled } from './vision.ts'
+import { other, spawnUnit, TICK, WATT_MAX, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type BodyAct = Extract<SimEvent, { t: 'body' }>['act']
 const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -10,6 +11,8 @@ const tell = (w: World, u: Unit, act: BodyAct, from: Vec = u.pos): void => { w.e
 
 /** 다리를 잃고 포만 남은 망루인지. 명령과 스킬, 유닛 수에서 빠진다. */
 export const isTurret = (u: Unit): boolean => u.turretUntil > 0
+/** 명령과 스킬을 받는 유닛인지. 포탑과 드론은 스스로 움직인다. */
+export const commanded = (u: Unit): boolean => !isTurret(u) && u.hive === null
 
 // ── 방패 ────────────────────────────────────────────
 
@@ -77,7 +80,7 @@ export function heal(w: World): void {
     const before = g.healing
     let best: Unit | null = null, score = Infinity
     for (const u of w.units) {
-      if (u === g || u.side !== g.side || u.hp >= u.stats.hp || isTurret(u) || taken.has(u) || gap(u.pos, g.pos) > TRAITS.healReach) continue
+      if (u === g || u.side !== g.side || u.hp >= u.stats.hp || !commanded(u) || taken.has(u) || gap(u.pos, g.pos) > TRAITS.healReach) continue
       const s = u.hp / u.stats.hp - (u.id === before ? 0.05 : 0) // 비슷하게 다친 둘 사이를 오가지 않는다
       if (s < score) { best = u; score = s }
     }
@@ -147,4 +150,58 @@ export function muster(w: World): void {
   const drums = w.units.filter(u => u.body === 'drummer' && u.hp > 0), beat = Math.floor(w.time / TRAITS.drumBeat + 1e-6) > Math.floor((w.time - TICK) / TRAITS.drumBeat + 1e-6)
   for (const u of w.units) u.drummed = drums.some(d => d !== u && d.side === u.side && gap(d.pos, u.pos) <= TRAITS.drumReach + 1e-9)
   if (beat) for (const d of drums) if (w.units.some(u => u !== d && u.side === d.side && w.time - u.firedAt < 1.5 && gap(d.pos, u.pos) <= TRAITS.drumReach)) tell(w, d, 'drum')
+}
+
+// ── 도깨비 ──────────────────────────────────────────
+
+/** 이만큼 드러나 있게 한다. */
+export const expose = (w: World, u: Unit): void => { u.shownUntil = w.time + TRAITS.veilShown }
+/** 틱이 끝난 뒤 숨었는지 적어 두고, 드러난 순간을 알린다. */
+export function cloak(w: World): void {
+  for (const u of w.units) {
+    if (u.body !== 'goblin') continue
+    const now = veiled(w, u)
+    if (u.veil && !now) tell(w, u, 'reveal')
+    u.veil = now
+  }
+}
+
+// ── 고물상 ──────────────────────────────────────────
+
+/** 부서진 유닛의 고철을 가장 가까운 상대 고물상이 줍는다. 여럿이어도 한 번이다. */
+export function scrap(w: World, dead: Unit): void {
+  if (dead.hive !== null) return
+  const side = other(dead.side), p = w.players[side]
+  let best: Unit | null = null, near: number = TRAITS.scrapReach + 1e-9
+  for (const u of w.units) if (u.body === 'junker' && u.side === side && u.hp > 0 && gap(u.pos, dead.pos) <= near) { best = u; near = gap(u.pos, dead.pos) }
+  const amount = Math.min(TRAITS.scrapMost, dead.stats.watt * TRAITS.scrap, WATT_MAX - p.watt)
+  if (!best || amount < 0.5) return
+  p.watt += amount
+  w.events.push({ t: 'scrap', id: best.id, side, pos: { ...best.pos }, from: { ...dead.pos }, amount })
+}
+
+// ── 벌통 ────────────────────────────────────────────
+
+/** 벌통마다 빈 자리의 드론을 때맞춰 띄우고, 주인을 잃은 드론을 치운다. */
+export function swarm(w: World): void {
+  const hives = new Map(w.units.filter(u => u.nest.length).map(u => [u.id, u]))
+  w.units = w.units.filter(u => {
+    if (u.hive === null || hives.has(u.hive)) return true
+    tell(w, u, 'fold')
+    return false
+  })
+  for (const h of hives.values()) for (let i = 0; i < h.nest.length; i++) {
+    if (w.units.some(u => u.hive === h.id && u.berth === i)) continue
+    if (h.nest[i] < 0) h.nest[i] = w.time + TRAITS.droneBuild
+    else if (w.time >= h.nest[i] - 1e-9) { launch(w, h, i); h.nest[i] = -1 }
+  }
+}
+function launch(w: World, h: Unit, berth: number): void {
+  const d = spawnUnit(w, h.side, h.slot, { leg: 'dragonfly', body: 'herald', weapon: 'twin' }, h.pos)!
+  Object.assign(d, { leg: '', body: 'drone', weapon: 'drone', share: 0, hive: h.id, berth, hp: TRAITS.droneHp, cooldown: TRAITS.droneEvery * (0.3 + berth / 2) })
+  d.stats = {
+    weight: 0, load: 0, watt: 0, hp: TRAITS.droneHp, armor: 0, speed: TRAITS.droneSpeed, sight: TRAITS.droneSight * w.rules.sight, attack: TRAITS.droneAttack,
+    interval: TRAITS.droneEvery, fastest: TRAITS.droneEvery, salvo: 1, minRange: 0, range: TRAITS.droneRange, splash: 0, pierce: 0, regen: 0, shield: 0, hitsGround: true, hitsAir: true, air: true, count: 1,
+  }
+  tell(w, d, 'launch')
 }

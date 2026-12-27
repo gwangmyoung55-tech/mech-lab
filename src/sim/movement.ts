@@ -61,7 +61,7 @@ export function separate(w: World): void {
   }
   for (let i = 0; i < w.units.length; i++) for (let j = i + 1; j < w.units.length; j++) {
     const a = w.units[i], b = w.units[j]
-    if (a.stats.air !== b.stats.air || a.hop || b.hop) continue
+    if (a.hive !== null || b.hive !== null || a.stats.air !== b.stats.air || a.hop || b.hop) continue
     let dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, d = Math.hypot(dx, dy)
     if (d >= SPACING) continue
     if (d < 1e-6) { const t = (a.id * 7 + b.id) % 6.28; dx = Math.cos(t); dy = Math.sin(t); d = 1 }

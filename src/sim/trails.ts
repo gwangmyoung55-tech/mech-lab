@@ -1,4 +1,5 @@
 import { TRAITS } from '../data/parts.ts'
+import { expose } from './bodies.ts'
 import { unbound } from './status.ts'
 import type { Side, Vec, World } from './world.ts'
 
@@ -34,7 +35,9 @@ export function lay(w: World): void {
       w.trails.push({ kind, from: u.side, by: u.id, pos: { ...u.pos }, until: w.time + time })
       const own = w.trails.filter(t => t.by === u.id)
       if (own.length > most) w.trails.splice(w.trails.indexOf(own[0]), 1)
-      if (kind === 'web') w.events.push({ t: 'leg', act: 'web', id: u.id, side: u.side, pos: { ...u.pos } })
+      if (kind !== 'web') continue
+      if (u.body === 'goblin') expose(w, u) // 거미줄을 남기면 도깨비의 자리가 드러난다
+      w.events.push({ t: 'leg', act: 'web', id: u.id, side: u.side, pos: { ...u.pos } })
     }
   }
 }

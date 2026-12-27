@@ -1,7 +1,8 @@
 import { DEFAULT_RULES, type Rules } from '../data/modes.ts'
 import { MAP, type GameMap } from '../data/map.ts'
+import { TRAITS } from '../data/parts.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
-import { change, expire, heal, isTurret, muster, prick } from './bodies.ts'
+import { change, expire, heal, cloak, commanded, isTurret, muster, prick, swarm } from './bodies.ts'
 import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
 import { spotted } from './vision.ts'
@@ -69,6 +70,14 @@ export type Unit = Ailments & {
   thornAt: number
   /** 북잡이 덕에 빨리 쏘고 있는지 */
   drummed: boolean
+  /** 도깨비: 드러나 있는 시각과, 지난 틱에 숨어 있었는지 */
+  shownUntil: number; veil: boolean
+  /** 드론: 주인 벌통의 id와 맡은 자리. 보통 유닛은 null */
+  hive: number | null; berth: number
+  /** 벌통: 자리마다 드론을 띄울 시각. -1이면 떠 있다 */
+  nest: number[]
+  /** 마지막으로 쏜 적의 id */
+  aimAt: number | null
   repathAt: number
   /** 버티기의 큰 유닛 */
   boss: boolean
@@ -102,7 +111,9 @@ export type SimEvent =
   /** 다리 고유 행동. id는 그 행동을 한 유닛 */
   | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash' | 'web' | 'shed'; id: number; side: Side; pos: Vec }
   /** 몸통 고유 행동. id는 막은 방패, 표식이 붙은 유닛, 포탑이 된 망루. from은 막은 탄을 쏜 자리 */
-  | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open' | 'thorn' | 'crack' | 'drum'; id: number; side: Side; pos: Vec; from: Vec }
+  | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open' | 'thorn' | 'crack' | 'drum' | 'reveal' | 'launch' | 'fold'; id: number; side: Side; pos: Vec; from: Vec }
+  /** 고물상(id)이 from에서 부서진 적의 고철을 주움 */
+  | { t: 'scrap'; id: number; side: Side; pos: Vec; from: Vec; amount: number }
   | { t: 'skill'; side: Side; skill: SkillId; at: Vec }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
 export type Shell = { id: number; at: number; from: Side; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean }
@@ -171,7 +182,7 @@ export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos:
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity, focus: null,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0, roll: null, orbit: null, spin: id % 2 ? 1 : -1,
     webbed: false, slick: false, trod: null, shed: false, tail: 0, eye: null, lure: null,
-    share: 1 / r.stats.count, markedUntil: 0, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
+    share: 1 / r.stats.count, markedUntil: 0, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
   return u
@@ -206,7 +217,7 @@ function produce(w: World, side: Side, slot: number): void {
 function giveOrder(w: World, side: Side, ids: number[], order: Order): void {
   let i = 0
   for (const u of w.units) {
-    if (u.side !== side || !ids.includes(u.id) || isTurret(u)) continue
+    if (u.side !== side || !ids.includes(u.id) || !commanded(u)) continue
     if (order.t === 'attack' && u.weapon === 'aegis') { // 공격은 못 하니 부대를 따라간다
       const at = order.target < 0 ? w.map.bases[other(side)] : w.units.find(x => x.id === order.target && spotted(w, side, x))?.pos
       if (at) giveOrder(w, side, [u.id], { t: 'attackMove', to: at })
@@ -262,8 +273,10 @@ export function step(w: World, cmds: [Command[], Command[]]): void {
   prick(w, hits)
   expire(w)
   resolveHits(w, hits)
+  swarm(w)
   heal(w)
   change(w)
   shed(w)
+  cloak(w)
   for (const u of w.units) if (u.stats.regen && !isTurret(u)) u.hp = Math.min(u.stats.hp, u.hp + u.stats.hp * u.stats.regen * TICK)
 }
