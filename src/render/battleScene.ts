@@ -319,7 +319,7 @@ export class BattleScene {
       v.unit.root.visible = u.side === this.side || spotted(this.w, this.side, u)
       v.unit.update(dt, alpha, this.clock); v.unit.showAils(this.fx, dt, this.clock)
       if (v.unit.root.visible && v.unit.held(this.clock)) this.fx.grind(new THREE.Vector3(v.unit.root.position.x, 0.75, v.unit.root.position.z), dt)
-      if (v.unit.build.leg === 'track' && !u.turretUntil && v.unit.stride > 0.4 && v.unit.root.visible && this.clock > v.dustAt) {
+      if ((v.unit.build.leg === 'track' || v.unit.build.leg === 'wheel') && !u.turretUntil && v.unit.stride > 0.4 && v.unit.root.visible && this.clock > v.dustAt) {
         v.dustAt = this.clock + (v.unit.rushing ? 0.02 : 0.09)
         const p = v.unit.root.position, h = v.unit.heading, s = Math.random() < 0.5 ? 0.32 : -0.32
         this.fx.dust(new THREE.Vector3(p.x - Math.sin(h) * 0.4 + Math.cos(h) * s, 0.1, p.z - Math.cos(h) * 0.4 - Math.sin(h) * s))

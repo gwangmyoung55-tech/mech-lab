@@ -3,7 +3,7 @@ import type { Hit } from './combat.ts'
 import { damage } from './damage.ts'
 import { goTo, pinned, walk } from './movement.ts'
 import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
-import { tempo } from './status.ts'
+import { tempo, unbound } from './status.ts'
 import { BASE_RADIUS, TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type LegAct = Extract<SimEvent, { t: 'leg' }>['act']
@@ -98,7 +98,7 @@ function rush(w: World, u: Unit, hits: Hit[]): boolean {
 
 /** 들이받힌 유닛을 민다. 큰 유닛과 박힌 꽃게, 떠 있는 메뚜기는 밀리지 않는다. */
 export function shove(u: Unit, dir: Vec): void {
-  if (!u.boss && !u.dug && !u.hop && !u.turretUntil) u.knock = { x: dir.x, y: dir.y, left: TRAITS.dashPush }
+  if (!u.boss && !unbound(u) && !u.dug && !u.hop && !u.turretUntil) u.knock = { x: dir.x, y: dir.y, left: TRAITS.dashPush }
 }
 function slide(w: World, u: Unit): void {
   const k = u.knock!, d = Math.min(k.left, 0.375), p = clampToMap(w.map, { x: u.pos.x + k.x * d, y: u.pos.y + k.y * d })
@@ -123,6 +123,32 @@ function drift(w: World, u: Unit): void {
   if (pinned(w, u)) return
   u.pos = toward(u.pos, to, Math.min(gap(u.pos, to), (u.stats.speed / 25) * tempo(w, u) * TICK))
   if (gap(u.pos, to) < 1e-6) { if (s.back) u.sway = null; else s.back = true }
+}
+
+// ── 외바퀴 ──────────────────────────────────────────
+
+/** 곧게 달린 만큼 빨라지는 정도(배). 크게 꺾거나 한 틱이라도 멈추면 처음부터 */
+export function momentum(w: World, u: Unit): number {
+  const d = gap(u.pos, u.path[0])
+  if (u.leg !== 'wheel' || d < 1e-6) return 1
+  const x = (u.path[0].x - u.pos.x) / d, y = (u.path[0].y - u.pos.y) / d, r = u.roll
+  const straight = r && w.time - r.seen < TICK * 1.5 && r.x * x + r.y * y >= Math.cos((TRAITS.rollTurn * Math.PI) / 180)
+  u.roll = { x, y, since: straight ? r.since : w.time, seen: w.time }
+  return 1 + (TRAITS.rollMost - 1) * Math.min(1, (w.time - u.roll.since) / TRAITS.rollTime)
+}
+
+// ── 소금쟁이 ────────────────────────────────────────
+
+/** 이번 틱에 겨눈 표적과의 거리를 지키며 옆으로 돈다. 막히면 반대로 돈다. */
+function circle(w: World, u: Unit): void {
+  const o = u.orbit, r = o ? gap(u.pos, o) : 0
+  if (!o || o.seen !== w.time || u.order.t === 'hold' || r < 0.5 || pinned(w, u)) return
+  const step = ((u.stats.speed / 25) * TRAITS.orbit * tempo(w, u) * TICK) / r, from = Math.atan2(u.pos.y - o.y, u.pos.x - o.x)
+  for (let i = 0; i < 2; i++) {
+    const a = from + step * u.spin, p = { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r }, q = clampToMap(w.map, p)
+    if (gap(p, q) < 1e-9 && free(w, p)) { u.pos = p; return }
+    u.spin = u.spin === 1 ? -1 : 1
+  }
 }
 
 // ── 풍뎅이 ──────────────────────────────────────────
@@ -171,4 +197,5 @@ export function move(w: World, u: Unit, go: boolean): void {
   }
   if (go) walk(w, u)
   else if (u.sway) drift(w, u)
+  else if (u.leg === 'strider') circle(w, u)
 }

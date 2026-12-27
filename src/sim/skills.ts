@@ -1,5 +1,6 @@
 import { isTurret } from './bodies.ts'
 import { settle } from './legs.ts'
+import { unbound } from './status.ts'
 import { spotted } from './vision.ts'
 import { other, rallyPoint, SP_LIMIT, WATT_MAX, wattRate, type Command, type Side, type SkillId, type Vec, type World } from './world.ts'
 
@@ -55,7 +56,7 @@ export function useSkill(w: World, side: Side, cmd: SkillCommand): boolean {
     for (const u of mine) { u.pos = rallyPoint(w, side); u.order = { t: 'idle' }; u.path = []; u.chasing = null; u.heldUntil = u.stunnedUntil = 0; u.hop = u.leap = u.knock = null; u.dug = false; u.still = 0; settle(u) }
   } else {
     const foes = w.units.filter(u => u.side === other(side) && near(u.pos, at, s.radius))
-    for (const u of foes) u.rootedUntil = w.time + ROOT_TIME
+    for (const u of foes) if (!unbound(u)) u.rootedUntil = w.time + ROOT_TIME
   }
   p.watt -= s.watt
   p.sp += s.sp

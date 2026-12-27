@@ -4,7 +4,7 @@ import { becomeTurret, guardOf, isShut, mark, rage } from './bodies.ts'
 import { damage } from './damage.ts'
 import { reach, shove, startSway, tryDash } from './legs.ts'
 import { goTo } from './movement.ts'
-import { afflict, soak } from './status.ts'
+import { afflict, soak, unbound } from './status.ts'
 import { isVisible, spotted, visibleEnemies } from './vision.ts'
 import {
   BASE_ARMOR, BASE_ATTACK, BASE_INTERVAL, BASE_RADIUS, BASE_RANGE, baseId, hasBase, other, TICK,
@@ -107,6 +107,7 @@ function strike(w: World, s: Shot, pos: Vec, target: Unit | 'base' | null, hits:
 }
 
 function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
+  if (u.leg === 'strider') u.orbit = { ...t.pos, seen: w.time }
   if (u.cooldown > 1e-9 || w.time < u.quietUntil - 1e-9 || isShut(w, u)) return
   const { interval, fastest, salvo } = u.stats
   if (heatOf(w, u) === 0) u.heat = 0
@@ -272,7 +273,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
     if (h.weapon === 'leech' && h.target && h.by) drained.set(h.by, (drained.get(h.by) ?? 0) + dealt * TRAITS.leech)
     if (h.mark && h.target) mark(w, h.target)
     if (h.shove && h.target) shove(h.target, h.shove)
-    if (h.weapon === 'drill' && h.target && !h.target.boss) h.target.heldUntil = w.time + TRAITS.hold
+    if (h.weapon === 'drill' && h.target && !h.target.boss && !unbound(h.target)) h.target.heldUntil = w.time + TRAITS.hold
     afflict(w, h)
     w.events.push({
       t: 'hit', target: h.target ? h.target.id : baseId(other(h.from)), side: other(h.from), weapon: h.weapon, from: { ...h.origin },

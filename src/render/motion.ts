@@ -82,6 +82,20 @@ function step(leg: string, m: Motion, time: number, get: (n: string) => Part): {
   if (leg === 'track') {
     return { y: (sin(m.walk * 38) * 0.012 + sin(m.walk * 23) * 0.008) * s, pitch: -m.lean * 0.16 * (1 - abs(m.rush ?? 0)) + (m.rush ?? 0) * 0.17, roll: sin(m.walk * 9) * 0.012 * s }
   }
+  if (leg === 'wheel') {
+    swing(a, m.walk / 0.36)
+    return { y: abs(sin(m.walk * 7)) * 0.02 * s, pitch: 0.14 * s + m.lean * 0.16, roll: sin(m.walk * 2.2) * 0.05 * s }
+  }
+  if (leg === 'strider') { // 미끄러지듯 두 다리씩 밀고 당긴다
+    const t = m.walk * 3.2
+    for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z += f * sin(t) * 0.1 * s; g.rotation.y = f * sin(t) * 0.1 * s }
+    return { y: sin(time * 2.2) * 0.015 + abs(cos(t)) * 0.03 * s, pitch: 0.05 * s, roll: sin(t) * 0.03 * s }
+  }
+  if (leg === 'centipede') {
+    const t = m.walk * 14
+    for (const [g, f] of [[a, 1], [b, -1]] as const) if (g) { g.position.z -= f * sin(t) * 0.07 * s; g.position.y += max(0, -f * cos(t)) * 0.05 * s }
+    return { y: abs(cos(t)) * 0.012 * s, pitch: sin(m.walk * 7) * 0.02 * s, roll: sin(m.walk * 7) * 0.03 * s }
+  }
   if (leg === 'dragonfly') {
     flap(sin(time * 62) * 0.55)
     return { y: sin(time * 2.6) * 0.06, pitch: 0.24 * s + m.lean * 0.12, roll: 0 }

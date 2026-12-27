@@ -31,7 +31,7 @@ const FWD: Rot = [Math.PI / 2, 0, 0]
 const both = (f: (s: 1 | -1) => Shape[]): Shape[] => [...f(1), ...f(-1)]
 
 /** 하체 윗면의 높이 */
-const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.66, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46 }
+const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.66, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46, wheel: 0.74, strider: 0.62, centipede: 0.46 }
 /** at은 조각이 도는 축의 위치. 모양의 좌표는 하체(또는 상체) 기준 그대로 적는다. */
 type Piece = { name: string; at: Rot; shapes: Shape[] }
 const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
@@ -67,6 +67,21 @@ const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
       dome(0.3, s * 0.42, 0.34, -0.12, m, [0, 0, s * -0.7]), cyl(0.09, 0.12, 0.14, s * 0.3, 0.13, 0.1, DARK)])] },
     ...([1, -1] as const).map((s): Piece => ({ name: s > 0 ? 'wingA' : 'wingB', at: [s * 0.3, 0.24, 0], shapes: [
       box(0.62, 0.03, 0.3, s * 0.62, 0.24, -0.05, GLASS, [0, 0, s * 0.05])] }))],
+  wheel: (m, k) => [
+    { name: 'hull', at: [0, 0, 0], shapes: [box(0.32, 0.08, 0.4, 0, 0.7, 0, k), ...both(s => [box(0.05, 0.44, 0.2, s * 0.15, 0.52, 0, m)])] },
+    { name: 'legA', at: [0, 0.36, 0], shapes: [cyl(0.36, 0.36, 0.16, 0, 0.36, 0, DARK, [0, 0, Math.PI / 2], 16), box(0.2, 0.44, 0.06, 0, 0.36, 0, STEEL)] }],
+  strider: (m, k) => {
+    const leg = (s: number, z: number) => [box(0.4, 0.06, 0.07, s * 0.36, 0.62, z, m, [0, 0, s * 0.45]), box(0.05, 0.75, 0.05, s * 0.7, 0.37, z * 1.8, DARK, [0, 0, s * 0.46]), box(0.28, 0.05, 0.2, s * 0.86, 0.035, z * 2, k)]
+    return [
+      { name: 'hull', at: [0, 0, 0], shapes: [box(0.34, 0.14, 0.5, 0, 0.55, 0, k)] },
+      { name: 'legA', at: [0, 0.55, 0], shapes: [...leg(1, 0.2), ...leg(-1, -0.2)] }, { name: 'legB', at: [0, 0.55, 0], shapes: [...leg(-1, 0.2), ...leg(1, -0.2)] }]
+  },
+  centipede: (m, k) => {
+    const zs = [0.44, 0.22, 0, -0.22, -0.44], legs = (odd: number) => both(s => zs.flatMap((z, i) => (i % 2 === (s > 0 ? odd : 1 - odd) ? [box(0.07, 0.34, 0.07, s * 0.36, 0.17, z, DARK, [0, 0, s * 0.3])] : [])))
+    return [
+      { name: 'hull', at: [0, 0, 0], shapes: [...zs.map((z, i) => box(0.44, 0.24, 0.2, 0, 0.33, z, i % 2 ? k : m)), box(0.24, 0.16, 0.2, 0, 0.27, 0.62, k)] },
+      { name: 'legA', at: [0, 0.3, 0], shapes: legs(0) }, { name: 'legB', at: [0, 0.3, 0], shapes: legs(1) }]
+  },
 }
 
 /** 몸통의 높이, 반폭, 뒷면까지의 거리. 무기와 보조 부품을 붙일 자리를 정한다. */

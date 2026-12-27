@@ -60,8 +60,9 @@ test('촛불은 사거리와 공격이 높고, 체력이 10%까지만 닳는다'
   u.hp = 5; run(w, 20); expect(u.hp).toBe(5)
 })
 test('새 몸통은 해금 순서 뒤에 이어지고, 다 모은 옛 저장도 이기면 열린다', () => {
-  expect(UNLOCK_ORDER.slice(-3)).toEqual(['brawler', 'turtle', 'candle'])
-  const s = applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.slice(0, -3)] }, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 } as World)
+  const NEW = ['brawler', 'turtle', 'candle']
+  expect(UNLOCK_ORDER.filter(id => NEW.includes(id))).toEqual(NEW)
+  const s = applyResult({ ...defaultSave(), owned: [...STARTING_PARTS, ...UNLOCK_ORDER.slice(0, UNLOCK_ORDER.indexOf('brawler'))] }, { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, { winner: 0 } as World)
   expect(s.unlocked[0]).toBe('brawler')
 })
 test('모든 몸통은 달 수 있는 다리와 무기가 있다', () => {

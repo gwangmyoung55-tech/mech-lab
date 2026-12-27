@@ -120,7 +120,7 @@ export class UnitView {
     this.hop = [this.hop[1], u.hop ? Math.min(1, Math.max(0, (time - u.hop.at) / TRAITS.hopTime)) : this.hop[1] > 0 && this.hop[1] < 1 ? 1 : 0]
     if (this.hop[0] === 1 && this.hop[1] === 0) this.hop[0] = 0
     this.mood = { shut: time < u.shutUntil - 1e-9 ? 1 : 0, rage: u.raging ? 1 : 0, fuel: Math.max(0, Math.min(1, u.hp / u.stats.hp)) }
-    this.stance = { dug: u.dug ? 1 : 0, rush: u.dash ? (time < u.dash.go ? -1 : 1) : 0, backing: !!u.sway || !!u.knock }
+    this.stance = { dug: u.dug ? 1 : 0, rush: u.dash ? (time < u.dash.go ? -1 : 1) : 0, backing: !!u.sway || !!u.knock || (!!u.orbit && time - u.orbit.seen < 0.1) }
   }
   get raging(): boolean { return this.mood.rage > 0 }
   get rushing(): boolean { return this.stance.rush > 0 }

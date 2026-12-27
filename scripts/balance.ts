@@ -1,8 +1,9 @@
-// 화면 없이 AI끼리 싸우게 해 밸런스를 점검한다. 사용: npm run balance [-- --decks | --levels | --survival | --supports | --weapons [무기 id…] | --bodies]
+// 화면 없이 AI끼리 싸우게 해 밸런스를 점검한다. 사용: npm run balance [-- --decks | --levels | --survival | --supports | --weapons [무기 id…] | --bodies | --legs [다리 id…]]
 // --survival: 시작 덱이 버티기에서 막아 내는 횟수
 // --supports: 같은 유닛에 보조 부품만 바꿔 서로 싸운 승률. 정찰 유닛은 모두 같다
 // --weapons: 무기마다 어울리는 두 유닛으로 서로 싸운 승률. 무기 id를 적으면 그 무기의 판만 한다
 // --bodies: 다리와 무기가 같은 유닛에 몸통만 바꿔 서로 싸운 승률 / 상대 덱 셋과 싸운 승률
+// --legs: 몸통과 무기가 같은 유닛에 다리만 바꿔 서로 싸운 승률 / 상대 덱 셋과 싸운 승률. 다리 id를 적으면 그 다리의 판만 한다
 // --levels: 시작 덱이 난이도별로 이기는 비율과, 어려움 AI가 보통 AI를 이기는 비율
 import { availableParallelism } from 'node:os'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
@@ -12,7 +13,7 @@ import { createController } from '../src/sim/ai.ts'
 import type { Build } from '../src/sim/assembly.ts'
 import { createMatch } from '../src/sim/match.ts'
 import { assemble } from '../src/sim/assembly.ts'
-import { BODIES, SUPPORTS, WEAPONS, type Mount } from '../src/data/parts.ts'
+import { BODIES, LEGS, SUPPORTS, WEAPONS, type Mount } from '../src/data/parts.ts'
 import { createWorld, step, type Side } from '../src/sim/world.ts'
 
 type Army = Style & { deck: (Build | null)[] }
@@ -39,8 +40,15 @@ const RIGS: Record<string, Omit<Build, 'body'>> = {
   '두발이 쌍발': { leg: 'biped', weapon: 'twin' }, '꽃게 쌍발': { leg: 'crab', weapon: 'twin' }, '메뚜기 쌍발': { leg: 'hopper', weapon: 'twin' }, '풍뎅이 쌍발': { leg: 'beetle', weapon: 'twin' },
   '두발이 저격': { leg: 'biped', weapon: 'sniper' }, '꽃게 저격': { leg: 'crab', weapon: 'sniper' }, '궤도 박격': { leg: 'track', weapon: 'mortar' }, '두발이 박격': { leg: 'biped', weapon: 'mortar' },
 }
+/** 다리를 비교할 몸통과 무기. 가벼운 것과 무거운 것을 섞는다 */
+const LOADS: Record<string, Omit<Build, 'leg'>> = {
+  '보초 속사': { body: 'sentry', weapon: 'rapid' }, '보초 드릴': { body: 'sentry', weapon: 'drill' }, '보초 산탄': { body: 'sentry', weapon: 'shotgun' }, '방패 속사': { body: 'shield', weapon: 'rapid' },
+  '전령 쌍발': { body: 'herald', weapon: 'twin' }, '장사 쌍발': { body: 'porter', weapon: 'twin' }, '장사 광선': { body: 'porter', weapon: 'beam' },
+  '망루 저격': { body: 'watchtower', weapon: 'sniper' }, '망루 박격': { body: 'watchtower', weapon: 'mortar' }, '곳간 파편': { body: 'granary', weapon: 'burst' },
+}
 const equipped = (name: string): Army => {
   const [u, support] = name.split('|')
+  if (LOADS[u] && LEGS[support]) return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, { ...LOADS[u], leg: support }, null, null, null, null], cycle: [0, 1, 1, 1], wave: 5 }
   if (RIGS[u] && BODIES[support]) return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, { ...RIGS[u], body: support }, null, null, null, null], cycle: [0, 1, 1, 1], wave: 5 }
   return { deck: [{ leg: 'hopper', body: 'herald', weapon: 'twin', support: S }, { ...UNITS[u], support }, null, null, null, null], cycle: [0, 1, 1, 1], wave: 5 }
 }
@@ -92,14 +100,15 @@ if (!isMainThread) {
 } else {
   const enemies = Object.keys(ENEMIES), decks = process.argv.includes('--decks')
   const levels = process.argv.includes('--levels'), hold = process.argv.includes('--survival')
-  const bodies = process.argv.includes('--bodies'), supports = bodies || process.argv.includes('--supports'), weapons = process.argv.includes('--weapons')
+  const legs = process.argv.includes('--legs'), bodies = legs || process.argv.includes('--bodies'), supports = bodies || process.argv.includes('--supports'), weapons = process.argv.includes('--weapons')
   const only = process.argv.slice(2).filter(a => WEAPONS[a]), mixed = only.length ? only.includes('aegis') : true, fighters = Object.keys(WEAPONS).filter(id => WEAPONS[id].hitsGround), guns = weapons && mixed ? [...fighters, 'aegis', 'none'] : fighters
-  const units = Object.keys(bodies ? RIGS : UNITS), items: Record<string, { name: string }> = bodies ? BODIES : SUPPORTS
-  const fits = (u: string) => Object.keys(items).filter(s => assemble(bodies ? { ...RIGS[u], body: s } : { ...UNITS[u], support: s }).ok).map(s => `${u}|${s}`)
+  const units = Object.keys(legs ? LOADS : bodies ? RIGS : UNITS), items: Record<string, { name: string }> = legs ? LEGS : bodies ? BODIES : SUPPORTS
+  const mainly = process.argv.slice(2).filter(a => legs && LEGS[a]), picked = (a: string, b: string) => !mainly.length || [a, b].some(n => mainly.includes(n.split('|')[1]))
+  const fits = (u: string) => Object.keys(items).filter(s => assemble(legs ? { ...LOADS[u], leg: s } : bodies ? { ...RIGS[u], body: s } : { ...UNITS[u], support: s }).ok).map(s => `${u}|${s}`)
   const pairs: [string, string, LevelId?][] = weapons
     ? guns.flatMap((a, i) => guns.slice(i + 1).filter(b => !(a === 'aegis' && b === 'none') && (!only.length || only.includes(a) || only.includes(b) || (mixed && b === 'none'))).map((b): [string, string] => [`w:${a}`, `w:${b}`]))
     : supports
-    ? units.flatMap(u => fits(u).flatMap((a, i, all) => [...all.slice(i + 1), ...(bodies ? enemies : [])].map((b): [string, string] => [a, b])))
+    ? units.flatMap(u => fits(u).flatMap((a, i, all) => [...all.slice(i + 1), ...(bodies ? enemies : [])].filter(b => picked(a, b)).map((b): [string, string] => [a, b])))
     : hold
     ? LEVEL_IDS.flatMap(l => Object.keys(STARTERS).map((d): [string, string, LevelId] => [d, '버티기', l]))
     : levels
@@ -123,8 +132,8 @@ if (!isMainThread) {
       console.log(`${gunName(a)}\t${row.map(v => (v === null ? '–' : (v * 100).toFixed(0))).join('\t')}\t${((known.reduce((x, y) => x + y, 0) / known.length) * 100).toFixed(0)}%`)
     }
   } else if (supports) {
-    // 줄은 유닛, 칸은 보조 부품이나 몸통. 나머지 모두와 싸운 평균 승률
-    const ids = Object.keys(items), total: Record<string, number[]> = {}, mean = (v: number[]) => (v.reduce((x, y) => x + y, 0) / v.length) * 100
+    // 줄은 유닛, 칸은 보조 부품이나 몸통이나 다리. 나머지 모두와 싸운 평균 승률
+    const ids = Object.keys(items).filter(s => !mainly.length || mainly.includes(s)), total: Record<string, number[]> = {}, mean = (v: number[]) => (v.reduce((x, y) => x + y, 0) / v.length) * 100
     console.log(`유닛\t${ids.map(s => items[s].name).join('\t')}`)
     for (const u of units) console.log(`${u}\t${ids.map(s => {
       const rs = done.flatMap(({ j, r }) => (j.a === `${u}|${s}` && !enemies.includes(j.b) ? [r.win] : j.b === `${u}|${s}` ? [1 - r.win] : []))

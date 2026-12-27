@@ -40,6 +40,10 @@ export type Unit = Ailments & {
   knock: { x: number; y: number; left: number } | null
   /** 잠자리: 쏘고 물러났다 돌아오기 */
   sway: { home: Vec; out: Vec; back: boolean } | null; swayReady: number
+  /** 외바퀴: 달리는 방향, 곧게 달리기 시작한 시각, 마지막으로 달린 시각 */
+  roll: { x: number; y: number; since: number; seen: number } | null
+  /** 소금쟁이: 쏘고 있는 표적의 자리와 마지막으로 겨눈 시각, 도는 방향 */
+  orbit: { x: number; y: number; seen: number } | null; spin: 1 | -1
   /** 유닛 수에서 차지하는 자리. 보초는 한 기에 반 자리, 포탑은 0 */
   share: number
   /** 전령의 표식이 남는 시각 */
@@ -148,11 +152,11 @@ export function createWorld(decks: [(Build | null)[], (Build | null)[]], seed: n
 export function spawnUnit(w: World, side: Side, slot: number, build: Build, pos: Vec): Unit | null {
   const r = assemble(build)
   if (!r.ok) return null
-  const u: Unit = {
+  const id = w.nextId++, u: Unit = {
     ...healthy(),
-    id: w.nextId++, side, slot, leg: build.leg, body: build.body, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight, watt: r.stats.watt / r.stats.count },
+    id, side, slot, leg: build.leg, body: build.body, weapon: build.weapon, pos: { ...pos }, hp: r.stats.hp, stats: { ...r.stats, sight: r.stats.sight * w.rules.sight, watt: r.stats.watt / r.stats.count },
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity, focus: null,
-    quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0,
+    quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0, roll: null, orbit: null, spin: id % 2 ? 1 : -1,
     share: 1 / r.stats.count, markedUntil: 0, turretUntil: 0, healing: null, raging: false, shutUntil: 0, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)

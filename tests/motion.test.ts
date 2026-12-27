@@ -33,7 +33,7 @@ test('다리마다 걸음이 다르다', () => {
     expect(new Set(steps).size, leg).toBeGreaterThan(1)
     return steps.join('/')
   })
-  expect(new Set(walks).size).toBe(6)
+  expect(new Set(walks).size).toBe(Object.keys(LEGS).length)
 })
 test('무기마다 쏘는 순간 움직이고 다음 발사 전에 제자리로 온다', () => {
   for (const w in WEAPONS) {

@@ -17,6 +17,9 @@ export type Ailments = {
 }
 export const healthy = (): Ailments => ({ stunnedUntil: 0, stunReady: 0, jammedUntil: 0, chilledUntil: 0, ward: 0, wardUntil: 0, scorch: null })
 
+/** 지네는 붙잡기, 봉쇄, 얼리기, 기절, 밀치기에 걸리지 않는다. */
+export const unbound = (u: Unit): boolean => u.leg === 'centipede'
+
 export const stunned = (w: World, u: Unit): boolean => w.time < u.stunnedUntil - 1e-9
 /** 움직이는 빠르기(배) */
 export const tempo = (w: World, u: Unit): number => (w.time < u.chilledUntil - 1e-9 ? 1 - TRAITS.chill : 1)
@@ -24,7 +27,7 @@ export const tempo = (w: World, u: Unit): number => (w.time < u.chilledUntil - 1
 export const reload = (w: World, u: Unit): number => (w.time < u.jammedUntil - 1e-9 ? 1 / (1 + TRAITS.jam) : 1)
 
 const stun = (w: World, u: Unit): void => {
-  if (u.boss || u.stats.air || u.hop || w.time < u.stunReady - 1e-9) return
+  if (u.boss || unbound(u) || u.stats.air || u.hop || w.time < u.stunReady - 1e-9) return
   u.stunnedUntil = w.time + TRAITS.stun
   u.stunReady = u.stunnedUntil + TRAITS.stunRest
   u.dash = u.sway = null
@@ -36,7 +39,7 @@ export function afflict(w: World, h: Hit): void {
   if (!t) return
   if (h.weapon === 'hammer') { for (const u of w.units) if (u.side === t.side && Math.hypot(u.pos.x - t.pos.x, u.pos.y - t.pos.y) <= TRAITS.stunRadius) stun(w, u) }
   else if (h.weapon === 'jammer') t.jammedUntil = w.time + TRAITS.jamTime
-  else if (h.weapon === 'frost') { if (!t.boss) t.chilledUntil = w.time + TRAITS.chillTime }
+  else if (h.weapon === 'frost') { if (!t.boss && !unbound(t)) t.chilledUntil = w.time + TRAITS.chillTime }
   else if (h.weapon === 'flame' && h.slot !== null) t.scorch = { until: w.time + TRAITS.scorchTime, from: h.from, slot: h.slot }
 }
 

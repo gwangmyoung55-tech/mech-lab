@@ -1,4 +1,4 @@
-import { leapNow, planLeap } from './legs.ts'
+import { leapNow, momentum, planLeap } from './legs.ts'
 import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
 import { stunned, tempo } from './status.ts'
 import { TICK, type Unit, type Vec, type World } from './world.ts'
@@ -29,7 +29,7 @@ export function walk(w: World, u: Unit): void {
   if (pinned(w, u) || !u.path.length || leapNow(w, u)) return
   // 경유지를 정확히 밟을 필요는 없다. 다음 지점이 곧게 보이면 넘어간다.
   while (u.path.length > 1 && !u.stats.air && u.path[0] !== u.leap && clearLine(w.map, u.pos, u.path[1])) u.path.shift()
-  let left = (u.stats.speed / 25) * u.pace * tempo(w, u) * TICK
+  let left = (u.stats.speed / 25) * u.pace * momentum(w, u) * tempo(w, u) * TICK
   while (left > 0 && u.path.length && u.path[0] !== u.leap) {
     const p = u.path[0], d = Math.hypot(p.x - u.pos.x, p.y - u.pos.y)
     if (d <= left) { u.pos = { ...p }; u.path.shift(); left -= d; continue }
