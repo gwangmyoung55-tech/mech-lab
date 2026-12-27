@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { expect, test } from 'vitest'
 import { MAP } from '../src/data/map.ts'
 import { BASE_RADIUS } from '../src/sim/world.ts'
-import { SIDE_COLOR } from '../src/render/mech.ts'
+import { PAINTS } from '../src/render/paint.ts'
 import { baseModel, blocks, hangar } from '../src/render/scenery.ts'
 
 const size = (o: THREE.Object3D) => { o.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(o) }
@@ -16,8 +16,8 @@ test('기지는 막힌 자리 안에 서고 진영색을 띤다', () => {
     const b = baseModel(side), { min, max } = size(b)
     expect(Math.max(-min.x, max.x, -min.z, max.z)).toBeLessThan(BASE_RADIUS + 0.4)
     expect(max.y).toBeGreaterThan(2)
-    expect(tints(b).has(SIDE_COLOR[side])).toBe(true)
-    expect(tints(b).has(SIDE_COLOR[1 - side])).toBe(false)
+    expect(tints(b).has(PAINTS[side].main)).toBe(true)
+    expect(tints(b).has(PAINTS[1 - side].main)).toBe(false)
   }
 })
 test('기지는 몇 번 만에 그린다', () => {

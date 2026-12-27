@@ -64,11 +64,14 @@ export const MODE_IDS = Object.keys(MODES) as ModeId[]
 /** map과 seats는 팀전과 각개전투에서만 쓴다. seats는 나를 뺀 지휘관의 성격 */
 export type Match = { mode: ModeId; level: LevelId; enemy: EnemyId; rule: RuleId; map?: MapId; seats?: EnemyId[] }
 /** 여럿이 싸우는 전투의 자리. sides는 지휘관마다 어느 편인지 */
-export type Field = { mode: 'team' | 'ffa'; map: MapId; sides: number[]; unitCap: number }
+export type Field = { mode: 'team' | 'ffa'; map: MapId; sides: number[]; unitCap: number; /** 기지 체력(배). 둘이 한 곳을 치면 금방 무너져서 기지전보다 튼튼하다 */ baseHp: number }
 export const FIELDS: Field[] = [
-  { mode: 'team', map: 'pit', sides: [0, 0, 1, 1], unitCap: 15 },
-  { mode: 'ffa', map: 'pit', sides: [0, 1, 2, 3], unitCap: 15 },
+  { mode: 'team', map: 'pit', sides: [0, 0, 1, 1], unitCap: 15, baseHp: 3 },
+  { mode: 'ffa', map: 'pit', sides: [0, 1, 2, 3], unitCap: 15, baseHp: 2 },
 ]
+/** 저장에서 모드와 맵을 가리키는 이름 */
+export type FieldKey = `${Field['mode']}:${MapId}`
+export const keyOf = (f: Field): FieldKey => `${f.mode}:${f.map}`
 export const isBig = (mode: ModeId): mode is Field['mode'] => mode === 'team' || mode === 'ffa'
 /** 고른 전투의 자리. 여럿이 싸우는 모드가 아니면 null */
 export const fieldOf = (m: Match): Field | null => (isBig(m.mode) ? FIELDS.find(f => f.mode === m.mode && f.map === m.map) ?? FIELDS.find(f => f.mode === m.mode)! : null)

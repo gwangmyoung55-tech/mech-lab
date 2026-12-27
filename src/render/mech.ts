@@ -2,12 +2,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { BODIES, LEGS, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
-import type { Side } from '../sim/world.ts'
+import { PAINTS } from './paint.ts'
 import { attachModels, hasModel, modelPieces, type Placed, releaseModels } from './models.ts'
 
 /** 앞은 +z, 바닥은 y=0. 움직임이 다른 곳만 조각으로 나누고 나머지는 합쳐, 유닛 하나가 6덩어리를 넘지 않게 한다. */
-export const SIDE_COLOR = [0x2f6db5, 0xc9472e] as const
-const SIDE_DARK = [0x1f4a80, 0x8f2d1c] as const
 const STEEL = 0x55605c, DARK = 0x2a3330, PALE = 0xe9e4d0, BRASS = 0xe0a32e, GLASS = 0xbfe6ea, HOT = 0xe0672e, GREEN = 0x3f9a5a
 
 const { PI } = Math, H = PI / 2
@@ -293,8 +291,8 @@ function shiftOf(ids: string[], i: number): number {
 }
 
 /** 하체 묶음 lower와 상체 묶음 upper를 가진 로봇. 조각 이름: hull legA legB wingA wingB / torso gunA gunB */
-export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
-  const root = new THREE.Group(), main = SIDE_COLOR[side], dark = SIDE_DARK[side]
+export function buildMech(b: Partial<Build>, paint: number): THREE.Group {
+  const root = new THREE.Group(), { main, dark } = PAINTS[paint]
   const group = (name: string, y: number): THREE.Group => {
     const g = new THREE.Group()
     g.name = name; g.position.y = y; g.userData.y = y; g.rotation.order = 'YXZ'
@@ -302,7 +300,7 @@ export function buildMech(b: Partial<Build>, side: Side): THREE.Group {
     return g
   }
   const add = (to: THREE.Group, name: string, at: Rot, key: string, make: () => Shape[]) => {
-    const m = new THREE.Mesh(merged(`${side}/${key}/${name}`, at, make), MECH_MATERIAL)
+    const m = new THREE.Mesh(merged(`${paint}/${key}/${name}`, at, make), MECH_MATERIAL)
     m.name = name; m.position.set(...at); m.userData.at = at; m.castShadow = true
     to.add(m)
   }

@@ -69,6 +69,7 @@ const flows = {
     assert.match(await page.textContent('.veil'), /말벌 · 어려움/)
     await page.waitForSelector('.veil'); await page.screenshot({ path: 'shots/start.png' })
     await page.click('[data-act=resume]')
+    await sim(page, 'w => { w.players[0].baseHp = 1e6 }') // 느린 컴퓨터에서 조작이 늦어도 지지 않게
     await page.keyboard.press('Digit1'); await page.keyboard.press('KeyQ')
     await until(page, 'w => w.players[0].sp === 20')
     for (const d of [2, 2, 1]) await page.keyboard.press(`Digit${d}`)
@@ -182,6 +183,44 @@ const flows = {
     assert.match(await page.textContent('.veil'), /일시정지/)
     await page.keyboard.press('Escape'); await until(page, `w => w.time > ${t}`)
     await page.keyboard.press('Escape'); await page.click('[data-act=quit]'); await page.waitForSelector('.lab')
+    assert.deepEqual(errors, [])
+  },
+  async '팀전: 자리 바꾸기 → 신호 → 승리 → 보상'(open) {
+    const { page, errors } = await open('?speed=6&foeHp=60')
+    await page.click('[data-mode=team]'); assert.equal(await page.locator('[data-seat]').count(), 3)
+    const before = await page.textContent('[data-seat="0"]'); await page.click('[data-seat="0"]'); const mate = await page.textContent('[data-seat="0"]'); assert.notEqual(mate, before)
+    await page.setViewportSize({ width: 1024, height: 680 }) // 좁은 창에서도 칸을 넘치지 않는다
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.lab footer button')].filter(b => { const r = b.getBoundingClientRect(), p = b.closest('.deck, .match, .start').getBoundingClientRect(); return r.right > p.right + 1 || r.bottom > p.bottom + 1 }).map(b => b.textContent)), [])
+    await page.setViewportSize({ width: 1280, height: 720 }); await page.screenshot({ path: 'shots/team-lab.png' })
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.lab footer button')].filter(b => { const r = b.getBoundingClientRect(), p = b.closest('.deck, .match, .start').getBoundingClientRect(); return r.right > p.right + 1 || r.bottom > p.bottom + 1 }).map(b => b.textContent)), [])
+    await page.click('.start .go'); assert.match(await page.textContent('.veil'), /팀전 · 보통/); assert.equal(await page.locator('.cmd').count(), 4)
+    await page.click('[data-act=resume]'); await page.keyboard.press('Digit1')
+    await page.click('.cmd[data-who="1"]'); await until(page, '(w, s) => s.focus.x > 55 && s.focus.z > 55') // 막대를 누르면 그 기지를 본다
+    await page.keyboard.press('KeyF'); const m = await page.locator('.map canvas').boundingBox()
+    await page.mouse.click(m.x + m.width * 0.86, m.y + m.height * 0.14) // 미니맵에 신호를 찍는다
+    await until(page, 'w => w.signals.length === 1 && w.signals[0].at.x > 55 && w.signals[0].at.y < 15')
+    await page.waitForFunction(n => [...document.querySelectorAll('.news')].some(x => x.textContent.startsWith(`${n}: `)), mate, { timeout: 5000 })
+    await page.keyboard.press('KeyG'); await page.waitForFunction(() => /10초에 한 번/.test(document.querySelector('.toast').textContent)); assert.equal(await page.locator('.battle.aiming').count(), 0)
+    await page.screenshot({ path: 'shots/team.png' })
+    await page.waitForSelector('.result', { timeout: 60000 }); await page.screenshot({ path: 'shots/team-result.png' })
+    const text = await page.textContent('.result'); assert.match(text, /우리 팀이 이겼어요/); assert.match(text, /크레딧 \+250/); assert.equal(await page.locator('.crewlist .row').count(), 4)
+    await page.click('.result .go'); await page.reload(); await page.waitForSelector('.lab')
+    assert.match(await page.textContent('.mapcard .stars'), /☆★☆☆/); assert.equal(await page.textContent('[data-seat="0"]'), mate)
+    assert.deepEqual(errors, [])
+  },
+  async '각개전투: 탈락 → 지켜보기 → 순위'(open) {
+    const { page, errors } = await open('?speed=8')
+    await page.click('[data-mode=ffa]'); await page.click('.start .go'); await page.click('[data-act=resume]')
+    assert.equal(await page.locator('.signal').count(), 0) // 동료가 없으니 신호도 없다
+    await sim(page, 'w => { w.players[0].baseHp = 1; w.players[0].hitBy[2] = 5; w.players[2].watt = 100 }'); await sim(page, 'w => { w.players[0].baseHp = 0; w.fires.push({ until: w.time + 1, from: 2, slot: 0, pos: { ...w.map.bases[0] } }) }')
+    await page.waitForFunction(() => /4등으로 끝났어요/.test(document.querySelector('.veil')?.textContent ?? ''), null, { timeout: 20000 })
+    await page.click('.veil [data-act=resume]'); assert.equal(await sim(page, '(w, s) => s.all'), true)
+    assert.match(await page.textContent('.cmd[data-who="0"]'), /4등/)
+    await page.keyboard.press('Digit1'); await page.waitForFunction(() => /기지가 없어서/.test(document.querySelector('.toast').textContent))
+    await page.waitForTimeout(6000); await page.screenshot({ path: 'shots/ffa-watch.png' })
+    await page.keyboard.press('Escape'); assert.match(await page.textContent('.veil'), /여기서 끝내기/); await page.click('[data-act=quit]')
+    await page.waitForSelector('.result'); await page.screenshot({ path: 'shots/ffa-result.png' })
+    assert.match(await page.textContent('.result'), /4등으로 끝났어요/)
     assert.deepEqual(errors, [])
   },
   async '잘못된 조작에 안내'(open) {

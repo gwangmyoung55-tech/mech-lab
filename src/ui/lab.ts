@@ -1,15 +1,18 @@
 import { ENEMIES, type EnemyId } from '../data/enemies.ts'
-import { LEVEL_IDS, LEVELS, MODE_IDS, MODES, RULE_IDS, RULES, type LevelId, type Match, type ModeId, type RuleId } from '../data/modes.ts'
+import { MAPS, type MapId } from '../data/map.ts'
+import { FIELDS, fieldOf, keyOf, LEVEL_IDS, LEVELS, MODE_IDS, MODES, RULE_IDS, RULES, seatsOf, type LevelId, type Match, type ModeId, type RuleId } from '../data/modes.ts'
 import { BODIES, LEGS, MOUNT_NAME, PARTS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS, type Mount, type PartKind } from '../data/parts.ts'
 import type { Save } from '../progress.ts'
+import { PAINTS, paintsOf } from '../render/paint.ts'
 import { createPreview } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { priceOf } from '../shop.ts'
 import type { Sound } from '../sound.ts'
 import { problem, swap, withRo } from './compare.ts'
-import { buildName, matchProblem, NOT_SAVED, roleOf } from './labels.ts'
+import { buildName, callNames, matchProblem, NOT_SAVED, roleOf } from './labels.ts'
 import { facts, firedText, loadRow, statRows } from './partInfo.ts'
 import { mountFullscreen } from './fullscreen.ts'
+import { mapIcon } from './mapIcon.ts'
 import { mountVolume } from './volume.ts'
 
 const KINDS: [PartKind, string][] = [['leg', '다리'], ['body', '몸통'], ['weapon', '무기'], ['support', '보조']]
@@ -77,7 +80,18 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
       const more = mode === 'siege' ? `<span class="stars" title="${label}" aria-label="${label}">${LEVEL_IDS.map(l => (won.includes(l) ? '★' : '☆')).join('')}</span><small>${ENEMIES[id].intro}</small>` : ''
       return `<button class="foe" data-foe="${id}" title="${ENEMIES[id].intro}" aria-pressed="${id === match.enemy}"><b>${ENEMIES[id].name}</b>${more}</button>`
     }).join('')
-    if (mode === 'survival') {
+    const field = fieldOf(match), stars = (won: LevelId[]) => LEVEL_IDS.map(l => (won.includes(l) ? '★' : '☆')).join('')
+    if (field) {
+      const names = callNames(match), paints = paintsOf(field.sides), ffa = field.mode === 'ffa'
+      const cards = FIELDS.filter(f => f.mode === field.mode).map(f => {
+        const m = MAPS[f.map], won = save.big[keyOf(f)] ?? [], n = f.sides.length
+        return `<button class="mapcard" data-map="${f.map}" title="${m.desc}" aria-pressed="${f === field}"><img src="${mapIcon(f)}" alt=""><span><b>${m.name}</b> <span class="num">${ffa ? `${n}명` : `${n / 2} 대 ${n / 2}`}</span><br><span class="stars" title="${won.length ? `이긴 난이도: ${won.map(l => LEVELS[l].name).join(', ')}` : '아직 이긴 적 없음'}">${stars(won)}</span></span></button>`
+      }).join('')
+      const seat = (i: number) => i === 0 ? `<span class="seat" style="--c:${PAINTS[0].ui}">나</span>` : `<button class="seat" data-seat="${i - 1}" title="눌러서 다른 성격으로 바꿔요. ${ENEMIES[seatsOf(match)[i - 1]].intro}" style="--c:${PAINTS[paints[i]].ui}">${names[i]}</button>`
+      const row = (label: string, pick: (s: number) => boolean) => `<div class="seatrow"><span>${label}</span>${field.sides.map((s, i) => (pick(s) ? seat(i) : '')).join('')}</div>`
+      $('.foes').innerHTML = `${cards}<div class="seats">${ffa ? row('모두 적', () => true) : row('우리 팀', s => s === 0) + row('상대', s => s !== 0)}</div>`
+      $('.hint').textContent = `${MODES[mode].desc} 이름을 누르면 성격이 바뀌어요.${mode === 'team' ? ` 난이도는 상대에게만 붙어요.` : ''}`
+    } else if (mode === 'survival') {
       $('.foes').innerHTML = `<div class="bests"><b>막아 낸 최고 기록</b>${LEVEL_IDS.map(id => `<span class="num">${LEVELS[id].name} <b>${save.best[id] ? `${save.best[id]}번` : '–'}</b></span>`).join('')}</div>`
       $('.hint').textContent = `${MODES.survival.desc} ${LEVELS[level].name}에서는 공격 규모가 ${LEVELS[level].siege * 100}%예요.`
     } else if (mode === 'special') {
@@ -98,7 +112,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     }).join('')
     renderMatch()
     const why = matchProblem(save.deck, match)
-    $('.start').innerHTML = `<button class="go" data-act="start" ${why ? 'disabled' : ''}>전투 시작<small>${match.mode === 'survival' ? MODES.survival.name : ENEMIES[match.enemy].name} · ${LEVELS[match.level].name}</small></button>${why ?? ''}`
+    $('.start').innerHTML = `<button class="go" data-act="start" ${why ? 'disabled' : ''}>전투 시작<small>${match.mode === 'survival' || fieldOf(match) ? MODES[match.mode].name : ENEMIES[match.enemy].name} · ${LEVELS[match.level].name}</small></button>${why ?? ''}`
   }
   const renderStage = () => {
     const bad = problem(draft), note = $('.note')
@@ -118,7 +132,7 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     const b = (e.target as HTMLElement).closest('button')
     if (!b || b.disabled) return
     const d = b.dataset
-    if (d.kind || d.slot || d.foe || d.act === 'clear') sound.play('select')
+    if (d.kind || d.slot || d.foe || d.map || d.seat || d.act === 'clear') sound.play('select')
     if (d.kind) kind = d.kind as PartKind
     else if (d.part && !save.owned.includes(d.part)) { onShop({ slot, kind, draft }, d.part); return }
     else if (d.act === 'shop') { onShop({ slot, kind, draft }); return }
@@ -130,6 +144,8 @@ export function mountLab(root: HTMLElement, save: Save, saved: boolean, sound: S
     } else if (d.slot) select(Number(d.slot))
     else if (d.foe) { match.enemy = d.foe as EnemyId; saved = onChange(save) }
     else if (d.mode) { match.mode = d.mode as ModeId; saved = onChange(save) }
+    else if (d.map) { match.map = d.map as MapId; saved = onChange(save) }
+    else if (d.seat) { const seats = seatsOf(match), i = Number(d.seat); seats[i] = IDS[(IDS.indexOf(seats[i]) + 1) % IDS.length]; match.seats = seats; saved = onChange(save) }
     else if (d.rule) { match.rule = d.rule as RuleId; saved = onChange(save) }
     else if (d.level) { match.level = d.level as LevelId; saved = onChange(save) }
     else if (d.act === 'clear') { save.deck[slot] = null; select(slot); saved = onChange(save) }

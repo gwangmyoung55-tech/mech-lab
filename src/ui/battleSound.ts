@@ -4,8 +4,8 @@ import type { Side, Vec, World } from '../sim/world.ts'
 import { hear, type Sound } from '../sound.ts'
 
 /** 한 틱에 일어난 일을 들려준다. 안개 속에서 난 소리는 들리지 않는다. */
-export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distance: number): void {
-  const at = (name: string, p: Vec, mine: boolean) => { if (mine || isVisible(w, me, p)) sound.play(name, hear(p, focus, distance)) }
+export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distance: number, all = false): void {
+  const at = (name: string, p: Vec, mine: boolean) => { if (mine || all || isVisible(w, me, p)) sound.play(name, hear(p, focus, distance)) }
   const marked = (id: number | null) => w.units.some(u => u.id === id && u.side !== me && w.time < u.markedUntil)
   let drums = 0
   for (const e of w.events) {
@@ -18,9 +18,12 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
     else if (e.t === 'body' && e.act !== 'fold') at(e.act, e.pos, e.side === me || marked(e.id))
     else if (e.t === 'leg') at({ hop: 'hop', land: 'dig', dig: 'dig', dash: 'hop', ram: 'ram', crash: 'blast-big', web: 'web', shed: 'shed', bomb: 'launch', boom: 'bomb', perch: 'perch', rise: 'hop' }[e.act], e.pos, e.side === me)
     else if (e.t === 'warn' || e.t === 'body') continue
-    else if (e.t === 'scrap') { if (e.side === me) at('scrap', e.pos, true) }
+    else if (e.t === 'scrap') { if (e.who === 0) at('scrap', e.pos, true) }
     else if (e.t === 'ward') at('shot-aegis', e.pos, e.side === me)
     else if (e.t === 'fire') at('burn', e.pos, false)
+    else if (e.t === 'fall') at('blast-big', e.at, true)
+    else if (e.t === 'signal') { if (e.side === me) sound.play('signal') }
+    else if (e.t === 'reply') continue
     else if (e.side === me && e.skill !== 'root' && e.skill !== 'recall') sound.play(`skill-${e.skill}`)
     else at(`skill-${e.skill}`, e.at, e.side === me)
   }

@@ -1,5 +1,5 @@
 import { ENEMIES, type EnemyId } from './data/enemies.ts'
-import { LEVEL_IDS, MODE_IDS, RULE_IDS, type LevelId, type Match, type RuleId } from './data/modes.ts'
+import { FIELDS, fieldOf, keyOf, LEVEL_IDS, MODE_IDS, RULE_IDS, type FieldKey, type LevelId, type Match, type RuleId } from './data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from './data/parts.ts'
 import { PAY } from './shop.ts'
 import { assemble, type Build } from './sim/assembly.ts'
@@ -15,6 +15,8 @@ export type Save = {
   best: Record<LevelId, number>
   /** 이겨 본 특별 규칙 */
   rules: RuleId[]
+  /** 팀전과 각개전투에서 맵별로 이긴 난이도 */
+  big: Partial<Record<FieldKey, LevelId[]>>
   /** 마지막에 고른 전투 */
   last: Match
 }
@@ -22,7 +24,7 @@ const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[]
 const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
-  v: 1, owned: [...STARTING_PARTS], coins: 0, stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [],
+  v: 1, owned: [...STARTING_PARTS], coins: 0, stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [], big: {},
   last: { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' },
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
@@ -48,7 +50,11 @@ const field = (x: unknown, key: string): unknown => (typeof x === 'object' && x 
 function cleanLast(x: unknown): Match {
   const base = defaultSave().last
   const one = <T extends string>(all: readonly T[], key: string, or: T): T => all.find(id => id === field(x, key)) ?? or
-  return { mode: one(MODE_IDS, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy), rule: one(RULE_IDS, 'rule', base.rule) }
+  const m: Match = { mode: one(MODE_IDS, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy), rule: one(RULE_IDS, 'rule', base.rule) }
+  const map = FIELDS.find(f => f.map === field(x, 'map'))?.map, seats = field(x, 'seats')
+  if (map) m.map = map
+  if (Array.isArray(seats) && seats.every(s => ENEMY_IDS.includes(s))) m.seats = seats
+  return m
 }
 
 export function loadSave(s: Storage): Save {
@@ -66,8 +72,10 @@ export function loadSave(s: Storage): Save {
       const n = field(field(x, 'best'), id)
       return [id, Number.isSafeInteger(n) && (n as number) > 0 ? n : 0]
     })) as Save['best']
+    const big: Save['big'] = {}
+    for (const k of FIELDS.map(keyOf)) { const won = pick(LEVEL_IDS, field(field(x, 'big'), k)); if (won.length) big[k] = won }
     const coins = field(x, 'coins')
-    return { v: 1, owned, coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, rules: pick(RULE_IDS, field(x, 'rules')), last: cleanLast(field(x, 'last')) }
+    return { v: 1, owned, coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, rules: pick(RULE_IDS, field(x, 'rules')), big, last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }
@@ -91,13 +99,21 @@ export function writeSave(s: Storage, x: Save): boolean {
 export type Earned = { pay: number; first: number }
 
 /** 전투 결과를 저장에 반영한다. record는 새 기록인지. */
-export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'> & Partial<Pick<World, 'survival' | 'time'>>): { save: Save; earned: Earned; record: boolean } {
+export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'> & Partial<Pick<World, 'survival' | 'time' | 'players'>>): { save: Save; earned: Earned; record: boolean } {
   const done = (change: Partial<Save>, pay: number, first: number, record: boolean) => ({ save: { ...x, ...change, coins: x.coins + pay + first }, earned: { pay, first }, record })
   if (w.survival) {
     const { cleared } = w.survival, record = cleared > x.best[m.level]
     return done(record ? { best: { ...x.best, [m.level]: cleared } } : {}, Math.round(cleared * PAY.wave[m.level]), 0, record)
   }
-  if (w.winner !== 0) return done({}, (w.time ?? 0) >= PAY.loseAfter ? PAY.lose : 0, 0, false)
+  const f = fieldOf(m), lost = (w.time ?? 0) >= PAY.loseAfter ? PAY.lose : 0
+  if (f) {
+    const pay = PAY.win[m.level] * PAY.big, won = x.big[keyOf(f)] ?? [], record = w.winner === 0 && !won.includes(m.level)
+    if (w.winner === 0) return done({ big: { ...x.big, [keyOf(f)]: pick(LEVEL_IDS, [...won, m.level]) } }, pay, record ? PAY.first : 0, record)
+    // 함께 1등이면(비김) 2등과 같이 친다
+    const place = Math.max(2, w.players?.[0].place ?? 0), share = f.mode === 'ffa' && w.players?.[0].place ? PAY.place[f.sides.length][place - 2] : undefined
+    return done({}, share ? Math.round(pay * share) : lost, 0, false)
+  }
+  if (w.winner !== 0) return done({}, lost, 0, false)
   const pay = PAY.win[m.level]
   if (m.mode === 'special') {
     const record = !x.rules.includes(m.rule)

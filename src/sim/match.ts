@@ -19,9 +19,9 @@ export function createMatch(m: Match, deck: (Build | null)[], seed: number): { w
     // 난이도는 상대에게만 붙는다. 동료의 와트는 늘 나와 같고, 머리만 난이도를 따라간다.
     const seats = seatsOf(m).map((id, i) => {
       const ally = field.sides[i + 1] === 0, brain = ally ? (level.smart ? LEVELS.hard : LEVELS.normal) : level, enemy = ENEMIES[id], army = brain.smart ? enemy.hard : enemy
-      return { deck: army.deck, income: ally ? 1 : level.income, think: createController({ ...enemy, cycle: army.cycle }, i + 1, brain) }
+      return { deck: army.deck, income: ally ? 1 : level.income, think: createController({ ...enemy, cycle: army.cycle, ...enemy.big, ...(brain.smart && { cycle: army.cycle }) }, i + 1, brain) }
     })
-    const rules: Rules = { ...DEFAULT_RULES, unitCap: field.unitCap, ffa: field.mode === 'ffa', income: [1, ...seats.map(s => s.income)] }
+    const rules: Rules = { ...DEFAULT_RULES, unitCap: field.unitCap, baseHp: field.baseHp, ffa: field.mode === 'ffa', income: [1, ...seats.map(s => s.income)] }
     return { w: createWorld([deck, ...seats.map(s => s.deck)], seed, rules, { map: MAPS[field.map], sides: field.sides }), others: w => seats.map(s => s.think(w)) }
   }
   const enemy = ENEMIES[m.enemy], extra = m.mode === 'special' ? RULES[m.rule].rules : {}

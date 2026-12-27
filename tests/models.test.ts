@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { afterEach, expect, test, vi } from 'vitest'
-import { buildMech, SIDE_COLOR } from '../src/render/mech.ts'
+import { buildMech } from '../src/render/mech.ts'
+import { PAINTS } from '../src/render/paint.ts'
 import { isShared, UnitView } from '../src/render/unitView.ts'
 import { clearPartModels, loadPartModels, setPartModel } from '../src/render/models.ts'
 
@@ -76,12 +77,12 @@ test('team으로 시작하는 재질은 진영색이 되고 나머지는 제 색
   const g = block('Team_main', 0xffffff); g.add(...block().children)
   setPartModel('biped', g)
   for (const side of [0, 1] as const)
-    expect(colorsOf(buildMech({ leg: 'biped' }, side))).toEqual([SIDE_COLOR[side], RED])
+    expect(colorsOf(buildMech({ leg: 'biped' }, side))).toEqual([PAINTS[side].main, RED])
 })
 test('team으로 시작하는 그룹 안의 조각도 진영색이 된다', () => {
   const g = block('skin', 0xffffff); g.children[0].parent!.name = 'team'
   setPartModel('biped', new THREE.Group().add(g))
-  expect(colorsOf(buildMech({ leg: 'biped' }, 1))).toEqual([SIDE_COLOR[1]])
+  expect(colorsOf(buildMech({ leg: 'biped' }, 1))).toEqual([PAINTS[1].main])
 })
 test('재질이 같은 조각들은 자리를 지킨 채 한 메시로 합친다', () => {
   const g = block(), first = g.children[0] as THREE.Mesh
@@ -147,7 +148,7 @@ test('빛나는 team 재질은 진영색으로 빛난다', () => {
   src.emissive.set(0xffffff)
   setPartModel('biped', g)
   const [m] = custom(buildMech({ leg: 'biped' }, 1))
-  expect((m.material as THREE.MeshLambertMaterial).emissive.getHex()).toBe(SIDE_COLOR[1])
+  expect((m.material as THREE.MeshLambertMaterial).emissive.getHex()).toBe(PAINTS[1].main)
 })
 test('매끈한 금속 재질은 햇빛에 반짝인다', () => {
   const g = block(), src = (g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial
@@ -229,6 +230,6 @@ test('뒤집어 붙인 쪽도 면이 바깥을 본다', () => {
 })
 test('team 재질을 어둡게 칠하면 진영색도 그만큼 어두워진다', () => {
   setPartModel('biped', block('team', 0x808080))
-  const want = new THREE.Color(SIDE_COLOR[1]).multiply(new THREE.Color(0x808080)).getHex()
+  const want = new THREE.Color(PAINTS[1].main).multiply(new THREE.Color(0x808080)).getHex()
   expect(colorsOf(buildMech({ leg: 'biped' }, 1))).toEqual([want])
 })

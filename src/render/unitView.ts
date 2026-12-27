@@ -113,9 +113,12 @@ export class UnitView {
   /** 보통 유닛의 몇 배 크기인지. 버티기의 큰 유닛에 쓴다. */
   readonly size: number
 
-  constructor(readonly build: Build, readonly side: Side, pos: Vec, { size = 1, tail = false, heading = side === 0 ? Math.PI / 2 : -Math.PI / 2 } = {}) {
+  /** 색 번호(PAINTS) */
+  readonly tone: number
+  constructor(readonly build: Build, readonly side: Side, pos: Vec, { size = 1, tail = false, heading = side === 0 ? Math.PI / 2 : -Math.PI / 2, paint = side } = {}) {
+    this.tone = paint
     this.size = size
-    this.mech = buildMech(tail ? { leg: build.leg } : build, side)
+    this.mech = buildMech(tail ? { leg: build.leg } : build, paint)
     this.loose = tail
     if (tail) for (const p of this.mech.getObjectByName('lower')!.children) p.visible = p.name === 'tail'
     this.scale = SCALE * size * (build.body === 'sentry' ? TWIN : 1)

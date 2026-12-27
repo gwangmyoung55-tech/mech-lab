@@ -13,6 +13,8 @@ export type Enemy = Style & {
   name: string; intro: string; tip: string; deck: (Build | null)[]
   /** 어려움부터 쓰는 넓은 덱. 앞 칸은 기본 덱과 같다. */
   hard: { deck: (Build | null)[]; cycle: number[] }
+  /** 여럿이 싸우는 큰 맵에서만 다르게 하는 것 */
+  big?: Partial<Style>
   /** 공중전에서 쓰는 덱 */
   sky: { deck: Build[]; cycle: number[] }
 }
@@ -30,6 +32,7 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       null, null, null, null,
     ],
     cycle: [0, 0, 1], wave: 4, via: [{ x: 24, y: 2.5 }, { x: 24, y: 29.5 }],
+    big: { wave: 6 },
     hard: {
       deck: [
         { leg: 'dragonfly', body: 'herald', weapon: 'twin', support: 'saver' },
@@ -52,6 +55,7 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       null, null, null,
     ],
     cycle: [0, 1, 2], wave: 4,
+    big: { cycle: [0, 0, 1, 2] },
     hard: {
       deck: [
         { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'scope' },

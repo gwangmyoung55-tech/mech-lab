@@ -16,7 +16,7 @@ function web(): THREE.BufferGeometry {
 export class Trails {
   private readonly sets: { kind: Trail['kind']; side: Side; mesh: THREE.InstancedMesh }[]
   private readonly at = new THREE.Matrix4()
-  constructor(scene: THREE.Scene, private readonly me: Side) {
+  constructor(scene: THREE.Scene, private readonly me: Side, /** 그 지휘관이 우리 편인지 */ private readonly friend = (from: number): boolean => from === me) {
     const shapes = { web: web(), slime: new THREE.CircleGeometry(TRAITS.slimeReach * 0.72, 12).rotateX(-Math.PI / 2) }
     this.sets = (['slime', 'web'] as const).flatMap(kind => ([0, 1] as const).map(side => {
       const mesh = new THREE.InstancedMesh(shapes[kind], new THREE.MeshBasicMaterial({ color: side === me ? 0x8fd0ff : 0xff8f70, transparent: true, opacity: kind === 'web' ? 0.75 : 0.16, depthWrite: false }), MOST)
@@ -30,7 +30,7 @@ export class Trails {
       const full = kind === 'web' ? TRAITS.webTime : TRAITS.slimeTime
       let n = 0
       for (const t of trails) {
-        if (t.kind !== kind || t.from !== side || n >= MOST || (side !== this.me && !see(t.pos))) continue
+        if (t.kind !== kind || this.friend(t.from) !== (side === this.me) || n >= MOST || (side !== this.me && !see(t.pos))) continue
         const left = t.until - time, k = Math.max(0.01, Math.min(1, left / 0.6, (full - left) / 0.2 + 0.2))
         mesh.setMatrixAt(n++, this.at.makeRotationY(t.pos.x * 7 + t.pos.y * 3).scale(new THREE.Vector3(k, 1, k)).setPosition(t.pos.x, kind === 'web' ? 0.06 : 0.045, t.pos.y))
       }

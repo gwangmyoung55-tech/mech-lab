@@ -1,4 +1,5 @@
-import { RULES, type Match } from '../data/modes.ts'
+import { ENEMIES } from '../data/enemies.ts'
+import { isBig, RULES, seatsOf, type Match } from '../data/modes.ts'
 import { partName } from '../data/parts.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 
@@ -21,3 +22,9 @@ export function matchProblem(deck: (Build | null)[], m: Match): string | null {
   return usable.some(s => s.hitsGround) ? null : `지상을 쏘는 ${sky ? '공중 ' : ''}유닛이 있어야 상대 기지를 부술 수 있어요.`
 }
 export const buildName = (b: Build): string => `${partName(b.leg)} ${partName(b.body)}`
+
+/** 지휘관마다 부르는 이름. 같은 성격이 둘이면 번호를 붙인다. */
+export function callNames(m: Match): string[] {
+  const seats = isBig(m.mode) ? seatsOf(m) : [m.enemy]
+  return ['나', ...seats.map((id, i) => ENEMIES[id].name + (seats.filter(x => x === id).length > 1 ? ` ${seats.slice(0, i + 1).filter(x => x === id).length}` : ''))]
+}

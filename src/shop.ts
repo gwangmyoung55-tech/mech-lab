@@ -9,6 +9,10 @@ export const PAY = {
   win: { easy: 60, normal: 100, hard: 150, nightmare: 200 } satisfies Record<LevelId, number>,
   wave: { easy: 9, normal: 15, hard: 22.5, nightmare: 30 } satisfies Record<LevelId, number>,
   first: 100, lose: 20,
+  /** 여럿이 싸우는 전투는 길어서 이긴 몫에 이만큼 곱한다 */
+  big: 1.5,
+  /** 각개전투에서 1등 몫에 곱하는 비율. 인원마다 2등부터 차례로 */
+  place: { 4: [0.5], 6: [0.5, 0.25] } as Record<number, number[]>,
   /** 이만큼(초) 싸워야 져도 받는다 */
   loseAfter: 120,
 }

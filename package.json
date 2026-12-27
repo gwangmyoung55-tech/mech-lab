@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "balance": "node scripts/balance.ts",
+    "balance:big": "node scripts/balance-big.ts",
     "models": "node scripts/scifi-models.mjs",
     "e2e": "node e2e/smoke.mjs"
   },

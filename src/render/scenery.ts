@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { GameMap } from '../data/map.ts'
-import type { Side } from '../sim/world.ts'
-import { SIDE_COLOR } from './mech.ts'
+import type { GameMap, MapId } from '../data/map.ts'
+import { PAINTS } from './paint.ts'
 
 /** 전장과 조립실의 배경. 파랑과 빨강은 진영을 나타내므로 배경에는 쓰지 않는다. */
 const FRAME = 0x1b2127, ARMOR = 0x47525c, PANEL = 0x5f6b76, STEEL = 0x333d46, LAMP = 0xffd9a0
@@ -31,11 +30,18 @@ const oct = (r0: number, r1: number, h: number, n = 8) => new THREE.CylinderGeom
 /** 늘 같은 무늬가 나오는 난수 */
 const random = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647
 
-const LANES = [[[4, 16], [12, 8.5], [15, 5], [33, 5], [38, 11], [44, 16]], [[4, 16], [44, 16]], [[4, 16], [10, 21], [15, 27], [33, 27], [36, 23.5], [44, 16]]]
+/** 바닥에 그리는 길 */
+const LANES: Record<MapId, number[][][]> = {
+  canyon: [[[4, 16], [12, 8.5], [15, 5], [33, 5], [38, 11], [44, 16]], [[4, 16], [44, 16]], [[4, 16], [10, 21], [15, 27], [33, 27], [36, 23.5], [44, 16]]],
+  // 변마다 바위 바깥 길과 구멍을 따라 도는 길. 90도씩 돌려 네 번 그린다.
+  pit: [0, 1, 2, 3].flatMap(t => [[[10, 10], [24, 8.5], [48, 8.5], [62, 10]], [[10, 10], [15.5, 14.5], [24, 17.5], [48, 17.5], [56.5, 14.5], [62, 10]]].map(p => p.map(([x, y]) => { for (let i = 0; i < t; i++) [x, y] = [72 - y, x]; return [x, y] }))),
+}
+/** 뚫린 구멍의 칸인지 */
+export const hollow = (map: GameMap, x: number, y: number): boolean => map.pits.some(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1)
 
-/** 금속판을 이어 붙인 바닥과 세 갈래 길 */
+/** 금속판을 이어 붙인 바닥과 길. 구멍은 투명하게 비운다. */
 export function paintGround(c: HTMLCanvasElement, map: GameMap): void {
-  const k = 32, W = map.width * k, H = map.height * k, rnd = random(7)
+  const k = 32, W = map.width * k, H = map.height * k, rnd = random(7), lanes = LANES[map.id]
   c.width = W; c.height = H
   const g = c.getContext('2d')!
   g.fillStyle = '#5c666f'; g.fillRect(0, 0, W, H)
@@ -49,11 +55,11 @@ export function paintGround(c: HTMLCanvasElement, map: GameMap): void {
   tiles(k * 2, 0.26, 'rgba(14,20,26,.5)')
   const path = (pts: number[][]) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k))); g.stroke() }
   g.lineCap = g.lineJoin = 'round'
-  for (const [w, style] of [[80, 'rgba(20,27,33,.8)'], [75, '#737e88']] as const) { g.lineWidth = w; g.strokeStyle = style; LANES.forEach(path) }
+  for (const [w, style] of [[80, 'rgba(20,27,33,.8)'], [75, '#737e88']] as const) { g.lineWidth = w; g.strokeStyle = style; lanes.forEach(path) }
   // 길 양쪽의 유도등
-  g.setLineDash([5, 59]); g.lineCap = 'butt'; g.lineWidth = 62; g.strokeStyle = 'rgba(255,217,160,.75)'; LANES.forEach(path); g.setLineDash([])
-  g.lineWidth = 54; g.strokeStyle = '#737e88'; LANES.forEach(path)
-  g.globalAlpha = 0.35; g.lineWidth = 2; g.strokeStyle = '#1b2127'; LANES.forEach(path); g.globalAlpha = 1
+  g.setLineDash([5, 59]); g.lineCap = 'butt'; g.lineWidth = 62; g.strokeStyle = 'rgba(255,217,160,.75)'; lanes.forEach(path); g.setLineDash([])
+  g.lineWidth = 54; g.strokeStyle = '#737e88'; lanes.forEach(path)
+  g.globalAlpha = 0.35; g.lineWidth = 2; g.strokeStyle = '#1b2127'; lanes.forEach(path); g.globalAlpha = 1
   // 배기구, 점검구, 그을음
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(rnd() * map.width) * k + 7, y = Math.floor(rnd() * map.height) * k + 7
@@ -66,6 +72,40 @@ export function paintGround(c: HTMLCanvasElement, map: GameMap): void {
     s.addColorStop(0, 'rgba(10,14,18,.2)'); s.addColorStop(1, 'rgba(10,14,18,0)')
     g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2)
   }
+  for (const [x0, y0, x1, y1] of map.pits) { // 구멍 둘레의 노랑·검정 빗금
+    const m = 0.55 * k, x = x0 * k, y = y0 * k, w = (x1 - x0) * k, h = (y1 - y0) * k
+    g.save(); g.beginPath(); g.rect(x - m, y - m, w + m * 2, h + m * 2); g.clip()
+    g.fillStyle = '#20262c'; g.fillRect(x - m, y - m, w + m * 2, h + m * 2)
+    g.strokeStyle = '#c9912f'; g.lineWidth = 9
+    for (let a = -h - m; a < w + m; a += 26) { g.beginPath(); g.moveTo(x + a, y + h + m); g.lineTo(x + a + h + m * 2, y - m); g.stroke() }
+    g.restore(); g.clearRect(x, y, w, h)
+  }
+}
+
+/** 구멍 아래로 이어지는 수직갱. 내려갈수록 어두워지고 바닥에서 불빛이 비친다. */
+export function shaft(map: GameMap): THREE.Group {
+  const group = new THREE.Group(), DEPTH = 15, solid: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = []
+  for (const [x0, y0, x1, y1] of map.pits) {
+    const w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
+    for (let i = 0; i < 4; i++) {
+      const across = i % 2 ? h : w, away = (i % 2 ? w : h) / 2, turn = (i * Math.PI) / 2, sx = Math.sin(turn), sz = Math.cos(turn), rot: Vec3 = [0, turn, 0]
+      const at = (d: number, y: number): Vec3 => [cx + sx * d, y, cy + sz * d]
+      // 벽판. 깊을수록 어두운 네 단
+      ;[0x49545e, 0x323b44, 0x1e252c, 0x10151a].forEach((c, j) => solid.push(tinted(new THREE.BoxGeometry(across + 1, DEPTH / 4 - 0.12, 0.4), c, at(away + 0.2 + j * 0.02, -(j + 0.5) * DEPTH / 4), rot)))
+      ;[0.35, DEPTH / 4, DEPTH / 2].forEach((y, j) => solid.push(tinted(new THREE.BoxGeometry(across - j * 0.4, 0.34, 0.5 + j * 0.25), [0x2a3138, 0x232a31, 0x171c21][j], at(away - 0.2, -y), rot)))
+      for (let a = -across / 2 + 2; a < across / 2; a += 4) {
+        solid.push(tinted(new THREE.CylinderGeometry(0.16, 0.16, DEPTH, 6), 0x1b2127, [cx + sx * (away - 0.15) + sz * a, -DEPTH / 2, cy + sz * (away - 0.15) - sx * a]))
+        light.push(tinted(new THREE.BoxGeometry(0.9, 0.08, 0.06), 0xd9a24a, [cx + sx * (away - 0.48) + sz * (a + 2), -0.42, cy + sz * (away - 0.48) - sx * (a + 2)], rot))
+        light.push(tinted(new THREE.BoxGeometry(0.5, 0.07, 0.06), 0x6d4a1c, [cx + sx * (away - 0.6) + sz * (a + 2), -DEPTH / 2, cy + sz * (away - 0.6) - sx * (a + 2)], rot))
+      }
+    }
+    solid.push(tinted(new THREE.BoxGeometry(w, 0.2, h), 0x0a0d10, [cx, -DEPTH, cy]))
+    const r = Math.min(w, h) / 2
+    for (const [q, c] of [[0.82, 0x5a3512], [0.5, 0x8a531c], [0.2, 0xd98a35]] as const) light.push(tinted(new THREE.RingGeometry(r * q - 0.35, r * q, 48).rotateX(-Math.PI / 2), c, [cx, -DEPTH + 0.15, cy]))
+    for (let i = 0; i < 6; i++) solid.push(tinted(new THREE.BoxGeometry(r * 1.7, 0.5, 0.7), 0x151a1f, [cx, -DEPTH + 0.5, cy], [0, (i * Math.PI) / 6, 0]))
+  }
+  group.add(new THREE.Mesh(mergeGeometries(solid), metal()), new THREE.Mesh(mergeGeometries(light), glowing()))
+  return group
 }
 
 /** 막힌 칸에 서는 산업 구조물. 두 칸씩 높이를 맞춰 큰 건물처럼 보이게 한다. */
@@ -93,9 +133,9 @@ export function blocks(cells: [number, number][], map: GameMap): THREE.Group {
   return group
 }
 
-/** 진영의 기지. 가운데가 원점, 문은 상대 쪽(+x 또는 -x)을 본다. */
-export function baseModel(side: Side): THREE.Group {
-  const team = SIDE_COLOR[side], solid: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = [], P = Math.PI
+/** 진영의 기지. 가운데가 원점, 문은 +x를 본다. */
+export function baseModel(paint: number): THREE.Group {
+  const team = PAINTS[paint].main, solid: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = [], P = Math.PI
   const s = (g: THREE.BufferGeometry, c: number, at?: Vec3, rot?: Vec3) => solid.push(tinted(g, c, at, rot)), l = (g: THREE.BufferGeometry, at?: Vec3, rot?: Vec3, c: number = team) => light.push(tinted(g, c, at, rot))
   s(oct(1.95, 2.15, 0.3), FRAME, [0, 0.15, 0]); l(oct(1.965, 1.965, 0.04), [0, 0.31, 0]); s(oct(1.8, 1.92, 0.12), STEEL, [0, 0.36, 0])
   s(oct(1.3, 1.6, 0.85), ARMOR, [0, 0.84, 0]); s(oct(1.36, 1.36, 0.1), FRAME, [0, 1.3, 0]); s(oct(1.0, 1.25, 0.28), PANEL, [0, 1.48, 0])
@@ -112,7 +152,7 @@ export function baseModel(side: Side): THREE.Group {
   for (let i = 0; i < 6; i++) { const a = i * P / 3; s(new THREE.BoxGeometry(0.16, 0.7, 0.14), FRAME, [Math.sin(a) * 0.54, 1.92, Math.cos(a) * 0.54], [0, a, 0]) }
   s(oct(0.42, 0.72, 0.2), ARMOR, [0, 2.32, 0]); s(oct(0.3, 0.4, 0.14), team, [0, 2.48, 0]); s(new THREE.CylinderGeometry(0.05, 0.12, 0.3, 6), STEEL, [0, 2.68, 0])
   // 격납고 문
-  const d = side === 0 ? 1 : -1
+  const d = 1
   s(new THREE.BoxGeometry(0.5, 0.95, 1.25), STEEL, [d * 1.42, 0.8, 0]); s(new THREE.BoxGeometry(0.05, 0.72, 0.9), FRAME, [d * 1.68, 0.74, 0])
   for (const y of [0.52, 0.7, 0.88]) s(new THREE.BoxGeometry(0.03, 0.04, 0.84), PANEL, [d * 1.71, y, 0])
   for (const z of [1, -1]) { l(new THREE.BoxGeometry(0.04, 0.78, 0.05), [d * 1.7, 0.74, z * 0.52]); l(new THREE.BoxGeometry(0.42, 0.02, 0.05), [d * 1.82, 0.43, z * 0.4], undefined, LAMP) }
