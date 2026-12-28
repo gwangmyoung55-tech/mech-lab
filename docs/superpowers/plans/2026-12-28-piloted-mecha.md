@@ -25,12 +25,12 @@
 ### Task 1: 견본 3기
 **Files:** `scripts/scifi-models.mjs`, `src/render/mech.ts`, `src/models/{biped,sentry,porter,watchtower,rapid,twin,sniper}.glb`, `tests/models.test.ts`, `tests/piloted.test.ts`
 **Produces:** 팔형 `head(root, x, y, z, k, style)`(style은 몸통 id), `upperArm`, `forearm`, `ribs`, `belly`, `hatch`, `cockpit` / 블렌더 `Part.hull`, `slab`, `box`, `cyl`, `bar`
-- [ ] 총구가 총 모델 끝에 있는지 보는 테스트를 쓰고 실패를 확인
-- [ ] 모델과 붙는 자리를 바꾸고 전체 테스트 통과
-- [ ] 전후 비교 그림, 위에서 본 양 진영 그림
-- [ ] **사용자 확인. 여기서 멈춘다**
+- [x] 총구가 총 모델 끝에 있는지 보는 테스트를 쓰고 실패를 확인
+- [x] 모델과 붙는 자리를 바꾸고 전체 테스트 통과
+- [x] 전후 비교 그림, 위에서 본 양 진영 그림
+- [x] **사용자 확인. 여기서 멈춘다**
 
-Task 2부터는 블렌더(`scripts/blender/`, `pip install bpy`)로 만들었고, 예전 `scripts/scifi-models.mjs`는 지웠다. 방패·싸움꾼·자라·고슴도치 머리는 `scifi-models.mjs`의 `head`를 바탕으로 옮긴다.
+Task 2부터는 블렌더(`scripts/blender/`, `pip install bpy`)로 만들었고, 예전 `scripts/scifi-models.mjs`는 지웠다. 만드는 코드는 `arm` `shoulder` `tower` `legs` `support`로 나뉜다.
 
 ### Task 2: 팔형 몸통과 무기
 몸통 shield brawler turtle urchin, 무기 drill shotgun lance flame hammer. 몸통은 `head`의 제 style을, 무기는 `upperArm`과 `forearm`을 쓴다.
@@ -39,7 +39,7 @@ Task 2부터는 블렌더(`scripts/blender/`, `pip install bpy`)로 만들었고
 ### Task 4: 탑형 몸통과 무기
 몸통 granary jar junker hive, 무기 mortar burst frost siege aegis. 머리와 팔 없이 포를 겹장갑이 받친다. 몸통마다 장갑의 모양을 달리하고 창은 두지 않는다.
 ### Task 5: 다리와 보조 부품
-다리 13종은 구조를 지키고 색과 허리 이음만 맞춘다. 보조 10종은 조종석과 머리를 피해 붙인다.
+다리 13종은 움직이는 축을 지키고 모양을 새로 만든다. 날렵한 다리와 묵직한 다리를 나눈다. 보조 10종은 머리를 피해 붙인다.
 ### Task 6: 점검
 모든 조합의 키 0.8–2.5, 유닛 40기 전투의 프레임 시간을 바꾸기 전과 비교, `npm run build`, `npm run e2e -- --trace off`.
 
