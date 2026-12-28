@@ -208,7 +208,7 @@ const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => 
   }),
 }
 const MORE_WEAPONS: Record<string, (look: Look) => WeaponShape> = {
-  beam: s => shoulders(s, 0.04, 0.14, () => [box(0.15, 0.15, 0.32, 0, 0, -0.08, s.dark)], () => [cyl(0.05, 0.07, 0.26, 0, 0, 0.2, PALE, FWD), ball(0.055, 0, 0, 0.36, HOT)], 0.48),
+  beam: s => shoulders(s, 0.04, 0.14, () => [box(0.15, 0.15, 0.32, 0, 0, -0.08, s.dark)], () => [cyl(0.05, 0.07, 0.26, 0, 0, 0.2, PALE, FWD), ball(0.055, 0, 0, 0.36, HOT)], 0.54),
   rockets: s => shoulders(s, 0.07, 0.17, () => [box(0.06, 0.16, 0.1, 0, -0.1, 0, s.dark)], () => [cyl(0.14, 0.14, 0.34, 0, 0, 0, s.main, FWD, 9), ...[0, 1, 2].map(a => cyl(0, 0.045, 0.16, Math.sin(a * 2.1) * 0.066, Math.cos(a * 2.1) * 0.066, 0.24, PALE, FWD, 6))], 0.3),
   siege: ({ h, main, dark }) => ({
     fixed: [cyl(0.2, 0.23, 0.12, 0, h + 0.05, 0, dark)],

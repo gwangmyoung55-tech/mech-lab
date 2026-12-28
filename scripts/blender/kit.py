@@ -12,7 +12,7 @@ OUT = Path(__file__).resolve().parents[2] / 'src/models'
 MATS = {
     'team': (0xd0d0d0, 1, .5, 0), 'team_glow': (0xffffff, 0, 1, 0xffffff), 'armor': (0x56616c, 1, .5, 0), 'dark': (0x2b323a, 1, .5, 0),
     'frame': (0x15191d, 1, .5, 0), 'steel': (0x7b8791, 1, .5, 0), 'shell': (0xe4e7ea, 1, .5, 0), 'gold': (0xe2ab3c, 1, .5, 0),
-    'visor': (0x9ff4ff, 0, 1, 0x35c8e0), 'amber': (0xffb066, 0, 1, 0xd9641e),
+    'visor': (0x9ff4ff, 0, 1, 0x35c8e0), 'amber': (0xffb066, 0, 1, 0xd9641e), 'lime': (0xc8ffd8, 0, 1, 0x35b868),
 }
 NAMES = list(MATS)
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
