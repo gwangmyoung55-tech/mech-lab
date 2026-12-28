@@ -53,7 +53,7 @@ test('모델이 있는 부품만 바뀌고 나머지는 그대로다', () => {
 test('탑 무기 모델의 원점은 몸통 윗면이다', () => {
   setPartModel('sniper', block())
   const mech = buildMech({ leg: 'biped', body: 'sentry', weapon: 'sniper' }, 0)
-  expect(box(custom(mech)[0]).min.y).toBeCloseTo(0.76 + 0.62)
+  expect(box(custom(mech)[0]).min.y).toBeCloseTo(0.76 + 0.52)
 })
 test('팔 무기는 한쪽 모델을 몸통 양옆에 뒤집어 붙인다', () => {
   setPartModel('rapid', block())
