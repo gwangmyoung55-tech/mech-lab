@@ -4,8 +4,12 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { buildMech } from '../src/render/mech.ts'
 import { clearPartModels, loadPartModels } from '../src/render/models.ts'
 
-/** 사람이 타는 기체로 다시 만든 견본 */
-const SAMPLES = [['sentry', 'rapid'], ['porter', 'twin'], ['watchtower', 'sniper']]
+/** 새로 만든 기체. 총구가 모델과 어긋나면 총알이 허공에서 나간다 */
+const SAMPLES = [
+  ['sentry', 'rapid'], ['shield', 'shotgun'], ['brawler', 'hammer'], ['turtle', 'flame'], ['urchin', 'lance'], ['sentry', 'drill'],
+  ['porter', 'twin'],
+  ['watchtower', 'sniper'],
+]
 const url = (id: string) => `data:model/gltf-binary;base64,${readFileSync(new URL(`../src/models/${id}.glb`, import.meta.url)).toString('base64')}`
 
 beforeAll(async () => { expect(await loadPartModels(Object.fromEntries(['biped', ...SAMPLES.flat()].map(id => [`./models/${id}.glb`, url(id)])))).toEqual([]) })
