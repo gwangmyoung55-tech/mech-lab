@@ -3,9 +3,8 @@
 이 폴더에 `부품id.glb`를 넣으면 그 부품만 직접 만든 모델로 바뀝니다. 파일을 지우면 원래 모양으로 돌아갑니다.
 파일이 깨졌거나 이름이 틀리면 기본 모양으로 보이고, 브라우저 콘솔(F12)에 이유가 나옵니다.
 
-지금은 부품 49개 모두 SF 스타일 모델이 들어 있습니다. Blender에서 고친 뒤 같은 이름으로 덮어쓰면 원점과 크기를 그대로 쓸 수 있습니다.
-이 모델들은 `npm run models -- mortar`(하나) 또는 `npm run models -- all`(전부)로 다시 만들 수 있지만, 직접 고친 파일을 덮어쓰니 주의하세요.
-보초, 장사, 망루, 속사포, 두발이, 쌍발포, 저격포(`sentry` `porter` `watchtower` `rapid` `biped` `twin` `sniper`)는 블렌더로 만든 것입니다. `pip install bpy` 뒤 `python scripts/blender/mechs.py sentry`로 다시 만들고, `npm run models`로는 만들지 마세요(예전 모양으로 덮어씁니다).
+부품 49개는 모두 블렌더로 만들었습니다. 만드는 코드는 `scripts/blender/`에 있습니다(`arm` 팔형, `shoulder` 어깨형, `tower` 탑형, `legs` 다리, `support` 보조, `kit` 도구).
+`pip install bpy` 뒤 `npm run models -- mortar`(적은 부품만) 또는 `npm run models`(전부)로 다시 만듭니다. 직접 고친 파일을 덮어쓰니 주의하세요.
 
 ## 파일 이름
 

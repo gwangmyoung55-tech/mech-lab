@@ -323,7 +323,7 @@ export function buildMech(b: Partial<Build>, paint: number): THREE.Group {
     const up = group('upper', 0.35)
     add(up, 'torso', [0, 0, 0], 'drone', () => [
       ball(0.15, 0, 0, -0.02, main), cyl(0.155, 0.155, 0.05, 0, 0, -0.07, BRASS, FWD, 8), cyl(0.02, 0.09, 0.14, 0, -0.01, -0.2, dark, [-H, 0, 0], 6),
-      box(0.17, 0.05, 0.07, 0, 0.04, 0.1, GLASS), cyl(0.022, 0.026, 0.2, 0, -0.08, 0.14, STEEL, FWD, 6), cyl(0.018, 0.018, 0.12, 0, 0.17, -0.02, STEEL, undefined, 5),
+      box(0.17, 0.05, 0.07, 0, 0.04, 0.1, main), cyl(0.022, 0.026, 0.2, 0, -0.08, 0.14, STEEL, FWD, 6), cyl(0.018, 0.018, 0.12, 0, 0.17, -0.02, STEEL, undefined, 5),
       ...both(s => [box(0.12, 0.03, 0.05, s * 0.18, 0, -0.02, dark), cyl(0.05, 0.05, 0.05, s * 0.25, 0, -0.02, STEEL, undefined, 6)]),
     ])
     add(up, 'rotor', [0, 0.23, -0.02], 'drone', () => [box(0.56, 0.012, 0.03, 0, 0.23, -0.02, STEEL), box(0.03, 0.012, 0.56, 0, 0.23, -0.02, STEEL)])
