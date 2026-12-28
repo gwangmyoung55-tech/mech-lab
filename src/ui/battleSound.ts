@@ -23,6 +23,7 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
     else if (e.t === 'fire') at('burn', e.pos, false)
     else if (e.t === 'fall') at('blast-big', e.at, true)
     else if (e.t === 'signal') { if (e.side === me) sound.play('signal') }
+    else if (e.t === 'plant') { if (e.side === me) sound.play('capture'); else if (e.was === me) sound.play('lost') }
     else if (e.t === 'reply') continue
     else if (e.side === me && e.skill !== 'root' && e.skill !== 'recall') sound.play(`skill-${e.skill}`)
     else at(`skill-${e.skill}`, e.at, e.side === me)

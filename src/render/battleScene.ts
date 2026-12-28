@@ -4,11 +4,12 @@ import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import { explodes, steady, heatOf } from '../sim/combat.ts'
 import { reach } from '../sim/legs.ts'
+import { HOLD_TIME, PLANT_RADIUS } from '../sim/power.ts'
 import { isVisible, secret, spotted } from '../sim/vision.ts'
 import { BASE_RADIUS, baseOwner, baseSight, hasBase, sideOf, type Aim, type Side, type SimEvent, type Unit, type Vec, type Who, type World } from '../sim/world.ts'
 import { Effects } from './effects.ts'
 import { PAINTS, paintsOf } from './paint.ts'
-import { baseModel, blocks, hollow, paintGround, shaft } from './scenery.ts'
+import { baseModel, blocks, hollow, paintGround, plantModel, shaft } from './scenery.ts'
 import { Trails } from './trails.ts'
 import { AIR_Y, isShared, releaseUnits, UnitView } from './unitView.ts'
 
@@ -17,6 +18,10 @@ type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number; mark: THREE.Mesh
 const HEAVY = 400
 export type ScreenPoint = { x: number; y: number; behind: boolean }
 
+/** 이보다 유닛이 많으면 그림자를 덜 자주 그린다. */
+const CROWD = 50
+/** 주인 없는 발전소의 빛 */
+const DARK = new THREE.Color(0x8d99a3)
 const ringGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2)
 /** 전령의 표식과 곳간의 광선. 모양과 재질은 모든 유닛이 함께 쓴다. */
 /** 네 토막으로 끊긴 북소리 표시 */
@@ -48,6 +53,8 @@ export class BattleScene {
   private dropping: { id: number; unit: UnitView; at: number; spin: number }[] = []
   private fallen: { who: number; at: number; bursts: number }[] = []
   private fullHp: number[]
+  private odd = false
+  private plants: { glow: THREE.MeshBasicMaterial; edge: THREE.MeshBasicMaterial; fill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }[] = []
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches
   private fog: CanvasRenderingContext2D
   private fogTexture: THREE.CanvasTexture
@@ -107,6 +114,12 @@ export class BattleScene {
     const rocks: [number, number][] = []
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (blocked[y * W + x] && !inBase(x, y) && !hollow(this.w.map, x, y)) rocks.push([x, y])
     this.scene.add(blocks(rocks, this.w.map))
+    for (const p of this.w.plants) {
+      const { root, glow } = plantModel(), edge = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false })
+      const ring = new THREE.Mesh(new THREE.RingGeometry(PLANT_RADIUS - 0.12, PLANT_RADIUS, 64).rotateX(-Math.PI / 2), edge), fill = new THREE.Mesh(new THREE.CircleGeometry(PLANT_RADIUS - 0.12, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, depthWrite: false }))
+      ring.position.y = 0.04; fill.position.y = 0.035; ring.renderOrder = fill.renderOrder = 2; root.add(ring, fill)
+      root.position.set(p.at.x, 0, p.at.y); this.scene.add(root); this.plants.push({ glow, edge, fill })
+    }
     for (const { b, who } of homes) {
       const base = baseModel(this.paints[who]); base.rotation.y = Math.atan2(-b.face.y, b.face.x); base.position.set(b.x, 0, b.y)
       this.scene.add(base); this.bases.push(base)
@@ -192,12 +205,22 @@ export class BattleScene {
       this.fx.scrap(new THREE.Vector3(e.from.x, 0.5, e.from.y), () => this.bodyOf(e.id, e.pos, !!unit?.air))
     }
     else if (e.t === 'fall') this.fallen.push({ who: e.who, at: this.clock, bursts: 0 })
+    else if (e.t === 'plant') { if (e.side !== null) this.fx.pulse(new THREE.Vector3(e.at.x, 0.12, e.at.y), PLANT_RADIUS, new THREE.Color(this.sideTone(e.side)).getHex(), 1) }
     else if (e.t === 'signal') { if (e.side === this.side) this.fx.pulse(new THREE.Vector3(e.at.x, 0.12, e.at.y), 4, e.kind === 'attack' ? 0xff8a5c : 0x7fd8ff, 1.4) }
     else if (e.t === 'skill') {
       if (e.side !== this.side && !this.see(e.at)) return
       const color = { charge: 0xe0a32e, refund: 0xe0a32e, recall: 0x7fc4ff, root: 0xb18cff }[e.skill]
       this.fx.pulse(new THREE.Vector3(e.at.x, 0.12, e.at.y), e.skill === 'charge' ? 3 : e.skill === 'refund' ? 1.2 : 4, color, 0.8)
     }
+  }
+  /** 발전소와 미니맵에 쓰는 편의 색. 팀이면 첫 지휘관의 색 */
+  sideTone(side: Side): string { return PAINTS[this.paints[this.w.players.findIndex(p => p.side === side)]].ui }
+  private lightPlants(): void {
+    this.w.plants.forEach((p, i) => {
+      const { glow, edge, fill } = this.plants[i], k = p.by === null ? 0 : Math.min(1, p.held / HOLD_TIME)
+      if (p.side === null) { glow.color.copy(DARK); edge.color.copy(DARK) } else { glow.color.set(this.sideTone(p.side)); edge.color.set(this.sideTone(p.side)) }
+      fill.visible = k > 0; if (p.by !== null) { fill.scale.setScalar(Math.max(0.01, k)); fill.material.color.set(this.sideTone(p.by)) }
+    })
   }
   /** 그 유닛의 색. 이미 사라졌으면 그 편의 색 */
   private tint(id: number, side: Side): number {
@@ -357,6 +380,7 @@ export class BattleScene {
       this.sun.position.set(x - 10, 34, z + 14); this.sun.target.position.set(x, 0, z)
     }
     if (this.clock - this.fogAt > 0.1) { this.fogAt = this.clock; this.drawFog() }
+    if (this.plants.length) this.lightPlants()
     for (const u of this.w.units) {
       const v = this.views.get(u.id)
       if (!v) continue
@@ -382,6 +406,10 @@ export class BattleScene {
       this.camera.position.x += Math.sin(this.clock * 71) * k; this.camera.position.y += Math.sin(this.clock * 93) * k
       this.camera.updateMatrixWorld()
     }
+    // 유닛이 아주 많으면 그림자는 한 장 걸러 새로 그린다. 그리는 일의 절반이 그림자다.
+    const { shadowMap } = this.renderer
+    shadowMap.autoUpdate = this.w.units.length < CROWD
+    if (!shadowMap.autoUpdate) shadowMap.needsUpdate = (this.odd = !this.odd)
     this.renderer.render(this.scene, this.camera)
   }
 

@@ -237,6 +237,33 @@ const flows = {
     assert.match(await page.textContent('.result'), /4등으로 끝났어요/)
     assert.deepEqual(errors, [])
   },
+  async '발전소: 차지하기 → 빼앗기기'(open) {
+    const { page, errors } = await open('?speed=4')
+    await page.click('[data-act=match]'); await page.click('[data-mode=team]'); await page.click('[data-map=front]')
+    assert.equal(await page.locator('[data-seat]').count(), 5); assert.equal(await page.locator('.mapcard').count(), 3); await page.screenshot({ path: 'shots/front-lab.png' })
+    assert.deepEqual(await page.evaluate(() => { const r = document.querySelector('.sheet.match').getBoundingClientRect(); return [...document.querySelectorAll('.sheet.match button, .seat')].filter(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > r.right).map(b => b.textContent) }), [])
+    await page.click('[data-act=done]'); await page.click('.start .go'); assert.match(await page.textContent('.veil'), /발전소에 지상 유닛을 5초/); await page.click('[data-act=resume]')
+    assert.equal(await page.locator('.cmd').count(), 6); assert.equal(await page.locator('[data-plant]').count(), 3)
+    await page.keyboard.press('Digit1'); await until(page, 'w => w.units.some(u => u.owner === 0)')
+    await page.click('[data-plant="1"]'); await until(page, '(w, s) => Math.abs(s.focus.x - 52) < 2')
+    await sim(page, 'w => { const u = w.units.find(u => u.owner === 0); u.hp = 1e6; u.pos = { x: 50, y: 28 }; u.path = []; u.order = { t: "hold" } }')
+    await page.waitForFunction(() => [...document.querySelectorAll('.news')].some(x => /가운데 발전소를 차지했어요/.test(x.textContent)), null, { timeout: 20000 })
+    await page.screenshot({ path: 'shots/front.png' }); assert.equal(await page.evaluate(() => document.querySelector('.feed').getBoundingClientRect().right <= document.querySelector('.top').getBoundingClientRect().left), true)
+    await sim(page, 'w => { const u = w.units.find(u => u.owner === 0); u.owner = 3; u.side = 1 }')
+    await page.waitForFunction(() => [...document.querySelectorAll('.news')].some(x => /가운데 발전소를 상대 팀에게 빼앗겼어요/.test(x.textContent)), null, { timeout: 20000 })
+    assert.deepEqual(errors, [])
+  },
+  async '여섯이 싸우는 각개전투'(open) {
+    const { page, errors } = await open('?speed=8')
+    await page.click('[data-act=match]'); await page.click('[data-mode=ffa]'); await page.click('[data-map=factory]'); assert.equal(await page.locator('[data-seat]').count(), 5); await page.screenshot({ path: 'shots/six-lab.png' })
+    await page.click('[data-act=done]'); await page.screenshot({ path: 'shots/six-home.png' }); await page.click('.start .go'); await page.click('[data-act=resume]'); assert.equal(await page.locator('.cmd').count(), 6)
+    await until(page, 'w => w.time > 60'); await page.click('[data-plant="0"]'); await page.waitForTimeout(300)
+    await sim(page, '(w, s) => { s.all = true; s.distance = 34; w.players[0].baseHp = 1e6 }'); await until(page, 'w => w.time > 100'); await page.screenshot({ path: 'shots/six.png' })
+    await sim(page, 'w => { w.players[0].baseHp = 0; w.fires.push({ until: w.time + 1, from: 2, slot: 0, pos: { ...w.map.bases[0] } }) }')
+    await page.waitForFunction(() => /[1-6]등으로 끝났어요/.test(document.querySelector('.veil')?.textContent ?? ''), null, { timeout: 20000 }); await page.click('.veil [data-act=quit]')
+    await page.waitForSelector('.result'); assert.equal(await page.locator('.crewlist .row').count(), 6); await page.screenshot({ path: 'shots/six-result.png' })
+    assert.deepEqual(errors, [])
+  },
   async '잘못된 조작에 안내'(open) {
     const { page, errors } = await open()
     await page.click('.start .go'); await page.click('[data-act=resume]')

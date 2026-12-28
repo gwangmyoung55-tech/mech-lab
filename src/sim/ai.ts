@@ -5,6 +5,7 @@ import { commanded } from './bodies.ts'
 import { assemble, type UnitStats } from './assembly.ts'
 import { damage } from './damage.ts'
 import { costProblem, SKILLS } from './skills.ts'
+import { holds, onPlant } from './power.ts'
 import { SIGNALS, type Reply } from './signals.ts'
 import { visibleEnemies } from './vision.ts'
 import { BASE_ARMOR, BASE_HP, foeBases, hasBase, nearestFoeBase, SP_LIMIT, TICK, WATT_MAX, type Command, type Unit, type Vec, type Who, type World, seats } from './world.ts'
@@ -62,6 +63,13 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
   const helpAlly = (w: World, foes: Unit[]): Vec[] => {
     const at = w.players.findIndex((q, i) => i !== who && q.side === w.players[who].side && hasBase(w, i) && seats(foes.filter(f => gap(f.pos, w.map.bases[i]) < 12)) >= 2)
     return at < 0 ? [] : [{ x: w.map.bases[at].x + w.map.bases[at].face.x * 4, y: w.map.bases[at].y + w.map.bases[at].face.y * 4 }]
+  }
+
+  /** 세 번에 한 번은 우리 것이 아닌 가까운 발전소에 들러 간다. 차지할 지상 유닛이 있어야 한다. */
+  const seize = (w: World, us: Unit[]): Vec[] => {
+    const open = w.plants.filter(p => p.side !== w.players[who].side)
+    if (waves % 3 || !open.length || us.filter(holds).length < 2) return []
+    return [open.reduce((a, b) => (gap(b.at, us[0].pos) < gap(a.at, us[0].pos) ? b : a)).at]
   }
 
   return w => {
@@ -137,7 +145,7 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     if (threat) send(free.filter(u => u.order.t === 'idle'), threat.pos)
     // 첫 부대로 떠본 뒤, 범위 공격을 본 적이 없으면 더 크게 모아서 간다.
     else if (free.length && seats(free) >= (p.out ? 0 : push ? 2 : wave + (brain.smart && !wary && waves > 0 ? 3 : 0)) && w.time >= brain.marchFrom) {
-      const aim = pickBase(w), via = push ? [push.at] : w.map === MAP && style.via?.length ? [flip(style.via[waves % style.via.length])] : helpAlly(w, foes)
+      const aim = pickBase(w), help = helpAlly(w, foes), via = push ? [push.at] : w.map === MAP && style.via?.length ? [flip(style.via[waves % style.via.length])] : help.length ? help : seize(w, free)
       const route = [...via, w.map.bases[aim]]
       waves++
       wave = Math.min(w.rules.unitCap - 1, style.wave + Math.floor(w.rng() * 3) - 1)
@@ -155,7 +163,10 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     const leaving = new Set(w.map === MAP ? [] : out.flatMap(c => (c.t === 'order' ? c.units : [])))
     // 도착해서 할 일이 없어진 유닛은 다음 목적지로
     const stalled = mine.filter(u => marching.has(u.id) && u.order.t === 'idle' && !leaving.has(u.id))
+    // 발전소에 닿은 부대는 차지할 때까지 머문다.
+    const taking = w.plants.filter(p => p.side !== side && mine.some(u => holds(u) && onPlant(p, u.pos)))
     for (const u of stalled) {
+      if (taking.some(p => onPlant(p, u.pos))) continue
       const rest = marching.get(u.id)!, end = aims.has(u.id) ? w.map.bases[aims.get(u.id)!] : goal
       if (rest.length) { send([u], rest[0]); marching.set(u.id, rest.length > 1 ? rest.slice(1) : rest) }
       else if (gap(u.pos, end) > 4) send([u], end)

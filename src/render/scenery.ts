@@ -35,6 +35,11 @@ const LANES: Record<MapId, number[][][]> = {
   canyon: [[[4, 16], [12, 8.5], [15, 5], [33, 5], [38, 11], [44, 16]], [[4, 16], [44, 16]], [[4, 16], [10, 21], [15, 27], [33, 27], [36, 23.5], [44, 16]]],
   // 변마다 바위 바깥 길과 구멍을 따라 도는 길. 90도씩 돌려 네 번 그린다.
   pit: [0, 1, 2, 3].flatMap(t => [[[10, 10], [24, 8.5], [48, 8.5], [62, 10]], [[10, 10], [15.5, 14.5], [24, 17.5], [48, 17.5], [56.5, 14.5], [62, 10]]].map(p => p.map(([x, y]) => { for (let i = 0; i < t; i++) [x, y] = [72 - y, x]; return [x, y] }))),
+  front: [
+    [[24, 28], [80, 28]], [[24, 28], [31, 14], [38, 8], [66, 8], [73, 14], [80, 28]], [[24, 28], [31, 42], [38, 48], [66, 48], [73, 42], [80, 28]],
+    ...[[9, 12], [9, 44]].flatMap(([x, y]) => [[[x, y], [38, y < 28 ? 8 : 48]], [[104 - x, y], [66, y < 28 ? 8 : 48]]]),
+  ],
+  factory: [[26, 5], [8, 36], [26, 67], [62, 67], [80, 36], [62, 5]].map(p => [p, [44, 36]]),
 }
 /** 뚫린 구멍의 칸인지 */
 export const hollow = (map: GameMap, x: number, y: number): boolean => map.pits.some(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1)
@@ -167,6 +172,24 @@ export function baseModel(paint: number): THREE.Group {
     group.add(o)
   }
   return group
+}
+
+/** 발전소 탑. 빛나는 곳은 주인 색으로 바꿀 수 있게 따로 둔다. 가운데 기둥은 유닛이 지나가도 가리지 않게 가늘다. */
+export function plantModel(): { root: THREE.Group; glow: THREE.MeshBasicMaterial } {
+  const solid: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = [], P = Math.PI
+  const s = (g: THREE.BufferGeometry, c: number, at?: Vec3, rot?: Vec3) => solid.push(tinted(g, c, at, rot)), l = (g: THREE.BufferGeometry, at?: Vec3, rot?: Vec3) => light.push(tinted(g, 0xffffff, at, rot))
+  s(oct(0.95, 1.15, 0.16), FRAME, [0, 0.08, 0]); s(oct(0.7, 0.85, 0.3), STEEL, [0, 0.3, 0]); l(oct(0.88, 0.88, 0.04), [0, 0.17, 0])
+  for (let i = 0; i < 3; i++) { // 기둥을 받치는 다리 셋
+    const a = (i * P * 2) / 3, x = Math.sin(a), z = Math.cos(a)
+    s(new THREE.BoxGeometry(0.16, 1.7, 0.26), ARMOR, [x * 0.5, 1.1, z * 0.5], [-0.22 * z, 0, 0.22 * x]); s(new THREE.BoxGeometry(0.34, 0.3, 0.4), PANEL, [x * 0.72, 0.3, z * 0.72], [0, a, 0])
+    l(new THREE.BoxGeometry(0.05, 0.5, 0.05), [x * 0.68, 0.95, z * 0.68], [-0.22 * z, 0, 0.22 * x])
+  }
+  l(oct(0.24, 0.24, 1.5), [0, 1.25, 0]); for (const y of [0.75, 1.25, 1.75]) s(new THREE.TorusGeometry(0.36, 0.05, 6, 20).rotateX(P / 2), STEEL, [0, y, 0])
+  s(oct(0.46, 0.34, 0.2), ARMOR, [0, 2.1, 0]); s(oct(0.2, 0.42, 0.22), PANEL, [0, 2.3, 0]); l(new THREE.OctahedronGeometry(0.2), [0, 2.72, 0]); s(new THREE.CylinderGeometry(0.03, 0.05, 0.3, 6), STEEL, [0, 2.5, 0])
+  const root = new THREE.Group(), glow = new THREE.MeshBasicMaterial({ vertexColors: true }), body = new THREE.Mesh(mergeGeometries(solid), metal())
+  body.castShadow = body.receiveShadow = true
+  root.add(body, new THREE.Mesh(mergeGeometries(light), glow))
+  return { root, glow }
 }
 
 /** 조립실과 시험 사격장의 받침. 윗면이 y=0.06 */

@@ -13,6 +13,7 @@ import { isVisible, spotted, visibleEnemies } from '../sim/vision.ts'
 import {
   baseId, foeBases, hasBase, SP_LIMIT, step, WATT_MAX,
   type Command, type Order, type SkillId, type Unit, type Vec, type Who, type World, unitsUsed } from '../sim/world.ts'
+import { HOLD_TIME, PLANT_BOOST } from '../sim/power.ts'
 import { hear, type Sound } from '../sound.ts'
 import { playEvents } from './battleSound.ts'
 import { hollow } from '../render/scenery.ts'
@@ -42,11 +43,12 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const full = w.players.map(p => p.baseHp), myFull = full[ME]
   const field = fieldOf(match), names = callNames(match), ffa = w.rules.ffa, paints = paintsOf(w.players.map(p => p.side)), crew = w.players.map((_, i) => i)
   const mates = crew.filter(i => i !== ME && w.players[i].side === ME)
+  const plantName = (i: number): string => (w.plants.length > 1 ? `${['위쪽', '가운데', '아래쪽'][i]} 발전소` : '발전소')
   /** 여럿이 싸울 때 위쪽에 서는 지휘관 한 명의 막대. 누르면 그 기지를 본다. */
   const bar = (i: Who) => `<button class="cmd" data-who="${i}" title="${names[i]} 기지 보기" style="--c:${PAINTS[paints[i]].ui}"><span class="hp"><span>${i === ME ? '내 기지' : names[i]}</span><b></b></span><span class="bar"><i></i></span></button>`
-  const left = crew.filter(i => (ffa ? i < crew.length / 2 : w.players[i].side === ME)), time = `<div class="time"><span class="clock"></span><span class="lv">${level.name}${rule ? ` · ${rule.name}` : ''}</span></div>`
+  const left = crew.filter(i => (ffa ? i < crew.length / 2 : w.players[i].side === ME)), time = `<div class="time"><span class="clock"></span><span class="lv">${level.name}${rule ? ` · ${rule.name}` : ''}</span>${w.plants.length ? `<span class="plants">${w.plants.map((_, i) => `<button data-plant="${i}" title="${plantName(i)} 보기"></button>`).join('')}</span>` : ''}</div>`
   root.innerHTML = `<div class="battle"><canvas class="overlay"></canvas>
-    ${field ? `<div class="top num big"><div class="crew">${left.map(bar).join('')}</div>${time}<div class="crew">${crew.filter(i => !left.includes(i)).map(bar).join('')}</div></div>` : `<div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div>${time}
+    ${field ? `<div class="top num big${crew.length > 4 ? ' three' : ''}"><div class="crew">${left.map(bar).join('')}</div>${time}<div class="crew">${crew.filter(i => !left.includes(i)).map(bar).join('')}</div></div>` : `<div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div>${time}
       ${w.survival ? '<div class="foehp waves"><b></b><span></span></div>' : `<div class="foehp"><div class="hp"><b class="foehpn"></b><span>${foe.name} 기지</span></div><div class="bar"><i class="foehpi"></i></div></div>`}</div>`}
     <button class="pausebtn" data-act="pause">일시정지</button><div class="vol"></div><div class="toast" role="status"></div><div class="feed" role="status"></div>
     <div class="hud num"><div class="map"><canvas width="384" height="${Math.round((384 * w.map.height) / w.map.width)}" aria-label="미니맵"></canvas>${mates.length ? `<div class="signals">${SIGNAL_KEYS.map(([k, id]) => `<button class="signal" data-signal="${id}"><kbd>${k}</kbd>${SIGNALS[id].name}</button>`).join('')}</div>` : ''}</div>
@@ -136,10 +138,11 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   }
   const resume = () => { paused = false; started = true; acc = 0; last = performance.now(); el.querySelector('.veil')?.remove(); (document.activeElement as HTMLElement | null)?.blur() }
   const list = (side: boolean) => crew.filter(i => i !== ME && (w.players[i].side === ME) === side).map(i => `<b style="color:${PAINTS[paints[i]].ui}">${names[i]}</b>`).join(', ')
+  const terrain = w.plants.length ? `발전소에 지상 유닛을 ${HOLD_TIME}초 세워 두면 차지해요. 하나마다 ${ffa ? '' : '팀 모두의 '}와트가 ${PLANT_BOOST * 100}% 빨리 차요.` : '구멍은 공중 유닛만 건널 수 있어요.'
   const brief = field && !ffa
-    ? `<h2>팀전 · ${level.name}</h2><p>동료 ${list(true)}와 함께 ${list(false)}의 기지를 모두 부수면 이겨요. 내 기지가 무너져도 남은 유닛으로 계속 싸울 수 있어요.</p><p>${level.desc.replace('조건은 같지만, ', '')} 동료의 와트는 늘 나와 똑같이 차요.</p><p>동료는 스스로 싸우고, 신호를 보내면 그곳으로 와요. 구멍은 공중 유닛만 건널 수 있어요.</p>`
+    ? `<h2>팀전 · ${level.name}</h2><p>동료 ${list(true)}와 함께 ${list(false)}의 기지를 모두 부수면 이겨요. 내 기지가 무너져도 남은 유닛으로 계속 싸울 수 있어요.</p><p>${level.desc.replace('조건은 같지만, ', '')} 동료의 와트는 늘 나와 똑같이 차요.</p><p>동료는 스스로 싸우고, 신호를 보내면 그곳으로 와요. ${terrain}</p>`
     : field
-    ? `<h2>각개전투 · ${level.name}</h2><p>${list(false)} 모두가 적이고, 서로도 적이에요. 마지막까지 기지가 남으면 1등이에요.</p><p>부서진 기지를 가장 많이 때린 쪽이 와트 ${BOUNTY}을 받아요. ${MELT_AT / 60}분이 지나면 모든 기지가 조금씩 녹아요.</p><p>${level.desc} 구멍은 공중 유닛만 건널 수 있어요.</p>`
+    ? `<h2>각개전투 · ${level.name}</h2><p>${list(false)} 모두가 적이고, 서로도 적이에요. 마지막까지 기지가 남으면 1등이에요.</p><p>부서진 기지를 가장 많이 때린 쪽이 와트 ${BOUNTY}을 받아요. ${MELT_AT / 60}분이 지나면 모든 기지가 조금씩 녹아요.</p><p>${level.desc} ${terrain}</p>`
     : w.survival
     ? `<h2>버티기 · ${level.name}</h2><p>${MODES.survival.desc}</p><p>적은 동쪽, 북쪽, 남쪽에서 와요. 어디서 오는지는 화면 위에 미리 나와요. 하나 막을 때마다 와트 100을 받아요.</p>`
     : `<h2>상대: ${foe.name} · ${level.name}</h2>${rule ? `<p><b>특별 규칙: ${rule.name}.</b> ${rule.desc}</p>` : ''}<p>${foe.intro} ${foe.tip}</p><p>${level.desc}</p><p>상대 기지는 맵 오른쪽 끝에 있어요. 먼저 부수면 이깁니다.</p>`
@@ -205,6 +208,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     if (d.act === 'quit') return early() && started ? onEnd(w) : onQuit()
     if (d.act === 'pause') return pause()
     b.blur()
+    if (d.plant) { const { at } = w.plants[Number(d.plant)]; scene.focus.set(at.x, 0, at.y); return }
     if (d.who) { const h = w.map.bases[Number(d.who)]; scene.focus.set(h.x, 0, h.y); return }
     if (paused || over) return
     if (d.signal) return startSignal(d.signal as SignalKind)
@@ -301,6 +305,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       $('.myhp').style.width = pct(p.baseHp / myFull)
       $('.myhpn').textContent = String(Math.max(0, Math.ceil(p.baseHp)))
     }
+    for (const b of el.querySelectorAll<HTMLElement>('[data-plant]')) { const { side } = w.plants[Number(b.dataset.plant)]; b.style.setProperty('--c', side === null ? '#8d99a3' : scene.sideTone(side)) }
     for (const b of el.querySelectorAll<HTMLElement>('.signal')) b.classList.toggle('no', signalProblem(w, ME) !== null)
     if (field) { /* 위에서 그렸다 */ } else if (w.survival) {
       const { wave, cleared, next, nextAt } = w.survival
@@ -327,6 +332,11 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     for (let i = 0; i < blocked.length; i++) if (blocked[i] && !hollow(w.map, i % W, Math.floor(i / W))) mg.fillRect((i % W) * k, Math.floor(i / W) * k, k, k)
     mg.fillStyle = '#0c1014'
     for (const [x0, y0, x1, y1] of w.map.pits) mg.fillRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k)
+    for (const p of w.plants) { // 마름모. 차지하는 중이면 둘레가 그 편의 색으로 찬다
+      const x = p.at.x * k, y = p.at.y * k
+      mg.fillStyle = p.side === null ? '#aeb9c2' : scene.sideTone(p.side); mg.beginPath(); mg.moveTo(x, y - 10); mg.lineTo(x + 10, y); mg.lineTo(x, y + 10); mg.lineTo(x - 10, y); mg.closePath(); mg.fill()
+      if (p.by !== null) { mg.strokeStyle = scene.sideTone(p.by); mg.lineWidth = 4; mg.beginPath(); mg.arc(x, y, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p.held / HOLD_TIME)); mg.stroke() }
+    }
     crew.forEach(i => { if (!hasBase(w, i)) return; const b = bases[i]; mg.fillStyle = PAINTS[paints[i]].ui; mg.fillRect((b.x - 2) * k, (b.y - 2) * k, 4 * k, 4 * k) })
     for (const u of w.units) {
       if (u.side !== ME && !scene.all && !spotted(w, ME, u)) continue
@@ -352,6 +362,11 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const tell = () => {
     for (const e of w.events) {
       if (e.t === 'reply' && e.side === ME) feed(`${names[e.who]}: ${REPLIES[e.say]}`, undefined, e.who)
+      else if (e.t === 'plant') {
+        const who = w.players.findIndex(p => p.side === e.side), name = plantName(e.plant), foe = ffa ? names[who] : '상대 팀'
+        if (e.side === null) continue // 주인이 탈락했다는 소식이 따로 나온다
+        feed(e.side === ME ? `${name}를 차지했어요. ${ffa ? '' : '우리 팀 '}와트가 ${PLANT_BOOST * 100}% 빨리 차요.` : e.was === ME ? `${name}를 ${foe}에게 빼앗겼어요.` : `${foe}: ${name} 차지`, e.at, who)
+      }
       else if (e.t === 'fall') {
         const prize = e.bounty?.who === ME ? ` 와트 ${Math.round(e.bounty.amount)}을 받았어요.` : ''
         feed(e.who === ME ? '내 기지가 무너졌어요.' : `${names[e.who]} 기지가 무너졌어요.${prize}`, e.at, e.who)

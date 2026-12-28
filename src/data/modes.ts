@@ -1,4 +1,4 @@
-import type { EnemyId } from './enemies.ts'
+import type { EnemyId, Style } from './enemies.ts'
 import type { MapId } from './map.ts'
 
 export type LevelId = 'easy' | 'normal' | 'hard' | 'nightmare'
@@ -64,10 +64,14 @@ export const MODE_IDS = Object.keys(MODES) as ModeId[]
 /** map과 seats는 팀전과 각개전투에서만 쓴다. seats는 나를 뺀 지휘관의 성격 */
 export type Match = { mode: ModeId; level: LevelId; enemy: EnemyId; rule: RuleId; map?: MapId; seats?: EnemyId[] }
 /** 여럿이 싸우는 전투의 자리. sides는 지휘관마다 어느 편인지 */
-export type Field = { mode: 'team' | 'ffa'; map: MapId; sides: number[]; unitCap: number; /** 기지 체력(배). 둘이 한 곳을 치면 금방 무너져서 기지전보다 튼튼하다 */ baseHp: number }
+export type Field = { mode: 'team' | 'ffa'; map: MapId; sides: number[]; unitCap: number; /** 기지 체력(배). 둘이 한 곳을 치면 금방 무너져서 기지전보다 튼튼하다 */ baseHp: number
+  /** 이 전투에서만 다르게 하는 성격별 버릇. 발전소와 인원에 따라 유리한 성격이 달라서 맞춘다 */ tune?: Partial<Record<EnemyId, Partial<Style>>> }
 export const FIELDS: Field[] = [
   { mode: 'team', map: 'pit', sides: [0, 0, 1, 1], unitCap: 15, baseHp: 3 },
+  { mode: 'team', map: 'front', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { wave: 7 } } },
+  { mode: 'team', map: 'factory', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { cycle: [0, 0, 0, 1, 2] }, air: { wave: 8 }, swarm: { wave: 7 } } },
   { mode: 'ffa', map: 'pit', sides: [0, 1, 2, 3], unitCap: 15, baseHp: 2 },
+  { mode: 'ffa', map: 'factory', sides: [0, 1, 2, 3, 4, 5], unitCap: 12, baseHp: 2 },
 ]
 /** 저장에서 모드와 맵을 가리키는 이름 */
 export type FieldKey = `${Field['mode']}:${MapId}`

@@ -51,7 +51,7 @@ export function mountHome(root: HTMLElement, save: Save, wasSaved: boolean, soun
       const paints = paintsOf(field.sides), ffa = field.mode === 'ffa'
       const cards = FIELDS.filter(f => f.mode === field.mode).map(f => {
         const m = MAPS[f.map], n = f.sides.length
-        return `<button class="mapcard" data-map="${f.map}" title="${m.desc}" aria-pressed="${f === field}"><img src="${mapIcon(f)}" alt=""><span><b>${m.name}</b> <span class="num">${ffa ? `${n}명` : `${n / 2} 대 ${n / 2}`}</span><br>${stars(save.big[keyOf(f)] ?? [])}</span></button>`
+        return `<button class="mapcard" data-map="${f.map}" title="${m.desc}" aria-pressed="${f === field}"><img src="${mapIcon(f)}" alt=""><span><b>${m.name}</b><br><span class="num">${ffa ? `${n}명` : `${n / 2} 대 ${n / 2}`}</span><br>${stars(save.big[keyOf(f)] ?? [])}</span></button>`
       }).join('')
       const seat = (i: number) => i === 0 ? `<span class="seat" style="--c:${PAINTS[0].ui}">나</span>` : `<button class="seat" data-seat="${i - 1}" title="눌러서 다른 성격으로 바꿔요. ${ENEMIES[seatsOf(match)[i - 1]].intro}" style="--c:${PAINTS[paints[i]].ui}">${names[i]}</button>`
       const row = (label: string, on: (s: number) => boolean) => `<div class="seatrow"><span>${label}</span>${field.sides.map((s, i) => (on(s) ? seat(i) : '')).join('')}</div>`
@@ -67,9 +67,9 @@ export function mountHome(root: HTMLElement, save: Save, wasSaved: boolean, soun
       }).join('')}</div><div class="foes">${foes}</div>`
       $('.hint').textContent = `${RULES[match.rule].desc}${canFly ? '' : ' 공중전은 상점에서 비행 다리를 사면 열려요.'}`
     } else { $('.foes').innerHTML = foes; $('.hint').textContent = LEVELS[level].desc }
-    $('.foes').classList.toggle('stack', mode === 'special')
+    $('.foes').classList.toggle('stack', mode === 'special'); $('.foes').classList.toggle('fields', !!field)
     const [name, more] = mode === 'survival' ? [`버티기 · ${LEVELS[level].name}`, save.best[level] ? `최고 기록 ${save.best[level]}번` : '몰려오는 공격을 막아 내요']
-      : field ? [`${MODES[mode].name} · ${LEVELS[level].name}`, `${MAPS[field.map].name} · ${mode === 'team' ? `동료 ${names[1]}` : names.slice(1).join(', ')}`]
+      : field ? [`${MODES[mode].name} · ${LEVELS[level].name}`, `${MAPS[field.map].name} · ${mode === 'team' ? `동료 ${names.filter((_, i) => i && !field.sides[i]).join(', ')}` : names.length > 4 ? `상대 ${names.length - 1}명` : names.slice(1).join(', ')}`]
       : [`${ENEMIES[match.enemy].name} · ${LEVELS[level].name}`, mode === 'special' ? `특별 규칙 · ${RULES[match.rule].name}` : ENEMIES[match.enemy].intro]
     $('.foecard').innerHTML = `<span><b>${name}</b>${mode === 'siege' ? stars(save.stars[match.enemy]) : field ? stars(save.big[keyOf(field)] ?? []) : ''}</span><small>${more}</small><em>바꾸기</em>`
     const why = matchProblem(save.deck, match)

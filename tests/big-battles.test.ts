@@ -35,3 +35,8 @@ test('이긴 난이도와 고른 맵·자리가 저장되고, 예전 저장도 �
   const odd = loadSave(store({ ...old, big: { 'team:pit': ['hard', 'x'], 'team:moon': ['hard'] }, last: { ...team, map: 'moon', seats: ['x', 'swarm'] } }))
   expect(odd.big).toEqual({ 'team:pit': ['hard'] }); expect(odd.last.map).toBeUndefined(); expect(odd.last.seats).toBeUndefined()
 })
+test('여섯이 싸우는 각개전투는 2등이 절반, 3등이 4분의 1을 받는다', () => {
+  const six = { ...ffa, map: 'factory' as const }, over = (place: number) => ({ winner: 5, time: 400, players: Array.from({ length: 6 }, () => ({ place })) }) as unknown as World
+  expect([2, 3, 4].map(p => applyResult(defaultSave(), six, over(p)).earned.pay)).toEqual([75, 38, 20])
+  expect(applyResult(defaultSave(), { ...team, map: 'front' }, end(0)).save.big).toEqual({ 'team:front': ['normal'] })
+})

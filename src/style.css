@@ -137,13 +137,14 @@ header .coins { font-weight: 700; font-size: 16px; }
 .bests > b { grid-column: 1 / -1; }
 .stars { color: var(--brass); font-size: 14px; letter-spacing: 1px; }
 .foe .stars { text-align: right; align-self: center; }
-.mapcard { flex: 1.1; min-width: 0; display: flex; gap: 14px; align-items: center; text-align: left; padding: 9px 14px; line-height: 1.5; }
-.mapcard img { height: 84px; border-radius: 3px; }
+.foes.fields { flex-wrap: wrap; }
+.mapcard { flex: 1 1 28%; min-width: 0; display: flex; gap: 12px; align-items: center; text-align: left; padding: 9px 12px; line-height: 1.4; }
+.mapcard img { width: 80px; height: 68px; object-fit: contain; }
 .mapcard > span { white-space: nowrap; }
-.mapcard b { font-size: 17px; }
+.mapcard b { font-size: 16.5px; }
 .mapcard .num { font-size: 13.5px; color: var(--soft); }
 .mapcard[aria-pressed=true] { border-color: #8fcbf8; box-shadow: inset 0 0 0 1.5px #8fcbf8; }
-.seats { flex: 1.5; min-width: 0; display: grid; gap: 8px; align-content: center; }
+.seats { flex: 1 0 100%; min-width: 0; display: grid; gap: 8px; align-content: center; }
 .seatrow { display: flex; gap: 7px; align-items: center; }
 .seatrow > span:first-child { width: 58px; font-size: 13.5px; color: var(--soft); white-space: nowrap; }
 .seat { flex: 1; min-width: 0; padding: 8px 6px 10px; font-size: 14.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset 0 -3px 0 var(--c); }
@@ -209,9 +210,11 @@ span.seat { border: 1px solid var(--line); border-radius: 5px; background: var(-
 .cmd .hp { margin-bottom: 2px; }
 .cmd .bar { display: block; height: 6px; }
 .top .cmd .bar i { display: block; height: 100%; background: var(--c); }
+.plants { display: flex; justify-content: center; gap: 7px; margin-top: 5px; }
+.plants button { width: 15px; height: 15px; padding: 0; rotate: 45deg; border: 1.5px solid #0a1529; border-radius: 3px; background: var(--c, #8d99a3); }
 .cmd.out { opacity: .6; }
 .cmd.out .hp > span { text-decoration: line-through; }
-.feed { position: absolute; left: 12px; top: 12px; display: grid; gap: 5px; justify-items: start; }
+.feed { position: absolute; left: 12px; top: 12px; max-width: max(170px, calc(50% - 352px)); display: grid; gap: 5px; justify-items: start; }
 .news { background: var(--panel); border: 1.5px solid var(--line); border-left: 4px solid var(--c, var(--brass)); border-radius: 5px; padding: 5px 10px; font-size: 13.5px; text-align: left; }
 .signals { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 6px; }
 .signal { padding: 5px 4px; font-size: 12.5px; white-space: nowrap; }
@@ -219,6 +222,7 @@ span.seat { border: 1px solid var(--line); border-radius: 5px; background: var(-
 .signal.no { color: #93a1ad; }
 .crewlist { display: grid; gap: 7px; }
 .top.big ~ .toast { top: 104px; }
+.top.big.three ~ .toast { top: 142px; }
 .pausebtn { position: absolute; top: 12px; right: 12px; }
 .battle .vol { position: absolute; z-index: 1; top: 72px; right: 12px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; padding: 5px 8px; }
 .toast { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); background: var(--dark); color: #fff; padding: 7px 14px; border-radius: 6px; font-size: 14.5px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
@@ -264,4 +268,5 @@ kbd { font: inherit; font-weight: 700; background: var(--dark); color: #fff; bor
   .shop .part { height: 212px; }
   .start { width: 200px; }
   .top.big { grid-template-columns: 220px 76px 220px; }
+  .feed { max-width: max(170px, calc(50% - 294px)); }
 }

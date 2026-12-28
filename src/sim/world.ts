@@ -6,6 +6,7 @@ import { change, expire, heal, cloak, commanded, isTurret, muster, prick, swarm 
 import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
 import { melt } from './bases.ts'
+import { power, wattBoost, type Plant } from './power.ts'
 import { sendSignal, type Reply, type Signal, type SignalKind } from './signals.ts'
 import { spotted } from './vision.ts'
 import { useSkill } from './skills.ts'
@@ -136,6 +137,8 @@ export type SimEvent =
   | { t: 'skill'; who: Who; side: Side; skill: SkillId; at: Vec }
   /** 기지가 부서짐. bounty는 가장 많이 때린 지휘관이 받은 와트(각개전투) */
   | { t: 'fall'; who: Who; side: Side; at: Vec; bounty: { who: Who; amount: number } | null }
+  /** 발전소의 주인이 was에서 side로 바뀜. null은 주인 없음 */
+  | { t: 'plant'; plant: number; side: Side | null; was: Side | null; at: Vec }
   | { t: 'signal'; who: Who; side: Side; kind: SignalKind; at: Vec }
   | { t: 'reply'; who: Who; side: Side; say: Reply }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
@@ -151,6 +154,7 @@ export type World = {
   winner: Side | 'draw' | null
   /** 팀에 보낸 신호. 새것이 뒤에 있다. */
   signals: Signal[]
+  plants: Plant[]
   events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; bombs: Bomb[]; trails: Trail[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Who; slot: number; air: boolean; origin: Vec; amount: number }[]; rules: Rules
   /** 버티기 진행 상황. 다른 모드에서는 null */
   survival: Survival | null
@@ -171,7 +175,7 @@ export const BASE_ATTACK = 20
 export const BASE_INTERVAL = 0.5
 export const BASE_RANGE = 7
 
-export const wattRate = (w: World, who: Who): number => WATT_RATE * (w.rules.income[who] ?? 1)
+export const wattRate = (w: World, who: Who): number => WATT_RATE * (w.rules.income[who] ?? 1) * (1 + wattBoost(w, who))
 export const baseSight = (w: World): number => BASE_SIGHT * w.rules.sight
 /** 서 있는 기지가 있는지. 버티기의 상대에게는 처음부터 없다. */
 export const hasBase = (w: World, who: Who): boolean => !w.players[who].out && (who === 0 || w.rules.foeBase)
@@ -207,7 +211,7 @@ export function createWorld(decks: (Build | null)[][], seed: number, rules: Rule
     tally: { dealtBySlot: new Array<number>(Math.max(DECK_SIZE, deck.length)).fill(0), takenFromWeapon: {}, lostToAir: 0 },
   })
   return {
-    time: 0, units: [], players: decks.map(player), map: field.map, signals: [], winner: null,
+    time: 0, units: [], players: decks.map(player), map: field.map, signals: [], plants: field.map.plants.map(at => ({ at: { ...at }, side: null, by: null, held: 0 })), winner: null,
     events: [], rules, survival: null, shells: [], fires: [], wrecks: [], bombs: [], trails: [], thorns: [], rng: mulberry32(seed), nextId: 1,
   }
 }
@@ -318,6 +322,7 @@ export function step(w: World, cmds: Command[][]): void {
   change(w)
   shed(w)
   roost(w)
+  power(w)
   cloak(w)
   for (const u of w.units) if (u.stats.regen && !isTurret(u)) u.hp = Math.min(u.stats.hp, u.hp + u.stats.hp * u.stats.regen * TICK)
 }
