@@ -4,18 +4,18 @@
 
 **Goal:** 싼 새 부품 7종(작살포, 사수, 그림자낫, 너구리, 딱총포, 회전톱, 깡통)을 규칙, 사람형 모델, 소리까지 갖춰 상점에서 살 수 있게 한다.
 
-**Architecture:** 수치는 `src/data/parts.ts`의 표와 `TRAITS`에, 몸통 규칙은 `src/sim/bodies.ts`, 끌기와 이동은 `src/sim/legs.ts`, 명중 규칙은 `src/sim/combat.ts`에 둔다. 모델은 `scripts/scifi-models.mjs`가 새 id만 만들고, 파일이 없을 때의 도형은 `src/render/mech.ts`에 둔다.
+**Architecture:** 수치는 `src/data/parts.ts`의 표와 `TRAITS`에, 몸통 규칙은 `src/sim/bodies.ts`, 끌기와 이동은 `src/sim/legs.ts`, 명중 규칙은 `src/sim/combat.ts`에 둔다. 모델은 Blender로 만든다(`scripts/blender/parts.py`가 `blender/<id>.blend`와 `src/models/<id>.glb`를 만든다). 파일이 없을 때의 도형은 `src/render/mech.ts`에 둔다.
 
-**Tech Stack:** TypeScript, three.js, vitest, earshot(소리)
+**Tech Stack:** TypeScript, three.js, vitest, Blender 5.3(bpy), earshot(소리)
 
 **Spec:** docs/superpowers/specs/2026-12-28-humanoid-parts-design.md
 
 ## Global Constraints
 
-- 기존 부품의 수치, 규칙, 모델 파일(`src/models/*.glb`)은 바꾸지 않는다. 다른 대화에서 고친다. 모델은 `npm run models -- <새 id>`로만 만든다(`all` 금지).
+- 기존 부품의 수치, 규칙, 모델 파일(`src/models/*.glb`)은 바꾸지 않는다. 다른 대화에서 고친다. 새 모델은 `python scripts/blender/build.py <새 id>`로만 만든다.
 - 부품의 수치와 카드 첫 줄은 스펙의 표를 그대로 쓴다.
 - 원작 특유의 뿔 장식, 얼굴, 문양, 배색을 가져오지 않는다.
-- 모델은 기존 몸통과 비슷한 170KB 이하(무기는 80KB 이하)이고 `team` 재질과 빛나는 재질을 가진다.
+- 모델은 몸통 삼각형 4,000개, 한쪽 무기 1,300개 이하(탑 무기는 2,500개)이고 `team` 재질과 빛나는 재질을 가진다.
 - 상대 덱(`enemies.ts`, `WAVE_POOL`)은 그대로 둔다.
 - 새 id는 `UNLOCK_ORDER` 맨 뒤에 붙인다.
 
@@ -51,7 +51,7 @@
 
 ### Task 3: 사수와 작살포의 모습과 소리
 
-**Files:** Modify `scripts/scifi-models.mjs`, `src/render/{mech,motion,effects,battleScene,preview}.ts`, `src/sound.ts`, `src/models/README.md`, `README.md` · Create `src/models/{marksman,harpoon}.glb`, `public/sounds/{shot-harpoon,hook}.mp3`
+**Files:** Create `scripts/blender/{kit,parts,build}.py`, `blender/*.blend` · Modify `src/render/{mech,motion,effects,battleScene,preview}.ts`, `src/sound.ts`, `src/models/README.md`, `README.md` · Create `src/models/{marksman,harpoon}.glb`, `public/sounds/{shot-harpoon,hook}.mp3`
 
 - [ ] 기본 도형과 모델을 만든다. 사수: 머리, 가슴, 허리, 어깨 장갑. 작살포: 위팔, 팔꿈치, 아래팔, 손, 손목 발사대.
 - [ ] 줄은 쏠 때의 궤적(`tracer`)으로 0.35초 남긴다. 사수가 조준을 마치면 발밑에 고리가 한 번 퍼진다.

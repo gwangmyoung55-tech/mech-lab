@@ -4,7 +4,16 @@
 파일이 깨졌거나 이름이 틀리면 기본 모양으로 보이고, 브라우저 콘솔(F12)에 이유가 나옵니다.
 
 지금은 부품 59개 모두 SF 스타일 모델이 들어 있습니다. Blender에서 고친 뒤 같은 이름으로 덮어쓰면 원점과 크기를 그대로 쓸 수 있습니다.
-이 모델들은 `npm run models -- mortar`(하나) 또는 `npm run models -- all`(전부)로 다시 만들 수 있지만, 직접 고친 파일을 덮어쓰니 주의하세요.
+사람형 부품을 뺀 모델들은 `npm run models -- mortar`(하나) 또는 `npm run models -- all`(전부)로 다시 만들 수 있지만, 직접 고친 파일을 덮어쓰니 주의하세요.
+
+## Blender로 만든 사람형 부품
+
+`marksman` 사수와 `harpoon` 작살포의 원본은 `blender/부품id.blend`입니다. Blender로 열어 고치고 저장한 뒤 게임 모델로 내보냅니다(`pip install bpy==5.3.1`이 필요합니다).
+
+- `python scripts/blender/build.py --export marksman`: 고친 `.blend`를 그대로 내보냅니다.
+- `python scripts/blender/build.py marksman`: `scripts/blender/parts.py`대로 처음부터 다시 만듭니다. 직접 고친 `.blend`를 덮어쓰니 주의하세요.
+
+틈새 그림자는 정점 색(`Color`)에 구워져 있습니다.
 
 ## 파일 이름
 
