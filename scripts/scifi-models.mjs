@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import * as T from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 
 const OUT = new URL('../src/models/', import.meta.url), wanted = process.argv.slice(2)
 if (!wanted.length) { console.log('만들 부품 id를 적어 주세요. 예: mortar biped, 전부는 all (직접 고친 파일이 있으면 덮어씁니다)'); process.exit(1) }
@@ -10,7 +11,7 @@ globalThis.FileReader ??= class { readAsArrayBuffer(b) { b.arrayBuffer().then(r 
 const mat = (name, color, metalness = 0, roughness = 1, glow = 0) => new T.MeshStandardMaterial({ name, color, metalness, roughness, emissive: glow, emissiveIntensity: 1 })
 const TEAM = mat('team', 0xc4c4c4, 1, 0.5), GLOW = mat('team_glow', 0xffffff, 0, 1, 0xffffff), ARMOR = mat('armor', 0x505a64, 1, 0.5), PANEL = mat('panel', 0x6a7580, 1, 0.5), FRAME = mat('frame', 0x171b20, 1, 0.5), STEEL = mat('steel', 0x3b444d, 1, 0.5), VISOR = mat('visor', 0x9ff4ff, 0, 1, 0x35c8e0)
 /** 사람이 타는 기체의 밝은 장갑 */
-const SHELL = mat('shell', 0xdfe3e6, 1, 0.5), SHADE = mat('shade', 0x9aa4ad, 1, 0.5)
+const SHELL = mat('shell', 0xdfe3e6, 1, 0.5), SHADE = mat('shade', 0x9aa4ad, 1, 0.5), CANOPY = mat('canopy', 0x2f7f9e, 0, 1, 0x124a60)
 const VIOLET = mat('violet', 0xd8c4ff, 0, 1, 0x7c4dff)
 const { PI } = Math, H = PI / 2
 const AMBER = mat('amber', 0xffb066, 0, 1, 0xd9641e), LIME = mat('lime', 0xc8ffd8, 0, 1, 0x35b868)
@@ -342,33 +343,55 @@ const save = async (root, id) => {
   await save(root, 'mortar')
 }
 const part = async (id, f) => { const root = new T.Group(); root.name = id; f(root, (name, g, m, x, y, z, r) => put(root, name, g, m, x, y, z, r)); await save(root, id) }
-// ── 사람이 타는 기체: 머리, 팔, 조종석을 함께 쓴다
-/** 목 위의 머리. style: 'mono' 외눈 바이저, 'twin' 두 눈과 뒤로 뻗은 귀, 'scout' 긴 챙과 옆 조준경 */
+// ── 사람이 타는 기체. 팔형은 머리와 팔을 가진 사람형, 어깨형은 어깨 사이의 조종실, 탑형은 포 아래의 관제실이다
+const wrap = pts => new ConvexGeometry(pts.map(p => new T.Vector3(...p)))
+/** 점 [x, y, z]들을 감싼 각진 덩어리. 좌우 대칭이라 +x쪽만 적는다. */
+const hull = pts => wrap(pts.flatMap(([x, y, z]) => (x ? [[x, y, z], [-x, y, z]] : [[x, y, z]])))
+/** 한쪽(s)에만 놓는 각진 덩어리 */
+const chunk = (pts, s) => wrap(pts.map(([x, y, z]) => [x * s, y, z]))
+/** a에서 b까지 잇는 가는 창틀 */
+const strut = (to, a, b, m = SHELL, t = 0.011) => {
+  const from = new T.Vector3(...a), d = new T.Vector3(...b).sub(from), o = raw(to, 'strut', new T.BoxGeometry(t, t, d.length() + t * 0.6), m)
+  o.position.copy(from).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), d.normalize())
+}
+/** 팔형 몸통의 머리. 몸통마다 눈, 뿔, 투구가 다르다. */
 const head = (root, x, y, z, k, style) => {
-  const h = group(root, 'head', x, y, z), at = (name, g, m, x = 0, y = 0, z = 0, r) => put(h, name, g, m, x, y, z, r); h.scale.setScalar(k)
-  at('neck', cyl(0.045, 0.055, 0.08, 8), FRAME, 0, 0, 0)
-  at('face', plate([[-0.05, 0.03], [0.055, 0.02], [0.082, 0.06], [0.08, 0.12], [-0.05, 0.13]], 0.115), FRAME)
-  at('helmet', plate([[-0.1, 0.05], [-0.105, 0.14], [-0.05, 0.195], [0.045, 0.19], [0.096, 0.14], [0.092, 0.118], [0, 0.118], [-0.02, 0.04]], 0.15, 0.016), SHELL)
-  at('chin', plate([[0.05, 0.015], [0.09, 0.02], [0.105, 0.05], [0.085, 0.068], [0.05, 0.06]], 0.06, 0.008), SHELL)
-  both(s => {
-    at('cheek', plate([[-0.03, 0.035], [0.05, 0.015], [0.085, 0.05], [0.06, 0.12], [-0.03, 0.12]], 0.024, 0.006), SHELL, s * 0.07)
-    at('ear', cyl(0.032, 0.032, 0.024, 8), TEAM, s * 0.084, 0.105, -0.025, axle)
-  })
-  if (style === 'mono') {
-    at('visor', cbox(0.125, 0.026, 0.03, 0.006), VISOR, 0, 0.094, 0.078)
-    at('crest', plate([[-0.12, 0.15], [-0.09, 0.235], [0.03, 0.225], [0.085, 0.165], [0, 0.18]], 0.032, 0.008), TEAM)
-  } else if (style === 'twin') {
-    both(s => {
-      at('eye', front(mirror([[0.012, 0.082], [0.056, 0.092], [0.056, 0.112], [0.016, 0.1]], s), 0.02, 0.004), VISOR, 0, 0, 0.082)
-      at('blade', plate([[-0.02, 0.1], [-0.06, 0.13], [-0.21, 0.29], [-0.1, 0.19], [0.0, 0.14]], 0.016, 0.004), SHELL, s * 0.094, 0, 0, [0, 0, -s * 0.22])
-    })
-    at('brow', plate([[0.05, 0.14], [0.112, 0.128], [0.12, 0.15], [0.07, 0.21], [-0.06, 0.225], [-0.04, 0.18]], 0.045, 0.008), TEAM)
-    at('brow_light', cbox(0.02, 0.016, 0.012, 0.003), AMBER, 0, 0.142, 0.118)
-  } else {
-    at('visor', cbox(0.12, 0.022, 0.03, 0.006), VISOR, 0, 0.09, 0.078)
-    at('bill', plate([[-0.02, 0.135], [0.17, 0.112], [0.165, 0.13], [0.03, 0.185]], 0.13, 0.008), TEAM)
-    at('sensor', cyl(0.03, 0.036, 0.15, 8), ARMOR, 0.105, 0.125, 0.03, FWD); at('sensor_lens', cyl(0.024, 0.024, 0.012, 8), VISOR, 0.105, 0.125, 0.11, FWD)
-    at('antenna', cyl(0.004, 0.008, 0.2, 5), STEEL, -0.092, 0.22, -0.05, [-0.35, 0, 0])
+  const h = group(root, 'head', x, y, z), at = (name, g, m, x = 0, y = 0, z = 0, r) => raw(h, name, g, m, x, y, z, r); h.scale.setScalar(k)
+  const eyes = (pts, m = VISOR) => both(s => at('eye', front(mirror(pts, s), 0.016, 0.003), m, 0, 0, 0.09)), horn = (pts, m, w = 0.014, z = 0.07, lean = 0) => both(s => at('horn', front(mirror(pts, s), w, 0.003), m, 0, 0, z, [lean, 0, 0]))
+  at('neck', cyl(0.04, 0.055, 0.08, 8), FRAME)
+  at('face', hull([[0.045, 0.03, 0], [0.052, 0.13, 0], [0.047, 0.13, 0.085], [0.028, 0.04, 0.085]]), FRAME)
+  const skull = m => at('skull', hull([[0.05, 0.05, -0.09], [0.074, 0.12, -0.11], [0.04, 0.195, -0.08], [0.034, 0.2, 0.03], [0.072, 0.14, 0.06], [0.072, 0.1, 0.03], [0.055, 0.05, -0.02]]), m)
+  const mask = (m, tip = 0.118) => at('mask', hull([[0.036, 0.074, 0.088], [0, 0.082, tip], [0.01, 0.02, 0.108], [0.034, 0.022, 0.05], [0.05, 0.07, 0.04]]), m)
+  const chin = m => at('chin', hull([[0.012, 0.028, 0.106], [0, -0.012, 0.106], [0.018, 0.0, 0.05], [0.026, 0.026, 0.05]]), m)
+  const cheeks = (m, low = -0.012) => both(s => at('cheek', chunk([[0.05, 0.125, 0.05], [0.084, 0.115, -0.03], [0.062, low, 0.045], [0.048, 0.02, 0.078], [0.076, 0.05, -0.01]], s), m))
+  const brow = (m, tip = 0.128) => at('brow', hull([[0.074, 0.142, 0.045], [0.068, 0.122, 0.066], [0, 0.114, tip], [0, 0.146, tip - 0.014], [0.045, 0.17, 0.05]]), m)
+  if (style === 'sentry') { // 날렵한 주력기: 두 눈, 치켜든 칼날 뿔, 볏
+    skull(SHELL); mask(SHELL); chin(TEAM); cheeks(SHELL); brow(SHELL)
+    eyes([[0.01, 0.084], [0.05, 0.098], [0.056, 0.114], [0.014, 0.1]])
+    horn([[0.004, 0.138], [0.012, 0.166], [0.125, 0.265], [0.05, 0.168]], TEAM, 0.014, 0.112, -0.18)
+    at('crest', plate([[0.1, 0.15], [0.07, 0.215], [-0.13, 0.27], [-0.06, 0.18]], 0.022, 0.005), TEAM); at('jewel', hull([[0.012, 0.142, 0.122], [0, 0.162, 0.118], [0, 0.126, 0.13]]), AMBER)
+  } else if (style === 'shield') { // 기사: 한 줄 틈의 투구와 높은 깃
+    skull(SHELL); cheeks(TEAM, -0.02)
+    at('helm', hull([[0.052, 0.112, 0.07], [0, 0.12, 0.13], [0, 0.0, 0.124], [0.04, 0.0, 0.05], [0.066, 0.06, 0.03]]), SHELL); brow(SHELL, 0.136)
+    at('slit', cbox(0.1, 0.012, 0.03, 0.003), VISOR, 0, 0.118, 0.088); at('cross', cbox(0.01, 0.075, 0.012, 0.003), FRAME, 0, 0.06, 0.126)
+    at('plume', plate([[0.09, 0.17], [0.05, 0.27], [-0.1, 0.33], [-0.2, 0.25], [-0.1, 0.2], [-0.06, 0.17]], 0.024, 0.006), TEAM)
+    both(s => at('wing', plate([[0.0, 0.1], [-0.05, 0.16], [-0.17, 0.2], [-0.08, 0.09]], 0.014, 0.004), SHADE, s * 0.086, 0, 0, [0, 0, -s * 0.12]))
+  } else if (style === 'brawler') { // 싸움꾼: 이마의 외뿔, 드러낸 이빨, 찢어진 눈
+    skull(TEAM); chin(SHELL); cheeks(SHELL, -0.03); brow(TEAM, 0.134)
+    eyes([[0.008, 0.082], [0.056, 0.106], [0.06, 0.116], [0.012, 0.096]], AMBER)
+    at('jaw', hull([[0.044, 0.07, 0.07], [0, 0.074, 0.116], [0.028, 0.02, 0.098], [0.036, 0.02, 0.04]]), STEEL)
+    for (const x of [-0.026, -0.009, 0.009, 0.026]) at('fang', cyl(0, 0.007, 0.03, 4), SHELL, x, 0.048, 0.112 - Math.abs(x) * 0.6, [PI + 0.2, 0, 0])
+    at('spear', plate([[0.12, 0.13], [0.16, 0.2], [0.17, 0.31], [0.1, 0.22], [0.05, 0.17]], 0.024, 0.006), SHELL)
+    both(s => at('tusk', chunk([[0.075, 0.14, 0.02], [0.08, 0.1, -0.03], [0.07, 0.15, -0.05], [0.16, 0.24, -0.06]], s), SHADE))
+  } else if (style === 'turtle') { // 자라: 두건처럼 덮은 투구와 매부리, 넓은 외눈
+    at('hood', hull([[0.06, 0.04, -0.12], [0.1, 0.1, -0.12], [0.06, 0.19, -0.12], [0.045, 0.19, 0.03], [0.09, 0.13, 0.07], [0.085, 0.07, 0.0]]), TEAM)
+    at('beak', hull([[0.07, 0.12, 0.075], [0, 0.096, 0.175], [0, 0.13, 0.13], [0.04, 0.178, 0.05]]), SHELL)
+    at('band', cbox(0.12, 0.022, 0.03, 0.004), LIME, 0, 0.092, 0.076); mask(SHADE, 0.11); cheeks(SHELL, 0.0)
+    for (const z of [0, -0.06, -0.12]) at('ridge', plate([[0.03, 0.18], [-0.03, 0.235], [-0.02, 0.18]], 0.02, 0.004), SHELL, 0, 0, z)
+  } else { // 고슴도치: 뒤로 눕힌 칼날 갈기와 네 개의 눈
+    skull(SHELL); mask(TEAM, 0.13); cheeks(SHELL, -0.02); brow(SHELL, 0.12)
+    eyes([[0.01, 0.086], [0.05, 0.102], [0.05, 0.11], [0.014, 0.098]]); both(s => at('eye', cbox(0.018, 0.008, 0.012, 0.002), VISOR, s * 0.03, 0.142, 0.094, [0, 0, s * 0.35]))
+    for (const [x, tilt, len] of [[0, 0, 1], [0.034, 0.4, 0.92], [0.06, 0.85, 0.8]]) for (const s of x ? [1, -1] : [1]) { const g = group(h, 'mane', s * x, 0.15 - x * 0.4, 0); g.rotation.z = -s * tilt; raw(g, 'quill', plate([[0.05, 0.02], [0.0, 0.055], [-0.24 * len, 0.13 * len], [-0.08, 0.0]], 0.016, 0.004), x === 0.034 ? SHADE : TEAM) }
   }
 }
 /** 어깨에서 허리로 좁아지는 가슴. 반폭 w, 아래 y0, 위 y1, 두께 d */
@@ -421,11 +444,6 @@ const forearm = (to, s, x, y) => {
   put(to, 'wrist', cyl(0.028, 0.028, 0.04, 8), FRAME, s * x, y, 0.19, FWD)
   put(to, 'fist', cbox(0.07, 0.07, 0.07, 0.014), ARMOR, s * x, y, 0.235)
 }
-/** 무기를 안 든 팔: 살짝 굽혀 내린다 */
-const arm = (root, s, x, y) => {
-  upperArm(root, s, x, y)
-  const g = group(root, 'fore', 0, y - 0.17, -0.015, 0.95); forearm(g, s, x, 0)
-}
 /** 사람 골반과 앞으로 굽는 무릎을 가진 다리 */
 {
   const root = new T.Group(); root.name = 'biped'
@@ -465,7 +483,7 @@ const pauldron = (root, s, x, y, w, k = 1) => {
   at('pauldron', [[-0.1, -0.06], [-0.12, 0.05], [-0.07, 0.1], [0.07, 0.1], [0.12, 0.05], [0.1, -0.06]], w, TEAM)
   at('pauldron_trim', [[-0.105, -0.085], [-0.11, -0.04], [0.11, -0.04], [0.105, -0.085]], w + 0.012, SHELL)
 }
-// 보초: 외눈 양산기. 가슴이 얇고 군더더기가 없다
+// 보초: 날렵한 주력기. 가슴이 얇고 군더더기가 없다
 await part('sentry', (root, at) => {
   belly(root, 0.2, 0.15, 0.13); ribs(root, 0.17, 0.12, 0.41, 0.23)
   at('clavicle', cbox(0.5, 0.07, 0.09), FRAME, 0, 0.345, 0)
@@ -476,38 +494,66 @@ await part('sentry', (root, at) => {
     pauldron(root, s, 0.268, 0.375, 0.15)
   })
   cockpit(root, 0.32, -0.14, 0.17)
-  head(root, 0, 0.43, 0.02, 1, 'mono')
+  head(root, 0, 0.43, 0.02, 1.08, 'sentry')
 })
-// 장사: 두 눈의 중장갑 지휘기. 넓은 가슴과 굵은 팔
+/** 네 모서리 유리 조종실. 아래 앞뒤 [반폭, y, z] a·b, 위 앞뒤 c·d. 모서리마다 창틀이 있고 안은 비치지 않는다. */
+const canopy = (root, a, b, c, d, bars = []) => {
+  raw(root, 'canopy', hull([a, b, c, d]), CANOPY)
+  both(s => { const p = ([x, y, z]) => [s * x, y, z]; for (const [u, v] of [[a, b], [c, d], [a, c], [b, d], ...bars]) strut(root, p(u), p(v)) })
+  for (const u of [a, b, c, d]) strut(root, [-u[0], u[1], u[2]], u)
+}
+/** 정비용 손잡이 사다리. 사람 크기를 짐작하게 한다. */
+const ladder = (root, x, y0, y1, z, r = [0, 0, 0]) => {
+  const g = group(root, 'ladder', x, y0, z); g.rotation.set(...r)
+  for (const t of [-0.022, 0.022]) raw(g, 'rail', cbox(0.007, y1 - y0, 0.007, 0.002), FRAME, t, (y1 - y0) / 2, 0)
+  for (let y = 0.02; y < y1 - y0; y += 0.035) raw(g, 'rung', cbox(0.044, 0.007, 0.007, 0.002), AMBER, 0, y, 0)
+}
+// 장사: 포를 진 높은 어깨 사이에 유리 조종실이 앞으로 나온 중장갑기. 머리와 팔이 없다
 await part('porter', (root, at) => {
-  belly(root, 0.27, 0.2, 0.14); ribs(root, 0.26, 0.12, 0.45, 0.31)
-  hatch(root, 0.265, 0.165, 0.165)
-  at('collar', plate([[-0.1, 0.44], [-0.1, 0.49], [0.05, 0.475], [0.11, 0.43]], 0.2), TEAM)
+  belly(root, 0.3, 0.22, 0.12)
+  raw(root, 'body', hull([[0.15, 0.09, 0.1], [0.15, 0.09, -0.14], [0.27, 0.24, 0.13], [0.27, 0.24, -0.2], [0.22, 0.4, 0.04], [0.22, 0.42, -0.18]]), SHADE)
+  // 어깨: 조종실보다 높이 솟아 포를 받친다
   both(s => {
-    at('breast', plate([[0.05, 0.47], [0.13, 0.45], [0.225, 0.37], [0.19, 0.28], [0.1, 0.29]], 0.14), TEAM, s * 0.165)
-    vent(root, s * 0.165, 0.33, 0.211, 0.08, 0.05, [-0.35, 0, 0])
-    at('hardpoint', cbox(0.16, 0.05, 0.14), STEEL, s * 0.29, 0.425, 0)
-    arm(root, s, 0.35, 0.33)
-    pauldron(root, s, 0.365, 0.33, 0.13, 1.05)
+    at('shoulder', plate([[-0.2, 0.2], [-0.22, 0.42], [-0.14, 0.53], [0.09, 0.53], [0.18, 0.43], [0.15, 0.24], [0.02, 0.16]], 0.15, 0.018), TEAM, s * 0.315)
+    at('shoulder_cap', plate([[-0.15, 0.51], [-0.13, 0.555], [0.08, 0.555], [0.13, 0.49]], 0.16), SHELL, s * 0.315)
+    at('shoulder_guard', plate([[0.1, 0.22], [0.13, 0.44], [0.2, 0.4], [0.2, 0.28]], 0.12), SHELL, s * 0.315)
+    at('shoulder_light', cbox(0.07, 0.014, 0.012, 0.003), GLOW, s * 0.315, 0.35, 0.202)
+    at('ram', cyl(0.022, 0.022, 0.2, 8), STEEL, s * 0.215, 0.17, 0.09, [0.2, 0, -s * 0.7])
+    at('intake', cbox(0.07, 0.09, 0.03, 0.006), FRAME, s * 0.17, 0.2, 0.125, [-0.3, 0, 0]); vent(root, s * 0.17, 0.2, 0.144, 0.056, 0.07, [-0.3, 0, 0])
   })
-  cockpit(root, 0.35, -0.19, 0.22)
-  head(root, 0, 0.475, 0.02, 1.1, 'twin')
+  // 조종실: 아래 뱃머리, 앞유리, 뒤 출입문
+  raw(root, 'nose', hull([[0.125, 0.3, 0.0], [0.075, 0.27, 0.35], [0.1, 0.2, 0.05], [0.05, 0.2, 0.29], [0.13, 0.33, 0.02], [0.08, 0.305, 0.36]]), SHELL)
+  raw(root, 'nose_stripe', hull([[0.03, 0.31, 0.366], [0.03, 0.262, 0.352], [0.022, 0.195, 0.29], [0.022, 0.215, 0.27]]), TEAM)
+  canopy(root, [0.078, 0.31, 0.35], [0.13, 0.335, 0.0], [0.07, 0.43, 0.2], [0.085, 0.46, -0.02], [[[0.106, 0.322, 0.17], [0.078, 0.445, 0.09]]])
+  strut(root, [-0.078, 0.448, 0.09], [0.078, 0.448, 0.09])
+  at('cabin_back', plate([[0.0, 0.3], [0.0, 0.475], [-0.05, 0.485], [-0.17, 0.42], [-0.17, 0.3]], 0.2), SHELL)
+  at('cabin_stripe', plate([[-0.01, 0.478], [-0.05, 0.492], [-0.16, 0.432], [-0.15, 0.42], [-0.05, 0.47]], 0.07, 0.005), TEAM)
+  both(s => { at('lamp', cbox(0.03, 0.022, 0.02, 0.004), VISOR, s * 0.06, 0.25, 0.33); at('grab', cbox(0.007, 0.007, 0.1, 0.002), FRAME, s * 0.136, 0.35, 0.08); at('step', cbox(0.04, 0.01, 0.03, 0.003), AMBER, s * 0.1, 0.235, 0.17) })
+  // 등: 엔진
+  at('engine', plate([[-0.16, 0.42], [-0.3, 0.38], [-0.33, 0.24], [-0.27, 0.13], [-0.14, 0.13]], 0.3, 0.02), SHADE)
+  vent(root, 0, 0.3, -0.325, 0.18, 0.08, [0.15, PI, 0], 4)
+  both(s => { at('exhaust', cyl(0.036, 0.05, 0.12, 8), STEEL, s * 0.11, 0.41, -0.25, [-0.5, 0, 0]); at('exhaust_light', cyl(0.03, 0.03, 0.01, 8), GLOW, s * 0.11, 0.463, -0.28, [-0.5, 0, 0]) })
 })
-// 망루: 긴 챙의 저격기. 등 뒤 받침이 머리 위로 포를 든다
+// 망루: 포탑 아래 사방이 유리인 관제실이 앞으로 매달린 저격 플랫폼
 await part('watchtower', (root, at) => {
-  belly(root, 0.18, 0.14, 0.12); ribs(root, 0.14, 0.11, 0.38, 0.2)
-  at('clavicle', cbox(0.42, 0.06, 0.08), FRAME, 0, 0.315, 0)
-  hatch(root, 0.235, 0.11, 0.11)
-  at('collar', plate([[-0.07, 0.37], [-0.07, 0.4], [0.03, 0.4], [0.07, 0.37]], 0.12), FRAME)
-  at('mount_arm', plate([[-0.07, 0.3], [-0.16, 0.32], [-0.25, 0.5], [-0.24, 0.53], [-0.1, 0.53], [-0.09, 0.46]], 0.1), FRAME)
+  at('slew', cyl(0.12, 0.14, 0.05, 10), FRAME, 0, 0.02, 0); at('slew_light', cyl(0.127, 0.127, 0.012, 10), GLOW, 0, 0.05, 0)
+  at('column', plate([[-0.13, 0.05], [-0.15, 0.42], [-0.02, 0.44], [0.02, 0.05]], 0.2), FRAME)
+  // 관제실: 위로 벌어지는 유리
+  raw(root, 'cab_floor', hull([[0.08, 0.07, 0.13], [0.09, 0.07, -0.04], [0.12, 0.17, 0.19], [0.135, 0.17, -0.04], [0.12, 0.2, 0.2], [0.135, 0.2, -0.04]]), SHELL)
+  canopy(root, [0.112, 0.205, 0.195], [0.13, 0.205, -0.03], [0.13, 0.345, 0.25], [0.15, 0.345, -0.03], [[[0.121, 0.205, 0.08], [0.14, 0.345, 0.11]]])
+  strut(root, [0, 0.205, 0.197], [0, 0.345, 0.252])
+  at('roof', top([[-0.14, 0.29], [0.14, 0.29], [0.175, 0.23], [0.175, -0.06], [-0.175, -0.06], [-0.175, 0.23]], 0.045), TEAM, 0, 0.37, 0)
+  at('roof_hatch', cyl(0.045, 0.05, 0.022, 8), SHELL, 0, 0.402, 0.205); at('hatch_grip', cbox(0.04, 0.008, 0.01, 0.002), AMBER, 0, 0.417, 0.205)
+  at('turret_base', cyl(0.13, 0.17, 0.12, 8), SHADE, 0, 0.45, -0.01, OCT); at('turret_ring', cyl(0.145, 0.145, 0.022, 10), FRAME, 0, 0.505, -0.01)
   both(s => {
-    at('breast', plate([[0.03, 0.4], [0.09, 0.385], [0.162, 0.315], [0.135, 0.25], [0.07, 0.26]], 0.08), TEAM, s * 0.095)
-    at('mount_plate', plate([[-0.09, 0.35], [-0.17, 0.35], [-0.255, 0.5], [-0.11, 0.51]], 0.024), TEAM, s * 0.06)
-    arm(root, s, 0.225, 0.315)
-    pauldron(root, s, 0.235, 0.33, 0.1, 0.85)
+    at('armor', plate([[-0.19, 0.14], [-0.21, 0.38], [-0.12, 0.47], [-0.03, 0.44], [-0.04, 0.12], [-0.12, 0.08]], 0.05), TEAM, s * 0.15)
+    at('brace', cbox(0.03, 0.03, 0.2, 0.006), STEEL, s * 0.09, 0.06, 0.07, [-0.25, 0, 0])
+    at('flood', cyl(0.024, 0.018, 0.03, 8), STEEL, s * 0.145, 0.375, 0.27, FWD); at('flood_lens', cyl(0.02, 0.02, 0.01, 8), AMBER, s * 0.145, 0.375, 0.287, FWD)
   })
-  cockpit(root, 0.23, -0.12, 0.15)
-  head(root, 0, 0.385, 0.05, 0.88, 'scout')
+  at('stripe', cbox(0.12, 0.02, 0.012, 0.003), AMBER, 0, 0.14, 0.178, [-0.5, 0, 0])
+  at('engine', plate([[-0.13, 0.12], [-0.23, 0.15], [-0.25, 0.34], [-0.14, 0.38]], 0.19), SHELL); vent(root, 0, 0.25, -0.246, 0.12, 0.09, [0.1, PI, 0], 4)
+  ladder(root, 0.187, 0.1, 0.4, -0.1, [0, H, 0])
+  at('mast', cyl(0.005, 0.009, 0.3, 5), STEEL, -0.14, 0.52, 0.0, [-0.1, 0, 0])
 })
 // 속사포: 손에 든 연발총. 원점은 어깨 관절이고 아래팔이 총과 함께 반동한다
 await part('rapid', (root, at) => {

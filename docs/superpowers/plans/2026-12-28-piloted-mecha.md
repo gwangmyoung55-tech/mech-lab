@@ -24,18 +24,18 @@
 
 ### Task 1: 견본 3기
 **Files:** `scripts/scifi-models.mjs`, `src/render/mech.ts`, `src/models/{biped,sentry,porter,watchtower,rapid,twin,sniper}.glb`, `tests/models.test.ts`, `tests/piloted.test.ts`
-**Produces:** `head(root, x, y, z, k, style)`, `arm(root, s, x, y)`, `cockpit(root, y, z, w)`, `hatch(root, y, z, w)`, 재질 `SHELL`
+**Produces:** 팔형 `head(root, x, y, z, k, style)`(style은 몸통 id), `upperArm`, `forearm`, `ribs`, `belly`, `hatch`, `cockpit` / 어깨형·탑형 `canopy(root, a, b, c, d, bars)`, `ladder`, `hull` / 재질 `SHELL` `SHADE` `CANOPY`
 - [ ] 총구가 총 모델 끝에 있는지 보는 테스트를 쓰고 실패를 확인
 - [ ] 모델과 붙는 자리를 바꾸고 전체 테스트 통과
 - [ ] 전후 비교 그림, 위에서 본 양 진영 그림
 - [ ] **사용자 확인. 여기서 멈춘다**
 
 ### Task 2: 팔형 몸통과 무기
-몸통 shield brawler turtle urchin, 무기 drill shotgun lance flame hammer. 각 무기에 `arm`을 쓴다.
+몸통 shield brawler turtle urchin, 무기 drill shotgun lance flame hammer. 몸통은 `head`의 제 style을, 무기는 `upperArm`과 `forearm`을 쓴다.
 ### Task 3: 어깨형 몸통과 무기
-몸통 herald candle drummer goblin, 무기 flak leech jammer beam rockets.
+몸통 herald candle drummer goblin, 무기 flak leech jammer beam rockets. 머리와 팔 없이 어깨 사이에 `canopy`. 유리의 모양과 자리를 몸통마다 달리한다.
 ### Task 4: 탑형 몸통과 무기
-몸통 granary jar junker hive, 무기 mortar burst frost siege aegis.
+몸통 granary jar junker hive, 무기 mortar burst frost siege aegis. 머리와 팔 없이 포 아래에 `canopy` 관제실. 몸통마다 창의 모양을 달리한다.
 ### Task 5: 다리와 보조 부품
 다리 13종은 구조를 지키고 색과 허리 이음만 맞춘다. 보조 10종은 조종석과 머리를 피해 붙인다.
 ### Task 6: 점검

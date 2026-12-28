@@ -103,10 +103,10 @@ const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
 }
 
 /** 몸통의 높이, 반폭, 뒷면까지의 거리. 무기와 보조 부품을 붙일 자리를 정한다. */
-type Size = { h: number; half: number; back: number; /** 탑형 무기를 머리 뒤로 물리는 거리 */ rear?: number }
+type Size = { h: number; half: number; back: number }
 const BODY_SIZE: Record<string, Size> = {
   sentry: { h: 0.62, half: 0.22, back: 0.3 }, shield: { h: 0.52, half: 0.36, back: 0.22 }, herald: { h: 0.38, half: 0.16, back: 0.14 },
-  porter: { h: 0.46, half: 0.34, back: 0.36 }, watchtower: { h: 0.52, half: 0.2, back: 0.26, rear: 0.17 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
+  porter: { h: 0.56, half: 0.34, back: 0.32 }, watchtower: { h: 0.5, half: 0.2, back: 0.24 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
   brawler: { h: 0.46, half: 0.32, back: 0.22 }, turtle: { h: 0.5, half: 0.34, back: 0.4 }, candle: { h: 0.42, half: 0.2, back: 0.17 },
   urchin: { h: 0.48, half: 0.34, back: 0.31 }, jar: { h: 0.5, half: 0.29, back: 0.29 }, drummer: { h: 0.42, half: 0.24, back: 0.18 },
   goblin: { h: 0.4, half: 0.2, back: 0.2 }, junker: { h: 0.49, half: 0.33, back: 0.23 }, hive: { h: 0.5, half: 0.34, back: 0.29 },
@@ -271,7 +271,7 @@ export function releaseMechs(): void {
 const ANCHOR: Record<string, (size: Size) => { at: Rot; pair?: boolean }> = {
   arm: ({ h, half }) => ({ at: [half, h * 0.55, 0], pair: true }),
   shoulder: ({ h, half }) => ({ at: [half, h, 0], pair: true }),
-  tower: ({ h, rear = 0 }) => ({ at: [0, h, -rear] }),
+  tower: ({ h }) => ({ at: [0, h, 0] }),
   saver: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
   amp: ({ h, back }) => ({ at: [0, h * 0.5, -back] }),
   plate: ({ h, half }) => ({ at: [half, h * 0.42, 0], pair: true }),
@@ -367,7 +367,6 @@ export function buildMech(b: Partial<Build>, paint: number): THREE.Group {
     m.visible = name !== 'rage' && name !== 'shell'
   }
   if (still.length) own(upper, 'torso', [0, 0, 0], still)
-  const rear = weapon && WEAPONS[weapon].mount === 'tower' && hasModel(weapon) ? size.rear ?? 0 : 0
-  upper.userData.muzzles = (gun?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)).setZ((v as Rot)[2] - rear))
+  upper.userData.muzzles = (gun?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))
   return root
 }
