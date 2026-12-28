@@ -17,9 +17,9 @@ test('등급은 값이 비쌀수록 높고, 시작 부품은 기본이다', () =
   const byPrice = [...UNLOCK_ORDER].sort((a, b) => priceOf(a) - priceOf(b)).map(gradeOf)
   expect(byPrice).toEqual([...byPrice].sort()); expect(new Set(byPrice)).toEqual(new Set([1, 2, 3]))
 })
-test('모두 모으는 데 보통 난이도로 35–50번 이기면 된다', () => {
+test('모두 모으는 데 보통 난이도로 35–60번 이기면 된다', () => {
   const total = UNLOCK_ORDER.reduce((n, id) => n + priceOf(id), 0), firsts = 3 * Object.values(PAY.win).reduce((n, v) => n + v + PAY.first, 0), wins = 12 + (total - firsts) / PAY.win.normal
-  expect(wins).toBeGreaterThan(35); expect(wins).toBeLessThan(50)
+  expect(wins).toBeGreaterThan(35); expect(wins).toBeLessThan(60)
 })
 test('사면 값만큼 줄고 부품이 생기며, 저장해도 남는다', () => {
   const s = buy(rich(), 'drill')!

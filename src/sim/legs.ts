@@ -3,7 +3,7 @@ import type { Hit } from './combat.ts'
 import { damage } from './damage.ts'
 import { goTo, pinned, walk } from './movement.ts'
 import { clampToMap, clearLine, findPath, isBlocked } from './path.ts'
-import { healthy, tempo, unbound } from './status.ts'
+import { healthy, stun, tempo, unbound } from './status.ts'
 import { BASE_RADIUS, nearestFoeBase, sideOf, TICK, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type LegAct = Extract<SimEvent, { t: 'leg' }>['act']
@@ -104,6 +104,7 @@ function rush(w: World, u: Unit, hits: Hit[]): boolean {
   return true
 }
 
+/** 밀리거나 끌리는 유닛인지 */
 const loose = (u: Unit): boolean => !u.boss && !unbound(u) && !u.dug && !u.hop && !u.turretUntil
 /** 들이받힌 유닛을 민다. 큰 유닛과 박힌 꽃게, 떠 있는 메뚜기는 밀리지 않는다. */
 export function shove(u: Unit, dir: Vec): void {
@@ -121,9 +122,24 @@ export function reel(w: World, u: Unit, t: Unit): void {
   u.hookReady = w.time + TRAITS.hookEvery
   tell(w, it, 'hook')
 }
-function slide(w: World, u: Unit): void {
+/** 파동포에 맞은 적을 쏜 쪽에서 멀리 민다. */
+export function blow(w: World, u: Unit, t: Unit): void {
+  if (w.time < u.waveReady - 1e-9 || t.knock || t.stats.air || !loose(t)) return
+  const dir = toward({ x: 0, y: 0 }, { x: t.pos.x - u.pos.x, y: t.pos.y - u.pos.y }, 1)
+  settle(t)
+  t.knock = { x: dir.x, y: dir.y, left: TRAITS.wavePush, slam: { from: u.owner, slot: u.slot, by: u.id } }
+  u.waveReady = w.time + TRAITS.waveEvery
+}
+function slide(w: World, u: Unit, hits: Hit[]): void {
   const k = u.knock!, d = Math.min(k.left, 0.375), p = clampToMap(w.map, { x: u.pos.x + k.x * d, y: u.pos.y + k.y * d })
-  if (clearLine(w.map, u.pos, p)) { u.pos = p; k.left -= d } else k.left = 0
+  if (clearLine(w.map, u.pos, p)) { u.pos = p; k.left -= d } else {
+    k.left = 0
+    if (k.slam) {
+      hits.push({ from: k.slam.from, slot: k.slam.slot, by: k.slam.by, weapon: 'wave', air: false, target: u, amount: damage(TRAITS.slamDamage, 0, u.stats.armor), origin: { x: u.pos.x - k.x, y: u.pos.y - k.y }, bounced: false })
+      stun(w, u, TRAITS.slamStun)
+      tell(w, u, 'slam')
+    }
+  }
   if (k.left > 1e-9) return
   u.knock = null
   if (u.path.length && !u.leap) goTo(w, u, u.path[u.path.length - 1])
@@ -182,7 +198,7 @@ export function shed(w: World): void {
       ...u, ...healthy(), id, leg: '', body: '', weapon: '', pos: { ...u.pos }, hp: TRAITS.shedHp, tail: u.id, share: 0, turretUntil: w.time + TRAITS.shedTime,
       stats: { ...u.stats, hp: TRAITS.shedHp, armor: 0, speed: 0, sight: 2, watt: 0, regen: 0, shield: 0, hitsGround: false, hitsAir: false },
       order: { t: 'idle' }, path: [], cooldown: Infinity, rootedUntil: 0, heldUntil: 0, dug: false, knock: null, raging: false, shutUntil: 0, jar: 0, drummed: false, healing: null, markedUntil: 0,
-      chasing: null, eye: null, lure: null, veil: false, shownUntil: 0, nest: [], aimAt: null, stall: { at: { ...u.pos }, since: w.time, seen: w.time },
+      chasing: null, eye: null, lure: null, veil: false, shownUntil: 0, nest: [], aimAt: null, slashed: [], struck: [], eager: false, stall: { at: { ...u.pos }, since: w.time, seen: w.time },
     })
     for (const x of fooled) x.lure = id
     u.shed = true; u.heldUntil = 0
@@ -217,7 +233,7 @@ export function crash(w: World, hits: Hit[]): void {
 
 /** 뛰거나 돌진하는 중이면 그것만 한다. 그때는 true */
 export function busy(w: World, u: Unit, hits: Hit[]): boolean {
-  if (u.knock) slide(w, u)
+  if (u.knock) slide(w, u, hits)
   if (u.hop) {
     const { from, to, at } = u.hop, k = Math.min(1, (w.time - at) / TRAITS.hopTime + 1e-9)
     u.pos = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }

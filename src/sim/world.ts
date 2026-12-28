@@ -2,8 +2,8 @@ import { DEFAULT_RULES, type Rules } from '../data/modes.ts'
 import { MAP, type GameMap } from '../data/map.ts'
 import { TRAITS } from '../data/parts.ts'
 import { assemble, type Build, type UnitStats } from './assembly.ts'
-import { change, expire, heal, cloak, commanded, isTurret, muster, prick, swarm } from './bodies.ts'
-import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
+import { change, expire, heal, cloak, commanded, isTurret, muster, prick, rouse, swarm, taunt } from './bodies.ts'
+import { act, baseFire, burn, canOrderAttack, landShells, parry, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
 import { melt } from './bases.ts'
 import { power, wattBoost, type Plant } from './power.ts'
@@ -46,7 +46,7 @@ export type Unit = Ailments & {
   /** 무한궤도: 돌진 */
   dash: { target: number; go: number; until: number } | null; dashReady: number
   /** 들이받혀 밀리는 중 */
-  knock: { x: number; y: number; left: number } | null
+  knock: { x: number; y: number; left: number; /** 파동포에 밀림: 바위에 부딪히면 다친다 */ slam?: { from: Who; slot: number; by: number } } | null
   /** 잠자리: 쏘고 물러났다 돌아오기 */
   sway: { home: Vec; out: Vec; back: boolean } | null; swayReady: number
   /** 외바퀴: 달리는 방향, 곧게 달리기 시작한 시각, 마지막으로 달린 시각 */
@@ -99,6 +99,12 @@ export type Unit = Ailments & {
   stood: number
   /** 작살포: 다시 줄을 걸 수 있는 시각 */
   hookReady: number
+  /** 그림자낫: 이미 벤 적. 너구리: 적이 가까워 빨라졌는지 */
+  slashed: number[]; eager: boolean
+  /** 딱총포: 다시 포탄을 막을 수 있는 시각. 회전톱: 빨리 도는 시각. 파동포: 다시 밀 수 있는 시각 */
+  parryReady: number; spunUntil: number; waveReady: number
+  /** 요즘 나를 때린 유닛. 추적포가 본다 */
+  struck: { by: number; side: Side; at: number }[]
 }
 export type Tally = { dealtBySlot: number[]; takenFromWeapon: Record<string, number>; lostToAir: number }
 export type Player = {
@@ -130,13 +136,15 @@ export type SimEvent =
   /** 방벽탑이 둘레에 보호막을 씌움 */
   | { t: 'ward'; id: number; side: Side; pos: Vec; radius: number }
   /** side는 맞은 쪽. bounced는 방어에 막혀 거의 피해를 못 준 경우 */
-  | { t: 'hit'; target: number; side: Side; weapon: string; from: Vec; to: Vec; air: boolean; amount: number; bounced: boolean }
+  | { t: 'hit'; target: number; side: Side; weapon: string; from: Vec; to: Vec; air: boolean; amount: number; bounced: boolean; /** 추적포가 아군이 때린 적을 맞힘 */ assist: boolean }
   | { t: 'death'; id: number; side: Side; pos: Vec; air: boolean; watt: number; leg: string; /** 표식이 붙어 있었는지 */ marked: boolean }
   /** 다리 고유 행동. id는 그 행동을 한 유닛 */
-  | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash' | 'web' | 'shed' | 'bomb' | 'boom' | 'perch' | 'rise' | 'hook'; id: number; side: Side; pos: Vec }
+  | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash' | 'web' | 'shed' | 'bomb' | 'boom' | 'perch' | 'rise' | 'hook' | 'slam'; id: number; side: Side; pos: Vec }
   /** 몸통 고유 행동. id는 막은 방패, 표식이 붙은 유닛, 포탑이 된 망루. from은 막은 탄을 쏜 자리 */
-  | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open' | 'thorn' | 'crack' | 'drum' | 'reveal' | 'launch' | 'fold' | 'aim'; id: number; side: Side; pos: Vec; from: Vec }
-  /** 고물상(id)이 from에서 부서진 적의 고철을 주움 */
+  | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open' | 'thorn' | 'crack' | 'drum' | 'reveal' | 'launch' | 'fold' | 'aim' | 'taunt'; id: number; side: Side; pos: Vec; from: Vec }
+  /** 딱총포(id)가 at에 있는 포탄을 쏨. gone이 거짓이면 약해지기만 한 공성포탄 */
+  | { t: 'parry'; id: number; side: Side; pos: Vec; shell: number; gone: boolean; at: Vec }
+  /** 고물상(id)이 from에서 부서진 적의 고철을 주움. 깡통은 부서지며 제 값을 돌려준다 */
   | { t: 'scrap'; id: number; who: Who; side: Side; pos: Vec; from: Vec; amount: number }
   | { t: 'skill'; who: Who; side: Side; skill: SkillId; at: Vec }
   /** 기지가 부서짐. bounty는 가장 많이 때린 지휘관이 받은 와트(각개전투) */
@@ -146,7 +154,8 @@ export type SimEvent =
   | { t: 'signal'; who: Who; side: Side; kind: SignalKind; at: Vec }
   | { t: 'reply'; who: Who; side: Side; say: Reply }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
-export type Shell = { id: number; at: number; /** 쏜 지휘관 */ from: Who; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean }
+export type Shell = { id: number; at: number; /** 쏜 지휘관 */ from: Who; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean; /** 딱총포에 맞아 약해진 공성포탄 */ dented?: boolean
+  /** 날아가는 주먹: pos는 주먹의 지금 자리. since부터 날고, back이면 돌아오는 중. hit는 이번 길에 맞힌 적 */ fist?: { since: number; turn: Vec; back: boolean; hit: number[] } }
 export type Fire = { until: number; from: Who; slot: number; pos: Vec }
 /** 떨어지는 중인 풍뎅이 */
 /** 나방이 떨어뜨려 땅에 닿기 전인 폭탄 */
@@ -230,7 +239,7 @@ export function spawnUnit(w: World, who: Who, slot: number, build: Build, pos: V
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity, focus: null,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0, roll: null, orbit: null, spin: id % 2 ? 1 : -1,
     webbed: false, slick: false, trod: null, shed: false, tail: 0, eye: null, lure: null, flewAt: -1, bombReady: 0, perched: false,
-    share: 1 / r.stats.count, stood: 0, hookReady: 0, markedUntil: 0, markedBy: -1, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
+    share: 1 / r.stats.count, stood: 0, hookReady: 0, slashed: [], eager: false, parryReady: 0, spunUntil: 0, waveReady: 0, struck: [], markedUntil: 0, markedBy: -1, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
   return u
@@ -303,6 +312,7 @@ export function step(w: World, cmds: Command[][]): void {
   cmds.forEach((list, who) => { for (const c of list) apply(w, who, c) })
   const seen = Array.from({ length: Math.max(...w.players.map(p => p.side)) + 1 }, (_, side) => seenTargets(w, side)), hits: Hit[] = []
   muster(w)
+  rouse(w, seen)
   tread(w)
   for (const u of w.units) {
     u.cooldown = Math.max(0, u.cooldown - TICK * reload(w, u))
@@ -314,6 +324,7 @@ export function step(w: World, cmds: Command[][]): void {
   w.players.forEach((p, who) => { if (hasBase(w, who)) baseFire(w, who, seen[p.side], hits) })
   separate(w)
   lay(w)
+  parry(w)
   landShells(w, hits)
   burn(w, hits)
   wear(w, hits)
@@ -330,5 +341,6 @@ export function step(w: World, cmds: Command[][]): void {
   roost(w)
   power(w)
   cloak(w)
+  taunt(w)
   for (const u of w.units) if (u.stats.regen && !isTurret(u)) u.hp = Math.min(u.stats.hp, u.hp + u.stats.hp * u.stats.regen * TICK)
 }

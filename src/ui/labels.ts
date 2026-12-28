@@ -5,7 +5,7 @@ import { assemble, type Build } from '../sim/assembly.ts'
 
 export const NOT_SAVED = '이 브라우저에 저장할 수 없어요. 창을 닫으면 조립한 유닛과 산 부품, 크레딧이 사라져요.'
 
-const ROLES: Record<string, string> = { sniper: '저격', mortar: '포격', flak: '대공', drill: '돌격', shotgun: '돌격', lance: '관통', leech: '생존', burst: '대공', flame: '돌격', hammer: '제압', jammer: '방해', frost: '방해', beam: '집중', rockets: '포격', siege: '공성', aegis: '보호', harpoon: '제압' }
+const ROLES: Record<string, string> = { sniper: '저격', mortar: '포격', flak: '대공', drill: '돌격', shotgun: '돌격', lance: '관통', leech: '생존', burst: '대공', flame: '돌격', hammer: '제압', jammer: '방해', frost: '방해', beam: '집중', rockets: '포격', siege: '공성', aegis: '보호', harpoon: '제압', scythe: '돌격', popgun: '요격', saw: '돌격', fist: '관통', tracker: '집중', wave: '제압' }
 export function roleOf(b: Build): string {
   const role = ROLES[b.weapon]
   if (role) return role

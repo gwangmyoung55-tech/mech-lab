@@ -139,6 +139,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         if (a.heat > 0.8) r.fx.steam(points[0])
         e.aims.forEach((a, i) => {
           const p = points[i % points.length], end = at(a.target)
+          if (e.weapon === 'fist') { const s = r.w.shells.find(s => s.id === a.shell); if (s) r.fx.fist(p, () => (r.w.shells.includes(s) ? new THREE.Vector3(s.pos.x, p.y, s.pos.y) : null)); return }
           if (a.flight) return r.fx.shell(p, FIXED.has(e.weapon) ? () => new THREE.Vector3(a.to.x, 0.15, a.to.y) : () => at(a.target), e.weapon, a.flight, e.splash, () => sound.play(e.weapon === 'frost' ? 'freeze' : e.weapon === 'siege' ? 'blast-big' : 'blast-small', { gain: 0.7, pan: 0.3 }), e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
           if (e.weapon === 'sniper') end.x += 3
           for (const q of e.aims.length > 1 ? [p] : points) r.fx.tracer(q, end, e.weapon, r.as[0].heat)
@@ -163,6 +164,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         if (a && e.act === 'reveal') { r.fx.pulse(p, 1.2, 0xb79cff, 0.5); r.fx.shimmer(top.setY(top.y - 0.4)); sound.play('reveal') }
         if (e.act === 'launch') { r.fx.steam(new THREE.Vector3(e.pos.x, AIR_Y, e.pos.y)); sound.play('launch') }
         if (a && e.act === 'crack') { r.fx.shatter(top.setY(top.y - 0.4)); sound.play('crack') }
+        if (a && e.act === 'taunt') r.fx.pulse(p, 1.6, 0xff7a4a, 0.7, true)
         if (a && e.act === 'aim') r.fx.pulse(p, 0.8, 0x8fe6ff, 0.45, true)
         if (a && e.act === 'drum') { a.beat(r.clock); r.fx.pulse(p, TRAITS.drumReach, 0xffc65c, 0.7, true); sound.play('drum') }
         if (!a || (e.act !== 'rage' && e.act !== 'shut' && e.act !== 'open')) continue

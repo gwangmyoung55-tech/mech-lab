@@ -54,6 +54,9 @@ export const BODIES: Record<string, Body> = {
   junker: { name: '고물상', mount: 'tower', weight: 20, hp: 280, sight: 9, armor: 3, watt: 110, trait: '부순 적에서 와트를 주워요', desc: '6칸 안에서 부서진 적 값의 12%' },
   hive: { name: '벌통', mount: 'tower', weight: 35, hp: 380, sight: 8, armor: 4, watt: 190, trait: '드론 둘이 함께 싸워요', desc: '격추돼도 8초 뒤 다시 나오는 드론' },
   marksman: { name: '사수', mount: 'arm', weight: 10, hp: 280, sight: 11, armor: 0, watt: 70, trait: '멈추면 멀리 쏴요', desc: '1.5초 멈춰 있으면 사거리 +2' },
+  raccoon: { name: '너구리', mount: 'shoulder', weight: 15, hp: 300, sight: 8, armor: 0, watt: 80, trait: '적이 가까우면 빨라져요', desc: '공격하러 갈 때 6칸 안에 적이 있으면 속도 +40%' },
+  can: { name: '깡통', mount: 'tower', weight: 10, hp: 250, sight: 7, armor: 0, watt: 60, trait: '앞에서 부서지면 와트를 돌려줘요', desc: '적과 4칸 안에서 부서지면 유닛 값의 25%' },
+  bull: { name: '황소', mount: 'tower', weight: 30, hp: 460, sight: 7, armor: 4, watt: 170, trait: '적의 눈길을 끌어요', desc: '5칸 안의 적이 먼저 노리는 몸통' },
 }
 export const WEAPONS: Record<string, Weapon> = {
   drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
@@ -75,6 +78,12 @@ export const WEAPONS: Record<string, Weapon> = {
   siege: { name: '공성포', mount: 'tower', weight: 40, attack: 200, interval: 5.5, minRange: 6, range: 16, splash: 2.5, hitsGround: true, hitsAir: false, pierce: 10, watt: 320, trait: '느리지만 넓게 부숴요', desc: '기지와 멈춘 부대를 부수는 큰 포' },
   aegis: { name: '방벽탑', mount: 'tower', weight: 25, attack: 0, interval: 8, minRange: 0, range: 4, splash: 0, hitsGround: false, hitsAir: false, pierce: 0, watt: 150, trait: '아군에게 보호막을 씌워요', desc: '공격하지 않고 아군을 지키는 부품' },
   harpoon: { name: '작살포', mount: 'arm', weight: 12, attack: 44, interval: 2.2, minRange: 0, range: 10, splash: 0, hitsGround: true, hitsAir: false, pierce: 10, watt: 90, trait: '줄로 끌어오거나 날아가요', desc: '가벼운 적은 당기고 무거운 적에겐 날아가는 무기' },
+  scythe: { name: '그림자낫', mount: 'shoulder', weight: 12, attack: 31, interval: 1, minRange: 0, range: 2, splash: 0, hitsGround: true, hitsAir: false, pierce: 5, watt: 80, trait: '첫 공격이 두 배로 아파요', desc: '적을 바꿔 가며 베는 근접 무기' },
+  popgun: { name: '딱총포', mount: 'tower', weight: 12, attack: 28, interval: 0.9, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, trait: '날아오는 포탄을 쏘아 떨어뜨려요', desc: '앞에서 포탄을 막아 주는 싼 무기' },
+  saw: { name: '회전톱', mount: 'tower', weight: 20, attack: 21, interval: 0.5, minRange: 0, range: 3, splash: 0, hitsGround: true, hitsAir: false, pierce: 5, watt: 100, trait: '적을 부수면 두 배로 빨리 돌아요', desc: '둘레의 약한 적 여럿을 베는 무기' },
+  fist: { name: '날아가는 주먹', mount: 'arm', weight: 22, attack: 34, interval: 2.2, minRange: 0, range: 9, splash: 0, hitsGround: true, hitsAir: false, pierce: 10, watt: 140, trait: '갔다가 돌아오며 때려요', desc: '줄 선 적을 두 번씩 때리는 무기' },
+  tracker: { name: '추적포', mount: 'shoulder', weight: 20, attack: 64, interval: 3, minRange: 0, range: 12, splash: 0, hitsGround: true, hitsAir: true, pierce: 10, watt: 150, trait: '아군이 때린 적에게 더 아파요', desc: '다른 아군이 2초 안에 때린 적에게 피해 +40%' },
+  wave: { name: '파동포', mount: 'tower', weight: 28, attack: 24, interval: 0.25, minRange: 0, range: 4, splash: 0, hitsGround: true, hitsAir: false, pierce: 5, watt: 150, trait: '적을 바위로 밀어붙여요', desc: '밀린 적이 바위에 부딪히면 다치고 멈추는 무기' },
 }
 /** 부품 고유 행동의 수치. 거리는 칸, 시간은 초 */
 export const TRAITS = {
@@ -168,6 +177,24 @@ export const TRAITS = {
   aimAfter: 1.5, aimRange: 2,
   /** 작살 줄: 다시 걸 때까지, 이만큼 더 무거우면 못 끈다, 끌어오는 거리, 날아가는 거리, 날아가다 멈추는 거리 */
   hookEvery: 6, hookHeavier: 10, hookPull: 3, hookFly: 2.5, hookStop: 4,
+  /** 그림자낫이 적마다 처음 때릴 때의 피해(배) */
+  ambush: 2,
+  /** 너구리가 빨라지는 적과의 거리와 정도(배) */
+  eagerNear: 6, eager: 0.4,
+  /** 깡통이 와트를 돌려받는 적과의 거리, 유닛 값에서 받는 몫(배), 최대 와트 */
+  ejectNear: 4, eject: 0.25, ejectMost: 60,
+  /** 딱총포가 포탄을 막는 거리와 간격, 공성포탄에 남는 피해(배) */
+  parryReach: 4, parryEvery: 3, parryPart: 0.5,
+  /** 회전톱이 적을 부순 뒤 빨리 도는 시간과 빠르기(배) */
+  spinTime: 3, spinFast: 2,
+  /** 날아가는 주먹이 한쪽으로 가는 시간과 길의 반폭 */
+  fistFly: 0.4, fistHalf: 0.4,
+  /** 추적포가 아군의 공격을 기억하는 시간과 더해지는 피해(배) */
+  assistTime: 2, assist: 0.4,
+  /** 파동포가 미는 간격과 거리, 바위에 부딪힌 적의 피해와 멈추는 시간 */
+  waveEvery: 2, wavePush: 1.2, slamDamage: 40, slamStun: 1,
+  /** 황소가 눈길을 끄는 거리와 알리는 간격 */
+  tauntReach: 5, tauntBeat: 2,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },
@@ -186,7 +213,7 @@ export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
 /** 상점에서 파는 부품 */
-export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer', 'goblin', 'junker', 'hive', 'wheel', 'strider', 'centipede', 'spider', 'snail', 'lizard', 'moth', 'cicada', 'marksman', 'harpoon']
+export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer', 'goblin', 'junker', 'hive', 'wheel', 'strider', 'centipede', 'spider', 'snail', 'lizard', 'moth', 'cicada', 'marksman', 'harpoon', 'scythe', 'raccoon', 'popgun', 'saw', 'can', 'fist', 'tracker', 'wave', 'bull']
 
 export const partName = (id: string): string =>
   id === 'drone' ? '드론' : (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id

@@ -103,4 +103,140 @@ def harpoon():
     p.save()
 
 
-PARTS = {'marksman': marksman, 'harpoon': harpoon}
+def torso(p, y, w, d, chest='team'):
+    """골반, 허리, 가슴, 어깨. y는 목 높이, w는 가슴 폭, d는 가슴 깊이"""
+    p.loft('hips', [(-0.05, w * 0.4, d * 0.5), (0.0, w * 0.68, d * 0.85), (0.05, w * 0.6, d * 0.8)], 'frame')
+    p.loft('waist', [(0.04, w * 0.45, d * 0.6), (y * 0.42, w * 0.5, d * 0.65)], 'steel', bevel=0)
+    p.loft('ribs', [(y * 0.38, w * 0.55, d * 0.75), (y * 0.72, w, d), (y * 0.95, w * 0.9, d * 0.85), (y, w * 0.5, d * 0.6)], 'frame')
+    p.loft('pack', [(y * 0.45, w * 0.4, 0.05, 0, -d * 0.55), (y * 0.6, w * 0.55, 0.08, 0, -d * 0.58), (y * 0.9, w * 0.45, 0.06, 0, -d * 0.52)], 'armor', bevel=0)
+    p.cyl('core', 0.02, 0.02, 0.014, 'team_glow', (0, y * 0.7, d * 0.58), FWD, n=8)
+    for s in BOTH:
+        p.loft('pec', [(y * 0.52, w * 0.24, d * 0.2, s * w * 0.24, d * 0.42), (y * 0.7, w * 0.38, d * 0.3, s * w * 0.27, d * 0.44), (y * 0.92, w * 0.3, d * 0.22, s * w * 0.25, d * 0.32)], chest, panel=0.004, cut=0.14)
+        p.loft('skirt', [(-0.1, w * 0.2, 0.02, s * w * 0.2, d * 0.5), (0.05, w * 0.22, 0.024, s * w * 0.18, d * 0.38)], 'team', bevel=0)
+
+
+def raccoon():
+    p = Part('raccoon'); torso(p, 0.42, 0.34, 0.2); head(p, 0.42)
+    p.loft('mask', [(0.505, 0.126, 0.02, 0, 0.08), (0.55, 0.136, 0.02, 0, 0.084)], 'frame', bevel=0)
+    for s in BOTH:
+        p.box('eye', (0.032, 0.014, 0.01), 'visor', (s * 0.032, 0.532, 0.096), (0, 0, s * 0.25), bevel=0)
+        p.loft('ear_tip', [(0.585, 0.05, 0.03, s * 0.05, -0.02), (0.655, 0.012, 0.01, s * 0.066, -0.026)], 'team', bevel=0)
+        p.loft('pauldron', [(0.27, 0.05, 0.12, s * 0.222), (0.35, 0.08, 0.17, s * 0.216), (0.43, 0.05, 0.12, s * 0.198)], 'team', panel=0.006)
+        p.cyl('arm', 0.026, 0.022, 0.13, 'steel', (s * 0.222, 0.21, 0.0), (-0.3, 0, 0), n=8)
+        p.loft('fore', [(0.0, 0.05, 0.05), (0.12, 0.058, 0.056)], 'armor', (s * 0.21, 0.145, 0.02), axis='z', bevel=0)
+    for i in range(4): p.cyl('tail', 0.05 - i * 0.006, 0.054 - i * 0.008, 0.08, 'frame' if i % 2 else 'team', (0, 0.13 + i * 0.045, -0.17 - i * 0.06), (-1.0, 0, 0), n=8)
+    p.save()
+
+
+def can():
+    p = Part('can')
+    p.loft('hips', [(-0.05, 0.1, 0.1), (0.0, 0.2, 0.17), (0.05, 0.17, 0.15)], 'frame')
+    p.cyl('waist', 0.06, 0.07, 0.08, 'steel', (0, 0.08, 0), n=10)
+    p.cyl('barrel', 0.15, 0.165, 0.34, 'team', (0, 0.29, -0.02), n=14, bevel=0.008)
+    for y in (0.17, 0.41): p.cyl('hoop', 0.172, 0.172, 0.022, 'armor', (0, y, -0.02), n=14)
+    p.cyl('lid', 0.13, 0.12, 0.05, 'steel', (0, 0.475, -0.03), n=12)
+    p.loft('face', [(0.3, 0.09, 0.06, 0, 0.15), (0.36, 0.12, 0.09, 0, 0.16), (0.43, 0.11, 0.08, 0, 0.15), (0.45, 0.07, 0.05, 0, 0.14)], 'armor')
+    p.box('eyes', (0.08, 0.018, 0.01), 'visor', (0, 0.385, 0.207), bevel=0)
+    p.box('coin_slot', (0.07, 0.012, 0.01), 'team_glow', (0, 0.255, 0.146), bevel=0)
+    for s in BOTH:
+        p.loft('shoulder', [(0.33, 0.05, 0.1, s * 0.186), (0.38, 0.07, 0.12, s * 0.18), (0.42, 0.045, 0.09, s * 0.17)], 'team', bevel=0)
+        p.cyl('arm', 0.024, 0.02, 0.15, 'steel', (s * 0.195, 0.27, 0.01), (-0.2, 0, 0), n=8)
+        p.box('hand', (0.05, 0.06, 0.06), 'armor', (s * 0.195, 0.18, 0.04), bevel=0)
+    p.save()
+
+
+def bull():
+    p = Part('bull'); torso(p, 0.5, 0.54, 0.3)
+    p.loft('skull', [(0.39, 0.09, 0.1, 0, 0.24), (0.45, 0.15, 0.15, 0, 0.24), (0.53, 0.16, 0.16, 0, 0.21), (0.575, 0.1, 0.1, 0, 0.18)], 'team')
+    p.loft('muzzle', [(0.37, 0.07, 0.05, 0, 0.32), (0.43, 0.085, 0.07, 0, 0.32)], 'armor', bevel=0)
+    p.box('eyes', (0.12, 0.018, 0.01), 'visor', (0, 0.49, 0.322), bevel=0)
+    for s in BOTH:
+        p.loft('horn', [(0.0, 0.055, 0.055), (0.06, 0.045, 0.045, s * 0.07), (0.11, 0.028, 0.028, s * 0.1, 0.05), (0.15, 0.006, 0.006, s * 0.09, 0.1)], 'panel', (s * 0.08, 0.53, 0.2), bevel=0)
+        p.loft('pauldron', [(0.27, 0.08, 0.22, s * 0.335), (0.38, 0.15, 0.31, s * 0.325), (0.5, 0.13, 0.27, s * 0.29), (0.54, 0.07, 0.16, s * 0.26)], 'team', panel=0.01)
+        p.box('pauldron_light', (0.01, 0.018, 0.12), 'team_glow', (s * 0.396, 0.35, 0), bevel=0)
+        p.cyl('arm', 0.05, 0.045, 0.16, 'steel', (s * 0.33, 0.2, 0.01), n=8)
+        p.loft('fore', [(-0.02, 0.09, 0.09), (0.1, 0.12, 0.11), (0.2, 0.09, 0.09)], 'armor', (s * 0.33, 0.12, 0.02), axis='z')
+    p.save()
+
+
+def scythe():
+    p = Part('scythe')
+    p.loft('mount', [(-0.03, 0.08, 0.1, 0.05), (0.05, 0.1, 0.13, 0.05), (0.09, 0.06, 0.08, 0.05)], 'team', bevel=0.004)
+    p.group('gun', (0.05, 0.08, 0))
+    p.cyl('hinge', 0.034, 0.034, 0.09, 'steel', (0, 0, 0), AXLE, n=10)
+    p.cyl('pole', 0.014, 0.014, 0.5, 'frame', (0, 0.22, 0), n=8)
+    p.loft('collar', [(0.4, 0.05, 0.06), (0.5, 0.055, 0.08)], 'armor', bevel=0)
+    p.loft('blade_root', [(0.02, 0.022, 0.12, 0, 0.45), (0.2, 0.018, 0.1, 0, 0.44)], 'panel', axis='z', bevel=0)
+    p.loft('blade_tip', [(0.2, 0.018, 0.1, 0, 0.44), (0.33, 0.014, 0.07, 0, 0.38), (0.42, 0.004, 0.01, 0, 0.27)], 'panel', axis='z', bevel=0, smooth=20)
+    p.tube('edge', [(0, 0.39, 0.04), (0, 0.388, 0.2), (0, 0.33, 0.34), (0, 0.27, 0.42)], 0.007, 'team_glow')
+    p.save()
+
+
+def popgun():
+    p = Part('popgun')
+    p.cyl('ring', 0.12, 0.1, 0.06, 'frame', (0, 0.025, -0.02), n=12)
+    p.group('gun', (0, 0.14, -0.02))
+    p.loft('body', [(-0.14, 0.12, 0.1), (-0.05, 0.19, 0.15), (0.08, 0.18, 0.14), (0.13, 0.12, 0.1)], 'team', axis='z', panel=0.008)
+    for s in BOTH:
+        p.cyl('barrel', 0.034, 0.03, 0.3, 'steel', (s * 0.05, 0.02, 0.24), FWD, n=10)
+        p.cyl('mouth', 0.042, 0.048, 0.05, 'armor', (s * 0.05, 0.02, 0.4), FWD, n=10)
+    p.cyl('radar_post', 0.012, 0.012, 0.08, 'steel', (0, 0.11, -0.04), n=6)
+    p.cyl('radar', 0.02, 0.07, 0.03, 'armor', (0, 0.15, -0.03), (0.9, 0, 0), n=10)
+    p.ball('radar_eye', 0.018, 'team_glow', (0, 0.165, -0.01))
+    p.save()
+
+
+def saw():
+    p = Part('saw')
+    p.cyl('post', 0.09, 0.05, 0.15, 'frame', (0, 0.06, -0.02), n=10)
+    p.group('gun', (0, 0.18, -0.02))
+    p.cyl('disc', 0.4, 0.4, 0.022, 'steel', (0, 0, 0), n=24)
+    p.cyl('hub', 0.15, 0.11, 0.08, 'team', (0, 0.02, 0), n=10, bevel=0.006)
+    p.cyl('hub_light', 0.05, 0.05, 0.012, 'team_glow', (0, 0.066, 0), n=8)
+    from math import cos, sin
+    for i in range(12):
+        a = i * PI / 6; p.loft('tooth', [(0, 0.09, 0.026), (0.1, 0.012, 0.008, 0.03)], 'panel', (sin(a) * 0.38, 0, cos(a) * 0.38), (0, a, 0), axis='z', bevel=0, smooth=20)
+    p.save()
+
+
+def fist_arm():
+    p = Part('fist')
+    p.ball('shoulder', 0.044, 'steel', (0.05, 0.1, -0.005))
+    p.loft('upper_arm', [(-0.03, 0.08, 0.08, 0.075, -0.03), (0.09, 0.08, 0.09, 0.065, -0.01)], 'team', bevel=0.004)
+    p.group('gun', (0.1, 0, 0))
+    p.loft('sleeve', [(-0.06, 0.1, 0.1), (0.02, 0.16, 0.16), (0.18, 0.15, 0.15), (0.22, 0.11, 0.11)], 'team', axis='z', panel=0.008)
+    p.cyl('thruster', 0.05, 0.036, 0.05, 'steel', (0, 0, -0.08), FWD, n=10)
+    p.cyl('thruster_light', 0.034, 0.034, 0.01, 'amber', (0, 0, -0.105), FWD, n=8)
+    p.box('sleeve_light', (0.006, 0.016, 0.09), 'team_glow', (0.08, 0.03, 0.1), bevel=0)
+    p.loft('palm', [(0.22, 0.1, 0.1), (0.26, 0.14, 0.14), (0.33, 0.13, 0.14)], 'steel', axis='z', bevel=0)
+    for k in range(4): p.box('knuckle', (0.13, 0.03, 0.06), 'armor', (0, 0.053 - k * 0.0355, 0.35), bevel=0)
+    p.box('thumb', (0.035, 0.036, 0.09), 'armor', (-0.075, 0.03, 0.3), bevel=0)
+    p.save()
+
+
+def tracker():
+    p = Part('tracker')
+    p.loft('mount', [(-0.02, 0.08, 0.12, 0.05), (0.08, 0.07, 0.1, 0.05)], 'frame', bevel=0)
+    p.group('gun', (0.05, 0.13, 0))
+    p.loft('pod', [(-0.2, 0.1, 0.1), (-0.12, 0.15, 0.15), (0.16, 0.15, 0.15), (0.22, 0.12, 0.12)], 'team', axis='z', panel=0.008)
+    p.cyl('tube', 0.048, 0.048, 0.06, 'frame', (0, 0, 0.235), FWD, n=10)
+    p.cyl('missile', 0.036, 0.004, 0.09, 'panel', (0, 0, 0.29), FWD, n=8)
+    p.loft('sight', [(-0.03, 0.04, 0.04, 0, 0.1), (0.12, 0.05, 0.05, 0, 0.1)], 'armor', axis='z', bevel=0)
+    p.cyl('sight_lens', 0.018, 0.018, 0.01, 'team_glow', (0, 0.1, 0.126), FWD, n=8)
+    for s in BOTH: p.loft('fin', [(-0.2, 0.01, 0.04, s * 0.09), (-0.06, 0.01, 0.1, s * 0.085)], 'armor', axis='z', bevel=0)
+    p.save()
+
+
+def wave():
+    p = Part('wave')
+    p.cyl('ring', 0.16, 0.12, 0.09, 'frame', (0, 0.04, -0.06), n=10)
+    p.group('gun', (0, 0.23, -0.06))
+    p.loft('body', [(-0.18, 0.13, 0.13), (-0.08, 0.22, 0.2), (0.08, 0.2, 0.18), (0.13, 0.12, 0.12)], 'team', axis='z', panel=0.01)
+    p.cyl('horn', 0.07, 0.23, 0.18, 'armor', (0, 0, 0.2), FWD, n=12)
+    p.cyl('horn_light', 0.17, 0.17, 0.012, 'team_glow', (0, 0, 0.292), FWD, n=12)
+    p.cyl('horn_core', 0.05, 0.02, 0.06, 'steel', (0, 0, 0.31), FWD, n=8)
+    for s in BOTH: p.loft('coil', [(-0.12, 0.04, 0.09, s * 0.13), (0.14, 0.03, 0.06, s * 0.12)], 'steel', (0, 0, -0.03), bevel=0)
+    p.save()
+
+
+PARTS = {'marksman': marksman, 'harpoon': harpoon, 'raccoon': raccoon, 'can': can, 'bull': bull, 'scythe': scythe, 'popgun': popgun, 'saw': saw, 'fist': fist_arm, 'tracker': tracker, 'wave': wave}

@@ -15,8 +15,9 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
     else if (e.t === 'hit') { if (e.bounced) at('bounce', e.to, e.side === me || marked(e.target)); else if (!explodes(e.weapon)) at('hit', e.to, e.side === me || marked(e.target)) }
     else if (e.t === 'death') at(e.watt >= 400 ? 'blast-big' : 'blast-small', e.pos, e.side === me || e.marked)
     else if (e.t === 'body' && e.act === 'drum') { if (!drums++) at('drum', e.pos, e.side === me || marked(e.id)) } // 북이 여럿이어도 박자는 하나
-    else if (e.t === 'body' && e.act !== 'fold' && e.act !== 'aim') at(e.act, e.pos, e.side === me || marked(e.id))
-    else if (e.t === 'leg') at({ hop: 'hop', land: 'dig', dig: 'dig', dash: 'hop', ram: 'ram', crash: 'blast-big', web: 'web', shed: 'shed', bomb: 'launch', boom: 'bomb', perch: 'perch', rise: 'hop', hook: 'hook' }[e.act], e.pos, e.side === me)
+    else if (e.t === 'body' && e.act !== 'fold' && e.act !== 'aim' && e.act !== 'taunt') at(e.act, e.pos, e.side === me || marked(e.id))
+    else if (e.t === 'leg') at({ hop: 'hop', land: 'dig', dig: 'dig', dash: 'hop', ram: 'ram', crash: 'blast-big', web: 'web', shed: 'shed', bomb: 'launch', boom: 'bomb', perch: 'perch', rise: 'hop', hook: 'hook', slam: 'slam' }[e.act], e.pos, e.side === me)
+    else if (e.t === 'parry') at('parry', e.at, e.side === me)
     else if (e.t === 'warn' || e.t === 'body') continue
     else if (e.t === 'scrap') { if (e.who === 0) at('scrap', e.pos, true) }
     else if (e.t === 'ward') at('shot-aegis', e.pos, e.side === me)
