@@ -9,6 +9,9 @@ export type Style = {
   /** 기지로 가기 전에 들르는 곳(진영 0 기준) */
   via?: { x: number; y: number }[]
 }
+/** 전투마다 다르게 하는 버릇. ground는 덱의 GROUND_SLOT에 넣어 넷에 하나꼴로 만드는 유닛 */
+export type Tweak = Partial<Style> & { ground?: Build }
+export const GROUND_SLOT = 3
 export type Enemy = Style & {
   name: string; intro: string; tip: string; deck: (Build | null)[]
   /** 어려움부터 쓰는 넓은 덱. 앞 칸은 기본 덱과 같다. */

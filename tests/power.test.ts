@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest'
 import { DEFAULT_RULES } from '../src/data/modes.ts'
+import { ENEMIES } from '../src/data/enemies.ts'
 import { MAPS } from '../src/data/map.ts'
+import { assemble, type Build } from '../src/sim/assembly.ts'
+import { createMatch } from '../src/sim/match.ts'
 import { createController } from '../src/sim/ai.ts'
 import { HOLD_TIME, holds, PLANT_RADIUS, wattBoost } from '../src/sim/power.ts'
 import { veiled } from '../src/sim/vision.ts'
@@ -59,3 +62,13 @@ test('공중 유닛만 있는 부대는 발전소에 들르지 않는다', () =>
   secs(w, 1, w => [[], ai(w)]); expect(us.every(u => u.order.t === 'attackMove' && dist(u.order.to, AT) > 20)).toBe(true)
 })
 test('발전소가 없는 맵에서는 아무 일도 없다', () => { const w = createWorld([deck(SCOUT), deck(SCOUT)], 1); secs(w, 1); expect(w.plants).toEqual([]) })
+test('발전소가 있는 팀전에서는 말벌도 차지할 지상 유닛을 만들고, 다른 전투의 덱은 그대로다', () => {
+  const m = (map: 'front' | 'factory' | 'pit', level: 'normal' | 'hard', mode: 'team' | 'ffa' = 'team') => createMatch({ mode, level, enemy: 'air', rule: 'rich', map, seats: ['air', 'air', 'air', 'air', 'air'] }, deck(SCOUT), 1)
+  const ground = (d: (Build | null)[]) => d.filter(b => { const r = b && assemble(b); return r?.ok && !r.stats.air }).length
+  for (const map of ['front', 'factory'] as const) for (const level of ['normal', 'hard'] as const) {
+    const { w, others } = m(map, level); expect(w.players.slice(1).map(p => ground(p.deck))).toEqual([1, 1, 1, 1, 1]); expect(w.players[1].deck).toHaveLength(6)
+    let made = 0; for (let i = 0; i < 20 * 150; i++) { step(w, [[], ...others(w)]); made = Math.max(made, w.units.filter(u => u.owner > 0 && !u.stats.air).length) }
+    expect(made).toBeGreaterThan(0)
+  }
+  expect(m('pit', 'normal').w.players[1].deck).toBe(ENEMIES.air.deck); expect(m('factory', 'normal', 'ffa').w.players[1].deck).toBe(ENEMIES.air.deck)
+})

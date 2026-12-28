@@ -8,7 +8,7 @@ import { MAPS, type MapId } from '../src/data/map.ts'
 import { DEFAULT_RULES, FIELDS, LEVEL_IDS, LEVELS, type Field, type LevelId } from '../src/data/modes.ts'
 import { createController } from '../src/sim/ai.ts'
 import type { Build } from '../src/sim/assembly.ts'
-import { bigStyle, createMatch } from '../src/sim/match.ts'
+import { bigArmy, createMatch } from '../src/sim/match.ts'
 import { createWorld, step, type Command, type World } from '../src/sim/world.ts'
 
 type Kind = 'mirror' | 'team' | 'same' | 'ffa' | 'levels' | 'idle' | 'camp'
@@ -27,8 +27,8 @@ function play(j: Job): Out {
     const me = STARTERS[j.deck ?? 0], m = createMatch({ mode: j.mode, level: j.level, enemy: 'air', rule: 'rich', map: f.map, seats: j.seats }, me.deck, j.seed), bot = j.kind === 'idle' ? () => [] : createController(me, 0)
     w = m.w; think = w => [bot(w), ...m.others(w)]
   } else {
-    w = createWorld(j.seats.map(id => ENEMIES[id].deck), j.seed, { ...DEFAULT_RULES, unitCap: f.unitCap, baseHp: f.baseHp, ffa: j.mode === 'ffa', income: j.seats.map(() => 1) }, { map: MAPS[f.map], sides: f.sides })
-    const bots = j.seats.map((id, i) => createController(j.kind === 'camp' && i === 0 ? { ...ENEMIES[id], wave: 99 } : { ...ENEMIES[id], ...bigStyle(f, id) }, i))
+    w = createWorld(j.seats.map(id => bigArmy(f, id, false).deck), j.seed, { ...DEFAULT_RULES, unitCap: f.unitCap, baseHp: f.baseHp, ffa: j.mode === 'ffa', income: j.seats.map(() => 1) }, { map: MAPS[f.map], sides: f.sides })
+    const bots = j.seats.map((id, i) => createController(j.kind === 'camp' && i === 0 ? { ...ENEMIES[id], wave: 99 } : bigArmy(f, id, false), i))
     think = w => bots.map(b => b(w))
   }
   const hits = w.players.map(() => 0)

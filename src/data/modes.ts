@@ -1,4 +1,5 @@
-import type { EnemyId, Style } from './enemies.ts'
+import type { EnemyId, Tweak } from './enemies.ts'
+import type { Build } from '../sim/assembly.ts'
 import type { MapId } from './map.ts'
 
 export type LevelId = 'easy' | 'normal' | 'hard' | 'nightmare'
@@ -65,11 +66,13 @@ export const MODE_IDS = Object.keys(MODES) as ModeId[]
 export type Match = { mode: ModeId; level: LevelId; enemy: EnemyId; rule: RuleId; map?: MapId; seats?: EnemyId[] }
 /** 여럿이 싸우는 전투의 자리. sides는 지휘관마다 어느 편인지 */
 export type Field = { mode: 'team' | 'ffa'; map: MapId; sides: number[]; unitCap: number; /** 기지 체력(배). 둘이 한 곳을 치면 금방 무너져서 기지전보다 튼튼하다 */ baseHp: number
-  /** 이 전투에서만 다르게 하는 성격별 버릇. 발전소와 인원에 따라 유리한 성격이 달라서 맞춘다 */ tune?: Partial<Record<EnemyId, Partial<Style>>> }
+  /** 이 전투에서만 다르게 하는 성격별 버릇. 발전소와 인원에 따라 유리한 성격이 달라서 맞춘다 */ tune?: Partial<Record<EnemyId, Tweak>> }
+/** 말벌은 모두 공중 유닛이라 발전소를 차지하지 못한다. 발전소가 있는 팀전에서는 지상 유닛을 하나 섞는다. 느린 다리는 부대가 갈라져 더 약해진다. */
+const GUARD: Build = { leg: 'hopper', body: 'sentry', weapon: 'rapid', support: 'saver' }
 export const FIELDS: Field[] = [
   { mode: 'team', map: 'pit', sides: [0, 0, 1, 1], unitCap: 15, baseHp: 3 },
-  { mode: 'team', map: 'front', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { wave: 7 } } },
-  { mode: 'team', map: 'factory', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { cycle: [0, 0, 0, 1, 2] }, air: { wave: 8 }, swarm: { wave: 7 } } },
+  { mode: 'team', map: 'front', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { wave: 7 }, air: { ground: GUARD } } },
+  { mode: 'team', map: 'factory', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { cycle: [0, 0, 0, 1, 2] }, air: { wave: 7, ground: GUARD }, swarm: { wave: 8 } } },
   { mode: 'ffa', map: 'pit', sides: [0, 1, 2, 3], unitCap: 15, baseHp: 2 },
   { mode: 'ffa', map: 'factory', sides: [0, 1, 2, 3, 4, 5], unitCap: 12, baseHp: 2 },
 ]
