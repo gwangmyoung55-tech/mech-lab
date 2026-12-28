@@ -37,6 +37,7 @@ const UNITS: Record<string, Build> = {
 /** 몸통을 비교할 다리와 무기 */
 const RIGS: Record<string, Omit<Build, 'body'>> = {
   '두발이 속사': { leg: 'biped', weapon: 'rapid' }, '꽃게 속사': { leg: 'crab', weapon: 'rapid' }, '궤도 드릴': { leg: 'track', weapon: 'drill' }, '풍뎅이 속사': { leg: 'beetle', weapon: 'rapid' },
+  '두발이 작살': { leg: 'biped', weapon: 'harpoon' }, '두발이 철갑': { leg: 'biped', weapon: 'lance' },
   '두발이 쌍발': { leg: 'biped', weapon: 'twin' }, '꽃게 쌍발': { leg: 'crab', weapon: 'twin' }, '메뚜기 쌍발': { leg: 'hopper', weapon: 'twin' }, '풍뎅이 쌍발': { leg: 'beetle', weapon: 'twin' },
   '섞은 덱 쌍발': { leg: 'crab', weapon: 'twin' },
   '두발이 저격': { leg: 'biped', weapon: 'sniper' }, '꽃게 저격': { leg: 'crab', weapon: 'sniper' }, '궤도 박격': { leg: 'track', weapon: 'mortar' }, '두발이 박격': { leg: 'biped', weapon: 'mortar' },

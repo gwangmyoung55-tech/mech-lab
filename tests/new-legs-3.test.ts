@@ -78,7 +78,7 @@ test('같은 틱에 서로 앉고 쏘아도 유닛 순서와 상관없다', () =
   expect(play(false)).toEqual(play(true)); const [x, y] = play(false); expect(x).toBeCloseTo(y)
 })
 test('새 다리는 앞 묶음 뒤에 이어 열리고, 달 수 있는 조합이 넉넉하다', () => {
-  expect(UNLOCK_ORDER.slice(-2)).toEqual(NEW)
+  expect(UNLOCK_ORDER.slice(43, 45)).toEqual(NEW)
   for (const leg of NEW) { expect(LEGS[leg].air).toBe(true); expect(Object.keys(BODIES).flatMap(body => Object.keys(WEAPONS).filter(weapon => assemble({ leg, body, weapon }).ok)).length, LEGS[leg].name).toBeGreaterThan(20) }
 })
 test('화면: 매미는 앉으면 땅으로 내려오고, 뜨기 시작하면 올라간다', () => {

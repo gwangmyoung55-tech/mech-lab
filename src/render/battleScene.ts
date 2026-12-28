@@ -241,6 +241,7 @@ export class BattleScene {
     else if (e.act === 'reveal') { this.fx.pulse(at, 1.2, 0xb79cff, 0.5); this.fx.shimmer(this.bodyOf(e.id, e.pos, !!unit?.air)) }
     else if (e.act === 'launch' || e.act === 'fold') this.fx.steam(new THREE.Vector3(e.pos.x, AIR_Y, e.pos.y))
     else if (e.act === 'drum') this.fx.pulse(at, TRAITS.drumReach, 0xffc65c, 0.7, true)
+    else if (e.act === 'aim') { if (e.side === this.side) this.fx.pulse(at, 0.8, 0x8fe6ff, 0.45, true) }
     else if (e.act === 'mark') this.fx.pulse(at, 1.1, 0xffc62e, 0.6)
     else { this.fx.explode(at.setY(0.4), 0.15, this.tint(e.id, e.side)); this.fx.puff(at.clone().setY(0.1), 10) }
   }

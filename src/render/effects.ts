@@ -92,6 +92,10 @@ export class Effects {
     } else if (weapon === 'shotgun') this.pellets(a, d, len)
     else if (weapon === 'leech') this.drain(a, b, d)
     else if (weapon === 'jammer') this.zigzag(a, b)
+    else if (weapon === 'harpoon') { // 팽팽한 줄이 잠깐 남고 작살 촉이 박힌다
+      this.add(a.clone().lerp(b, 0.5), d.clone().multiplyScalar(1e-4), 0xcfe3ee, 0.35, 0.03, { length: len })
+      this.add(b, d.multiplyScalar(1e-4), STEEL, 0.35, 0.09, { length: 0.3 })
+    }
     else if (heavy) this.add(a.clone().lerp(b, 0.5), d.multiplyScalar(1e-4), 0xffffff, 0.4, 0.11, { length: len })
     else { // 짧은 빛줄기가 실제로 날아간다
       const life = 0.1, streak = Math.min(1.3, len * 0.5)

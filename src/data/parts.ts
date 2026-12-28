@@ -53,6 +53,7 @@ export const BODIES: Record<string, Body> = {
   goblin: { name: '도깨비', mount: 'shoulder', weight: 10, hp: 260, sight: 9, armor: 2, watt: 90, trait: '다가가기 전엔 안 보여요', desc: '4칸 밖의 적에게 숨음' },
   junker: { name: '고물상', mount: 'tower', weight: 20, hp: 280, sight: 9, armor: 3, watt: 110, trait: '부순 적에서 와트를 주워요', desc: '6칸 안에서 부서진 적 값의 12%' },
   hive: { name: '벌통', mount: 'tower', weight: 35, hp: 380, sight: 8, armor: 4, watt: 190, trait: '드론 둘이 함께 싸워요', desc: '격추돼도 8초 뒤 다시 나오는 드론' },
+  marksman: { name: '사수', mount: 'arm', weight: 10, hp: 280, sight: 11, armor: 0, watt: 70, trait: '멈추면 멀리 쏴요', desc: '1.5초 멈춰 있으면 사거리 +2' },
 }
 export const WEAPONS: Record<string, Weapon> = {
   drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
@@ -73,6 +74,7 @@ export const WEAPONS: Record<string, Weapon> = {
   frost: { name: '냉각포', mount: 'tower', weight: 25, attack: 47, interval: 2.4, minRange: 3, range: 10, splash: 1.8, hitsGround: true, hitsAir: true, pierce: 0, watt: 160, trait: '적을 얼려 느리게 해요', desc: '몰려오는 적을 붙들어 두는 무기' },
   siege: { name: '공성포', mount: 'tower', weight: 40, attack: 200, interval: 5.5, minRange: 6, range: 16, splash: 2.5, hitsGround: true, hitsAir: false, pierce: 10, watt: 320, trait: '느리지만 넓게 부숴요', desc: '기지와 멈춘 부대를 부수는 큰 포' },
   aegis: { name: '방벽탑', mount: 'tower', weight: 25, attack: 0, interval: 8, minRange: 0, range: 4, splash: 0, hitsGround: false, hitsAir: false, pierce: 0, watt: 150, trait: '아군에게 보호막을 씌워요', desc: '공격하지 않고 아군을 지키는 부품' },
+  harpoon: { name: '작살포', mount: 'arm', weight: 12, attack: 44, interval: 2.2, minRange: 0, range: 10, splash: 0, hitsGround: true, hitsAir: false, pierce: 10, watt: 90, trait: '줄로 끌어오거나 날아가요', desc: '가벼운 적은 당기고 무거운 적에겐 날아가는 무기' },
 }
 /** 부품 고유 행동의 수치. 거리는 칸, 시간은 초 */
 export const TRAITS = {
@@ -162,6 +164,10 @@ export const TRAITS = {
   scrapReach: 6, scrap: 0.12, scrapMost: 40,
   /** 드론: 수, 체력, 공격, 간격, 사거리, 속도, 시야, 벌통에서 나가는 거리, 다시 만드는 시간 */
   drones: 2, droneHp: 50, droneAttack: 12, droneEvery: 1, droneRange: 3, droneSpeed: 120, droneSight: 6, droneReach: 5, droneBuild: 8,
+  /** 사수가 조준을 마치는 시간과 늘어나는 사거리 */
+  aimAfter: 1.5, aimRange: 2,
+  /** 작살 줄: 다시 걸 때까지, 이만큼 더 무거우면 못 끈다, 끌어오는 거리, 날아가는 거리, 날아가다 멈추는 거리 */
+  hookEvery: 6, hookHeavier: 10, hookPull: 3, hookFly: 2.5, hookStop: 4,
 }
 export const SUPPORTS: Record<string, Support> = {
   saver: { name: '절전기', weight: 5, watt: -40, desc: '와트 -40' },
@@ -180,7 +186,7 @@ export const MOUNT_NAME: Record<Mount, string> = { arm: '팔형', shoulder: '어
 
 export const STARTING_PARTS = ['hopper', 'biped', 'crab', 'sentry', 'herald', 'porter', 'watchtower', 'rapid', 'twin', 'flak', 'mortar', 'saver']
 /** 상점에서 파는 부품 */
-export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer', 'goblin', 'junker', 'hive', 'wheel', 'strider', 'centipede', 'spider', 'snail', 'lizard', 'moth', 'cicada']
+export const UNLOCK_ORDER = ['drill', 'scope', 'shotgun', 'dragonfly', 'leech', 'plate', 'sniper', 'burst', 'shield', 'lance', 'track', 'hammer', 'amp', 'flame', 'granary', 'frost', 'beetle', 'jammer', 'fin', 'rockets', 'dash', 'beam', 'repair', 'siege', 'barrel', 'aegis', 'overheat', 'kit', 'brawler', 'turtle', 'candle', 'urchin', 'jar', 'drummer', 'goblin', 'junker', 'hive', 'wheel', 'strider', 'centipede', 'spider', 'snail', 'lizard', 'moth', 'cicada', 'marksman', 'harpoon']
 
 export const partName = (id: string): string =>
   id === 'drone' ? '드론' : (LEGS[id] ?? BODIES[id] ?? WEAPONS[id] ?? SUPPORTS[id])?.name ?? id

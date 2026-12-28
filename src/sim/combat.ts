@@ -3,7 +3,7 @@ import type { UnitStats } from './assembly.ts'
 import { becomeTurret, crack, expose, guardOf, isShut, mark, rage, scrap, thorns } from './bodies.ts'
 import { settleBases } from './bases.ts'
 import { damage } from './damage.ts'
-import { reach, shove, startSway, tryDash } from './legs.ts'
+import { reach, reel, shove, startSway, tryDash } from './legs.ts'
 import { goTo, pinned } from './movement.ts'
 import { clampToMap } from './path.ts'
 import { afflict, soak, tempo, unbound } from './status.ts'
@@ -123,7 +123,7 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
   const fixed = FIXED.has(u.weapon), wide = u.weapon === 'twin' || (salvo > 1 && !fixed)
   const targets = wide ? [t, ...seen.filter(x => x.id !== t.id && canHit(u.stats, x.air) && inRange(u, x)).sort((a, b) => distance(u, a) - distance(u, b))] : [t]
   const split = u.weapon === 'twin' && targets.length > 1, count = split ? 2 : salvo
-  const stats = { ...u.stats, attack: u.stats.attack * rage(u) * (split ? TRAITS.split : 1) * (u.weapon === 'beam' ? intensity(w, u) : 1), range: u.dug ? reach(u) : u.stats.range }
+  const stats = { ...u.stats, attack: u.stats.attack * rage(u) * (split ? TRAITS.split : 1) * (u.weapon === 'beam' ? intensity(w, u) : 1), range: reach(u) }
   const shot: Shot = { from: u.owner, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos }, mark: u.body === 'herald', by: u.id }
   if (u.weapon === 'flame') { // 표적 쪽 부채꼴 안의 적이 모두 맞는다
     const dx = t.pos.x - u.pos.x, dy = t.pos.y - u.pos.y, d = Math.hypot(dx, dy) || 1, cos = Math.cos((TRAITS.flameArc / 2) * (Math.PI / 180))
@@ -302,6 +302,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
     if (h.mark && h.target) mark(w, h.target, sideOf(w, h.from))
     if (h.shove && h.target) shove(h.target, h.shove)
     if (h.weapon === 'drill' && h.target && !h.target.boss && !unbound(h.target)) h.target.heldUntil = w.time + TRAITS.hold
+    if (h.weapon === 'harpoon' && h.target && h.target.hp > 0) { const by = w.units.find(u => u.id === h.by); if (by && by.hp > 0) reel(w, by, h.target) }
     afflict(w, h)
     w.events.push({
       t: 'hit', target: h.target ? h.target.id : baseId(who), side: foe.side, weapon: h.weapon, from: { ...h.origin },
@@ -335,6 +336,7 @@ const COUNTER: Record<string, string> = {
   frost: '유닛을 흩어 놓거나 3칸 안으로 파고드세요.',
   beam: '오래 맞지 않게 앞뒤 유닛을 바꾸거나 값싼 유닛 여럿으로 나눠 맞으세요.',
   rockets: '계속 움직이거나 3칸 안으로 파고드세요.',
+  harpoon: '무거운 유닛을 앞세우거나 바위를 끼고 싸우고, 공중 유닛을 써 보세요.',
   siege: '바닥에 표시가 뜨면 1.5초 안에 비키고, 6칸 안으로 파고드세요.',
   track: '돌진은 3칸 안으로 붙거나 공중 유닛으로 피할 수 있어요.',
   moth: '나방은 지나갈 때만 폭탄을 떨어뜨려요. 대공 무기로 막거나 흩어지세요.',

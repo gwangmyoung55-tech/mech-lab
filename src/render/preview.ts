@@ -163,6 +163,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         if (a && e.act === 'reveal') { r.fx.pulse(p, 1.2, 0xb79cff, 0.5); r.fx.shimmer(top.setY(top.y - 0.4)); sound.play('reveal') }
         if (e.act === 'launch') { r.fx.steam(new THREE.Vector3(e.pos.x, AIR_Y, e.pos.y)); sound.play('launch') }
         if (a && e.act === 'crack') { r.fx.shatter(top.setY(top.y - 0.4)); sound.play('crack') }
+        if (a && e.act === 'aim') r.fx.pulse(p, 0.8, 0x8fe6ff, 0.45, true)
         if (a && e.act === 'drum') { a.beat(r.clock); r.fx.pulse(p, TRAITS.drumReach, 0xffc65c, 0.7, true); sound.play('drum') }
         if (!a || (e.act !== 'rage' && e.act !== 'shut' && e.act !== 'open')) continue
         r.fx.pulse(p, 1, e.act === 'rage' ? 0xff4a1c : 0x9fe0ff, 0.45); r.fx.steam(top); sound.play(e.act)

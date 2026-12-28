@@ -11,8 +11,16 @@ const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
 const toward = (a: Vec, b: Vec, far: number): Vec => { const d = gap(a, b) || 1; return { x: a.x + ((b.x - a.x) / d) * far, y: a.y + ((b.y - a.y) / d) * far } }
 const tell = (w: World, u: Unit, act: LegAct): void => { w.events.push({ t: 'leg', act, id: u.id, side: u.side, pos: { ...u.pos } }) }
 
-/** 지금 쏠 수 있는 최대 사거리. 박힌 꽃게는 더 멀리 쏜다. */
-export const reach = (u: Unit): number => u.stats.range * (u.dug ? TRAITS.dugRange : 1)
+/** 멈춰서 조준을 마친 사수인지 */
+export const aimed = (u: Unit): boolean => u.body === 'marksman' && u.stood >= TRAITS.aimAfter - 1e-9
+/** 지금 쏠 수 있는 최대 사거리. 박힌 꽃게와 조준한 사수는 더 멀리 쏘고, 겹치면 긴 쪽만 듣는다. */
+export const reach = (u: Unit): number => Math.max(u.stats.range * (u.dug ? TRAITS.dugRange : 1), u.stats.range + (aimed(u) ? TRAITS.aimRange : 0))
+/** 멈춰 있던 시간을 센다. 옆 유닛에 밀린 것은 움직인 것으로 치지 않는다. */
+export function stand(w: World, u: Unit, moved: boolean): void {
+  const before = aimed(u)
+  u.stood = moved ? 0 : u.stood + TICK
+  if (!before && aimed(u)) w.events.push({ t: 'body', act: 'aim', id: u.id, side: u.side, pos: { ...u.pos }, from: { ...u.pos } })
+}
 
 /** 새 명령이나 소환으로 하던 행동을 그친다. 떠 있는 메뚜기는 내린 뒤에 따른다. */
 export function settle(u: Unit): void { u.dash = null; u.sway = null }
@@ -96,9 +104,22 @@ function rush(w: World, u: Unit, hits: Hit[]): boolean {
   return true
 }
 
+const loose = (u: Unit): boolean => !u.boss && !unbound(u) && !u.dug && !u.hop && !u.turretUntil
 /** 들이받힌 유닛을 민다. 큰 유닛과 박힌 꽃게, 떠 있는 메뚜기는 밀리지 않는다. */
 export function shove(u: Unit, dir: Vec): void {
-  if (!u.boss && !unbound(u) && !u.dug && !u.hop && !u.turretUntil) u.knock = { x: dir.x, y: dir.y, left: TRAITS.dashPush }
+  if (loose(u)) u.knock = { x: dir.x, y: dir.y, left: TRAITS.dashPush }
+}
+/** 작살에 맞은 가벼운 적은 끌려오고, 무거운 적에게는 공격하러 가던 쏜 유닛이 날아간다. */
+export function reel(w: World, u: Unit, t: Unit): void {
+  if (w.time < u.hookReady - 1e-9 || t.hop || u.hop || !clearLine(w.map, u.pos, t.pos)) return
+  const d = gap(u.pos, t.pos), pull = loose(t) && t.stats.weight <= u.stats.weight + TRAITS.hookHeavier
+  const far = pull ? Math.min(TRAITS.hookPull, d - 1) : Math.min(TRAITS.hookFly, d - TRAITS.hookStop)
+  if (far < 0.2 || (!pull && (u.dug || u.turretUntil || pinned(w, u) || (u.order.t !== 'attack' && u.order.t !== 'attackMove')))) return
+  const it = pull ? t : u, dir = pull ? toward({ x: 0, y: 0 }, { x: u.pos.x - t.pos.x, y: u.pos.y - t.pos.y }, 1) : toward({ x: 0, y: 0 }, { x: t.pos.x - u.pos.x, y: t.pos.y - u.pos.y }, 1)
+  settle(it)
+  it.knock = { x: dir.x, y: dir.y, left: far }
+  u.hookReady = w.time + TRAITS.hookEvery
+  tell(w, it, 'hook')
 }
 function slide(w: World, u: Unit): void {
   const k = u.knock!, d = Math.min(k.left, 0.375), p = clampToMap(w.map, { x: u.pos.x + k.x * d, y: u.pos.y + k.y * d })

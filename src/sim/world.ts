@@ -12,7 +12,7 @@ import { spotted } from './vision.ts'
 import { useSkill } from './skills.ts'
 import { bomb, roost } from './wings.ts'
 import { lay, tread, type Trail } from './trails.ts'
-import { busy, crash, move, settle, shed } from './legs.ts'
+import { busy, crash, move, stand, settle, shed } from './legs.ts'
 import { goTo, separate, spreadOffset } from './movement.ts'
 import { healthy, reload, wear, stunned, type Ailments } from './status.ts'
 
@@ -95,6 +95,10 @@ export type Unit = Ailments & {
   /** 공격 이동 중 쫓고 있는 대상 id */
   chasing: number | null
   stall: { at: Vec; since: number; seen: number }
+  /** 제힘으로 움직이지 않은 시간. 사수가 조준할 때 쓴다 */
+  stood: number
+  /** 작살포: 다시 줄을 걸 수 있는 시각 */
+  hookReady: number
 }
 export type Tally = { dealtBySlot: number[]; takenFromWeapon: Record<string, number>; lostToAir: number }
 export type Player = {
@@ -129,9 +133,9 @@ export type SimEvent =
   | { t: 'hit'; target: number; side: Side; weapon: string; from: Vec; to: Vec; air: boolean; amount: number; bounced: boolean }
   | { t: 'death'; id: number; side: Side; pos: Vec; air: boolean; watt: number; leg: string; /** 표식이 붙어 있었는지 */ marked: boolean }
   /** 다리 고유 행동. id는 그 행동을 한 유닛 */
-  | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash' | 'web' | 'shed' | 'bomb' | 'boom' | 'perch' | 'rise'; id: number; side: Side; pos: Vec }
+  | { t: 'leg'; act: 'hop' | 'land' | 'dig' | 'dash' | 'ram' | 'crash' | 'web' | 'shed' | 'bomb' | 'boom' | 'perch' | 'rise' | 'hook'; id: number; side: Side; pos: Vec }
   /** 몸통 고유 행동. id는 막은 방패, 표식이 붙은 유닛, 포탑이 된 망루. from은 막은 탄을 쏜 자리 */
-  | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open' | 'thorn' | 'crack' | 'drum' | 'reveal' | 'launch' | 'fold'; id: number; side: Side; pos: Vec; from: Vec }
+  | { t: 'body'; act: 'guard' | 'mark' | 'turret' | 'rage' | 'shut' | 'open' | 'thorn' | 'crack' | 'drum' | 'reveal' | 'launch' | 'fold' | 'aim'; id: number; side: Side; pos: Vec; from: Vec }
   /** 고물상(id)이 from에서 부서진 적의 고철을 주움 */
   | { t: 'scrap'; id: number; who: Who; side: Side; pos: Vec; from: Vec; amount: number }
   | { t: 'skill'; who: Who; side: Side; skill: SkillId; at: Vec }
@@ -226,7 +230,7 @@ export function spawnUnit(w: World, who: Who, slot: number, build: Build, pos: V
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity, focus: null,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0, roll: null, orbit: null, spin: id % 2 ? 1 : -1,
     webbed: false, slick: false, trod: null, shed: false, tail: 0, eye: null, lure: null, flewAt: -1, bombReady: 0, perched: false,
-    share: 1 / r.stats.count, markedUntil: 0, markedBy: -1, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
+    share: 1 / r.stats.count, stood: 0, hookReady: 0, markedUntil: 0, markedBy: -1, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
   return u
@@ -302,7 +306,9 @@ export function step(w: World, cmds: Command[][]): void {
   tread(w)
   for (const u of w.units) {
     u.cooldown = Math.max(0, u.cooldown - TICK * reload(w, u))
-    if (!busy(w, u, hits) && !stunned(w, u)) move(w, u, act(w, u, seen[u.side], hits))
+    const busily = busy(w, u, hits), { x, y } = u.pos
+    if (!busily && !stunned(w, u)) move(w, u, act(w, u, seen[u.side], hits))
+    stand(w, u, busily || u.pos.x !== x || u.pos.y !== y)
     if (u.chasing === null && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
   w.players.forEach((p, who) => { if (hasBase(w, who)) baseFire(w, who, seen[p.side], hits) })

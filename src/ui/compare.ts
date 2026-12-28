@@ -46,6 +46,7 @@ export function bodyNote(body: string, s: UnitStats): string {
   if (body === 'drummer') return `${TRAITS.drumReach}칸 안의 아군이 ${Math.round(TRAITS.drum * 100)}% 빨리 쏴요. 자신은 그대로고, 북잡이가 여럿이어도 한 번만 세요.`
   if (body === 'goblin') return `적이나 적 기지가 ${TRAITS.veilReach}칸 안에 없으면 보이지 않아요. 쏘거나 맞으면 ${TRAITS.veilShown}초 동안 드러나요. 숨어 있어도 범위 피해는 맞아요.`
   if (body === 'junker') return `${TRAITS.scrapReach}칸 안에서 부서진 적 값의 ${Math.round(TRAITS.scrap * 100)}%를 와트로 얻어요. 적 하나에 최대 ${TRAITS.scrapMost}이고, 여럿이어도 한 번만 주워요.`
+  if (body === 'marksman') return `${TRAITS.aimAfter}초 동안 멈춰 있으면 사거리가 ${n(s.range + TRAITS.aimRange)}칸으로 늘고, 움직이면 돌아와요. 박힌 꽃게와는 긴 쪽만 들어요.`
   if (body === 'hive') return `드론 둘이 ${TRAITS.droneReach}칸 안을 돌며 지상과 공중을 쏴요. 격추돼도 ${TRAITS.droneBuild}초 뒤 다시 나와요. 유닛 수에는 안 들어요.`
   return ''
 }

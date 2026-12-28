@@ -110,8 +110,10 @@ const BODY_SIZE: Record<string, Size> = {
   brawler: { h: 0.46, half: 0.32, back: 0.22 }, turtle: { h: 0.5, half: 0.34, back: 0.4 }, candle: { h: 0.42, half: 0.2, back: 0.17 },
   urchin: { h: 0.48, half: 0.34, back: 0.31 }, jar: { h: 0.5, half: 0.29, back: 0.29 }, drummer: { h: 0.42, half: 0.24, back: 0.18 },
   goblin: { h: 0.4, half: 0.2, back: 0.2 }, junker: { h: 0.49, half: 0.33, back: 0.23 }, hive: { h: 0.5, half: 0.34, back: 0.29 },
+  marksman: { h: 0.46, half: 0.2, back: 0.16 },
 }
 const BODY_SHAPE: Record<string, (main: number, dark: number) => Shape[]> = {
+  marksman: (m, k) => [cyl(0.07, 0.09, 0.2, 0, 0.1, 0, DARK), box(0.3, 0.24, 0.2, 0, 0.32, 0, k), box(0.12, 0.15, 0.15, 0, 0.55, 0.01, m), box(0.08, 0.025, 0.02, 0, 0.56, 0.09, GLASS), box(0.26, 0.5, 0.025, 0, 0.16, -0.18, k), ...both(s => [box(0.09, 0.19, 0.22, s * 0.23, 0.38, 0, m)])],
   sentry: (m, k) => [box(0.42, 0.36, 0.38, 0, 0.18, 0, m), cyl(0.1, 0.1, 0.06, 0, 0.22, 0.2, GLASS, FWD), box(0.3, 0.06, 0.28, 0, 0.38, 0, k)],
   shield: (m, k) => [box(0.66, 0.5, 0.36, 0, 0.25, -0.04, k), box(0.84, 0.6, 0.09, 0, 0.27, 0.24, m), box(0.12, 0.44, 0.04, 0, 0.27, 0.3, PALE), box(0.34, 0.07, 0.03, 0, 0.44, 0.31, GLASS)],
   herald: (m, k) => [box(0.28, 0.34, 0.28, 0, 0.17, 0, m), ...both(s => [ball(0.11, s * 0.1, 0.36, 0.12, GLASS)]), cyl(0.012, 0.02, 0.6, 0, 0.66, -0.1, DARK), ball(0.045, 0, 0.97, -0.1, BRASS), box(0.2, 0.06, 0.2, 0, 0.35, -0.04, k)],
@@ -229,6 +231,7 @@ const MORE_WEAPONS: Record<string, (look: Look) => WeaponShape> = {
   }),
   shotgun: s => arms(s, 0.12, () => [box(0.18, 0.18, 0.3, 0, 0, 0, s.dark)], () => [-0.05, 0.05].map(x => cyl(0.06, 0.05, 0.28, x, 0, 0.29, STEEL, FWD, 8)), 0.44),
   lance: s => arms(s, 0.11, () => [box(0.13, 0.14, 0.36, 0, 0, -0.03, s.dark)], () => [cyl(0.03, 0.03, 0.5, 0, 0, 0.36, STEEL, FWD, 6), cyl(0, 0.06, 0.26, 0, 0, 0.72, PALE, FWD, 4)], 0.84),
+  harpoon: s => arms(s, 0.055, () => [box(0.08, 0.17, 0.09, 0, 0.05, -0.02, s.dark)], () => [box(0.09, 0.09, 0.24, 0, -0.045, 0.08, s.main), box(0.065, 0.065, 0.08, 0, -0.045, 0.27, STEEL), cyl(0.012, 0.012, 0.22, 0, 0.067, 0.24, STEEL, FWD, 6), cyl(0, 0.028, 0.1, 0, 0.067, 0.395, PALE, FWD, 4)], 0.44),
   leech: s => shoulders(s, 0.04, 0.13, () => [cyl(0.08, 0.08, 0.24, 0, 0, -0.13, GREEN, FWD)], () => [cyl(0.09, 0.06, 0.2, 0, 0, 0.1, s.dark, FWD), ball(0.055, 0, 0, 0.27, GREEN)], 0.36),
   burst: ({ h, main, dark }) => ({
     fixed: [cyl(0.17, 0.2, 0.08, 0, h + 0.03, 0, dark), ...both(s => [cyl(0.1, 0.1, 0.09, s * 0.2, h + 0.18, -0.06, STEEL, [0, 0, Math.PI / 2])])],
