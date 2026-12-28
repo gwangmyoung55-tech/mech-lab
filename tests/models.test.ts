@@ -53,7 +53,7 @@ test('모델이 있는 부품만 바뀌고 나머지는 그대로다', () => {
 test('탑 무기 모델의 원점은 몸통 윗면이다', () => {
   setPartModel('sniper', block())
   const mech = buildMech({ leg: 'biped', body: 'sentry', weapon: 'sniper' }, 0)
-  expect(box(custom(mech)[0]).min.y).toBeCloseTo(0.66 + 0.4)
+  expect(box(custom(mech)[0]).min.y).toBeCloseTo(0.76 + 0.62)
 })
 test('팔 무기는 한쪽 모델을 몸통 양옆에 뒤집어 붙인다', () => {
   setPartModel('rapid', block())
@@ -64,14 +64,14 @@ test('팔 무기는 한쪽 모델을 몸통 양옆에 뒤집어 붙인다', () =
 test('등에 메는 보조장치의 원점은 몸통 뒷면이다', () => {
   setPartModel('saver', block())
   const c = box(custom(buildMech({ body: 'sentry', support: 'saver' }, 0))[0]).getCenter(new THREE.Vector3())
-  expect(c.z).toBeCloseTo(-0.19)
+  expect(c.z).toBeCloseTo(-0.3)
 })
 test('다리 모델은 하체에, 몸통 모델은 상체에 붙어 따로 돈다', () => {
   setPartModel('biped', block()); setPartModel('sentry', block())
   const mech = buildMech({ leg: 'biped', body: 'sentry' }, 0)
   expect(custom(mech.getObjectByName('lower')!)).toHaveLength(1)
   expect(custom(mech.getObjectByName('upper')!)).toHaveLength(1)
-  expect(box(mech.getObjectByName('upper')!).min.y).toBeCloseTo(0.66)
+  expect(box(mech.getObjectByName('upper')!).min.y).toBeCloseTo(0.76)
 })
 test('team으로 시작하는 재질은 진영색이 되고 나머지는 제 색이다', () => {
   const g = block('Team_main', 0xffffff); g.add(...block().children)
@@ -181,10 +181,10 @@ test('쌍발포는 두 포가 따로 움직이고, 탑 무기는 한 덩어리�
   const a = upper.children.find(c => c.name === 'gunA')!, b = upper.children.find(c => c.name === 'gunB')!
   expect(custom(a)).toHaveLength(1); expect(custom(b)).toHaveLength(1)
   expect(box(a).max.x).toBeCloseTo(0.46); expect(box(b).min.x).toBeCloseTo(-0.46)
-  expect(box(a).min.y).toBeCloseTo(0.66 + 0.44 + 0.1)
+  expect(box(a).min.y).toBeCloseTo(0.76 + 0.46 + 0.1)
   const sniper = buildMech({ leg: 'biped', body: 'granary', weapon: 'sniper' }, 0).getObjectByName('gunA')!
   expect(custom(sniper)).toHaveLength(1)
-  expect(box(sniper).min.y).toBeCloseTo(0.66 + 0.56 + 0.1)
+  expect(box(sniper).min.y).toBeCloseTo(0.76 + 0.56 + 0.1)
 })
 test('직접 만든 속사포도 총열만 달아올랐다가 제 색으로 돌아온다', () => {
   setPartModel('sentry', block()); setPartModel('rapid', gunModel(0.1, 0))

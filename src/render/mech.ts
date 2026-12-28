@@ -29,7 +29,7 @@ const FWD: Rot = [Math.PI / 2, 0, 0]
 const both = (f: (s: 1 | -1) => Shape[]): Shape[] => [...f(1), ...f(-1)]
 
 /** 하체 윗면의 높이 */
-const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.66, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46, wheel: 0.74, strider: 0.62, centipede: 0.46, spider: 0.66, snail: 0.44, lizard: 0.59, moth: 0.44, cicada: 0.455 }
+const LEG_TOP: Record<string, number> = { hopper: 0.78, biped: 0.76, crab: 0.46, track: 0.46, dragonfly: 0.42, beetle: 0.46, wheel: 0.74, strider: 0.62, centipede: 0.46, spider: 0.66, snail: 0.44, lizard: 0.59, moth: 0.44, cicada: 0.455 }
 /** at은 조각이 도는 축의 위치. 모양의 좌표는 하체(또는 상체) 기준 그대로 적는다. */
 type Piece = { name: string; at: Rot; shapes: Shape[] }
 const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
@@ -105,8 +105,8 @@ const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
 /** 몸통의 높이, 반폭, 뒷면까지의 거리. 무기와 보조 부품을 붙일 자리를 정한다. */
 type Size = { h: number; half: number; back: number }
 const BODY_SIZE: Record<string, Size> = {
-  sentry: { h: 0.4, half: 0.22, back: 0.19 }, shield: { h: 0.52, half: 0.36, back: 0.22 }, herald: { h: 0.38, half: 0.16, back: 0.14 },
-  porter: { h: 0.44, half: 0.34, back: 0.3 }, watchtower: { h: 0.46, half: 0.2, back: 0.12 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
+  sentry: { h: 0.62, half: 0.22, back: 0.3 }, shield: { h: 0.52, half: 0.36, back: 0.22 }, herald: { h: 0.38, half: 0.16, back: 0.14 },
+  porter: { h: 0.46, half: 0.34, back: 0.36 }, watchtower: { h: 0.57, half: 0.2, back: 0.26 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
   brawler: { h: 0.46, half: 0.32, back: 0.22 }, turtle: { h: 0.5, half: 0.34, back: 0.4 }, candle: { h: 0.42, half: 0.2, back: 0.17 },
   urchin: { h: 0.48, half: 0.34, back: 0.31 }, jar: { h: 0.5, half: 0.29, back: 0.29 }, drummer: { h: 0.42, half: 0.24, back: 0.18 },
   goblin: { h: 0.4, half: 0.2, back: 0.2 }, junker: { h: 0.49, half: 0.33, back: 0.23 }, hive: { h: 0.5, half: 0.34, back: 0.29 },
@@ -178,7 +178,7 @@ const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => 
     return {
       fixed: both(s => [box(0.13, 0.17, 0.26, s * x, y, 0.04, k)]),
       pieces: pair(s => ({ name: s > 0 ? 'gunA' : 'gunB', at: [s * x, y, 0], shapes: [-0.035, 0.035].map(d => cyl(0.025, 0.025, 0.36, s * x + d, y, 0.32, DARK, FWD, 6)) })),
-      muzzles: [[x, y, 0.5], [-x, y, 0.5]],
+      muzzles: [[x, y - 0.105, 0.63], [-x, y - 0.105, 0.63]], // 손에 든 총의 끝
     }
   },
   twin: ({ h, half }, _m, k) => {
