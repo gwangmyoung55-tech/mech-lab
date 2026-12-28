@@ -180,8 +180,8 @@ test('쌍발포는 두 포가 따로 움직이고, 탑 무기는 한 덩어리�
   const upper = buildMech({ leg: 'biped', body: 'porter', weapon: 'twin' }, 0).getObjectByName('upper')!
   const a = upper.children.find(c => c.name === 'gunA')!, b = upper.children.find(c => c.name === 'gunB')!
   expect(custom(a)).toHaveLength(1); expect(custom(b)).toHaveLength(1)
-  expect(box(a).max.x).toBeCloseTo(0.46); expect(box(b).min.x).toBeCloseTo(-0.46)
-  expect(box(a).min.y).toBeCloseTo(0.76 + 0.5 + 0.1)
+  expect(box(a).max.x).toBeCloseTo(0.49); expect(box(b).min.x).toBeCloseTo(-0.49)
+  expect(box(a).min.y).toBeCloseTo(0.76 + 0.55 + 0.1)
   const sniper = buildMech({ leg: 'biped', body: 'granary', weapon: 'sniper' }, 0).getObjectByName('gunA')!
   expect(custom(sniper)).toHaveLength(1)
   expect(box(sniper).min.y).toBeCloseTo(0.76 + 0.56 + 0.1)

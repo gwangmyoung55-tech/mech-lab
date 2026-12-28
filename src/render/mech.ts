@@ -106,7 +106,7 @@ const LEG_PIECES: Record<string, (main: number, dark: number) => Piece[]> = {
 type Size = { h: number; half: number; back: number }
 const BODY_SIZE: Record<string, Size> = {
   sentry: { h: 0.52, half: 0.22, back: 0.3 }, shield: { h: 0.52, half: 0.36, back: 0.22 }, herald: { h: 0.38, half: 0.16, back: 0.14 },
-  porter: { h: 0.5, half: 0.34, back: 0.32 }, watchtower: { h: 0.5, half: 0.2, back: 0.24 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
+  porter: { h: 0.55, half: 0.37, back: 0.36 }, watchtower: { h: 0.5, half: 0.2, back: 0.24 }, granary: { h: 0.56, half: 0.36, back: 0.38 },
   brawler: { h: 0.46, half: 0.32, back: 0.22 }, turtle: { h: 0.5, half: 0.34, back: 0.4 }, candle: { h: 0.42, half: 0.2, back: 0.17 },
   urchin: { h: 0.48, half: 0.34, back: 0.31 }, jar: { h: 0.5, half: 0.29, back: 0.29 }, drummer: { h: 0.42, half: 0.24, back: 0.18 },
   goblin: { h: 0.4, half: 0.2, back: 0.2 }, junker: { h: 0.49, half: 0.33, back: 0.23 }, hive: { h: 0.5, half: 0.34, back: 0.29 },
@@ -174,11 +174,11 @@ const WEAPON_PIECES: Record<string, (size: Size, main: number, dark: number) => 
     }
   },
   rapid: ({ h, half }, _m, k) => {
-    const x = half + 0.1, y = h * 0.55
+    const x = half + 0.088, y = h * 0.55
     return {
       fixed: both(s => [box(0.13, 0.17, 0.26, s * x, y, 0.04, k)]),
       pieces: pair(s => ({ name: s > 0 ? 'gunA' : 'gunB', at: [s * x, y, 0], shapes: [-0.035, 0.035].map(d => cyl(0.025, 0.025, 0.36, s * x + d, y, 0.32, DARK, FWD, 6)) })),
-      muzzles: [[x, y - 0.105, 0.75], [-x, y - 0.105, 0.75]], // 손에 든 총의 끝
+      muzzles: [[x, y - 0.14, 0.78], [-x, y - 0.14, 0.78]], // 손에 든 총의 끝
     }
   },
   twin: ({ h, half }, _m, k) => {

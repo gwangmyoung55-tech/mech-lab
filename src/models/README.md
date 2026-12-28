@@ -5,7 +5,7 @@
 
 지금은 부품 49개 모두 SF 스타일 모델이 들어 있습니다. Blender에서 고친 뒤 같은 이름으로 덮어쓰면 원점과 크기를 그대로 쓸 수 있습니다.
 이 모델들은 `npm run models -- mortar`(하나) 또는 `npm run models -- all`(전부)로 다시 만들 수 있지만, 직접 고친 파일을 덮어쓰니 주의하세요.
-보초, 장사, 망루, 속사포(`sentry` `porter` `watchtower` `rapid`)는 블렌더로 만든 것입니다. `pip install bpy` 뒤 `python scripts/blender/mechs.py sentry`로 다시 만들고, `npm run models`로는 만들지 마세요(예전 모양으로 덮어씁니다).
+보초, 장사, 망루, 속사포, 두발이, 쌍발포, 저격포(`sentry` `porter` `watchtower` `rapid` `biped` `twin` `sniper`)는 블렌더로 만든 것입니다. `pip install bpy` 뒤 `python scripts/blender/mechs.py sentry`로 다시 만들고, `npm run models`로는 만들지 마세요(예전 모양으로 덮어씁니다).
 
 ## 파일 이름
 
@@ -60,7 +60,7 @@ Blender 단위는 그대로, Blockbench에서는 **16을 곱한 값**으로 만�
 | sentry | 0.52 | 0.22 | 0.30 |
 | shield | 0.52 | 0.36 | 0.22 |
 | herald | 0.38 | 0.16 | 0.14 |
-| porter | 0.50 | 0.34 | 0.32 |
+| porter | 0.55 | 0.37 | 0.36 |
 | watchtower | 0.50 | 0.20 | 0.24 |
 | granary | 0.56 | 0.36 | 0.38 |
 | brawler | 0.46 | 0.32 | 0.22 |
