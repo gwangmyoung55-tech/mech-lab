@@ -30,6 +30,8 @@
 - [ ] 전후 비교 그림, 위에서 본 양 진영 그림
 - [ ] **사용자 확인. 여기서 멈춘다**
 
+Task 2부터는 블렌더(`scripts/blender/mechs.py`, `pip install bpy`)로 만들고, 옮긴 부품은 `scripts/scifi-models.mjs`에서 지운다. 방패·싸움꾼·자라·고슴도치 머리는 `scifi-models.mjs`의 `head`를 바탕으로 옮긴다.
+
 ### Task 2: 팔형 몸통과 무기
 몸통 shield brawler turtle urchin, 무기 drill shotgun lance flame hammer. 몸통은 `head`의 제 style을, 무기는 `upperArm`과 `forearm`을 쓴다.
 ### Task 3: 어깨형 몸통과 무기

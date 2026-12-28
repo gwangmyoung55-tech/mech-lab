@@ -5,6 +5,7 @@
 
 지금은 부품 49개 모두 SF 스타일 모델이 들어 있습니다. Blender에서 고친 뒤 같은 이름으로 덮어쓰면 원점과 크기를 그대로 쓸 수 있습니다.
 이 모델들은 `npm run models -- mortar`(하나) 또는 `npm run models -- all`(전부)로 다시 만들 수 있지만, 직접 고친 파일을 덮어쓰니 주의하세요.
+보초, 장사, 망루, 속사포(`sentry` `porter` `watchtower` `rapid`)는 블렌더로 만든 것입니다. `pip install bpy` 뒤 `python scripts/blender/mechs.py sentry`로 다시 만들고, `npm run models`로는 만들지 마세요(예전 모양으로 덮어씁니다).
 
 ## 파일 이름
 
