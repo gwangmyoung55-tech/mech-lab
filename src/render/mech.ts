@@ -26,6 +26,16 @@ const cyl = (rt: number, rb: number, h: number, x: number, y: number, z: number,
 const ball = (r: number, x: number, y: number, z: number, c: number) => place(new THREE.IcosahedronGeometry(r, 1), x, y, z, c)
 const dome = (r: number, x: number, y: number, z: number, c: number, rot?: Rot) => place(new THREE.SphereGeometry(r, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), x, y, z, c, rot)
 const FWD: Rot = [Math.PI / 2, 0, 0]
+/** 가운데가 부르고 끝이 [tx, tz]로 휘는 불길 한 줄기 */
+const flare = (r: number, h: number, x: number, y: number, z: number, c: number, mid: [number, number], tx: number, tz: number) => {
+  const g = new THREE.CylinderGeometry(0, r * 0.6, h, 5, 3), p = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / h + 0.5, k = t > 0.2 && t < 0.5 ? r / (r * 0.6 * (1 - t)) : 1
+    p.setX(i, p.getX(i) * k + (t > 0.2 && t < 0.5 ? mid[0] : t * t * tx)); p.setZ(i, p.getZ(i) * k + (t > 0.2 && t < 0.5 ? mid[1] : t * t * tz))
+  }
+  g.computeVertexNormals()
+  return place(g, x, y + h / 2, z, c)
+}
 const both = (f: (s: 1 | -1) => Shape[]): Shape[] => [...f(1), ...f(-1)]
 
 /** 하체 윗면의 높이 */
@@ -148,10 +158,14 @@ const EXTRA: Record<string, (main: number) => [string, Rot, Shape[]][]> = {
     const g = new THREE.CylinderGeometry(0, 0.042, 0.32, 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir))
     return place(g, at.x, at.y, at.z, k % 2 ? main : PALE)
   })]],
-  drummer: () => [['sticks', [0, 0.52, -0.2], both(s => [cyl(0.014, 0.018, 0.34, s * 0.1, 0.64, -0.06, BRASS, [1.2, 0, s * 0.25], 5), ball(0.036, s * 0.075, 0.7, 0.1, PALE)])]],
+  drummer: () => [['sticks', [0, 0.52, -0.2], both(s => [cyl(0.014, 0.018, 0.34, s * 0.1, 0.64, -0.06, DARK, [1.2, 0, s * 0.25], 5), cyl(0.04, 0.03, 0.08, s * 0.075, 0.7, 0.1, BRASS, [1.2, 0, s * 0.25], 6)])]],
   candle: () => [['flame', [0, 0.43, 0], [
-    cyl(0, 0.15, 0.4, 0, 0.75, 0, 0xff7a1e, undefined, 7), place(new THREE.SphereGeometry(0.15, 7, 4, 0, PI * 2, H, H), 0, 0.55, 0, 0xff7a1e),
-    ...[0, 1, 2, 3, 4].map(i => cyl(0, 0.06, 0.26, Math.sin(i * 1.257) * 0.085, 0.64, Math.cos(i * 1.257) * 0.085, 0xffe08a, undefined, 5)),
+    // 소용돌이치며 솟는 날카로운 불길: 붉은 바깥, 주황, 가운데 노랑
+    ...[0, 1, 2, 3, 4, 5].flatMap(i => {
+      const a = i * PI / 3, x = Math.sin(a), z = Math.cos(a), h = i % 2 ? 0.3 : 0.42
+      return [flare(0.055, h, x * 0.105, 0.44, z * 0.105, i % 2 ? 0xff8a1e : 0xf2481a, [z * 0.05, -x * 0.05], 0.09 * z + 0.02 * x, -0.09 * x + 0.02 * z)]
+    }),
+    flare(0.105, 0.56, 0, 0.43, 0, 0xff9a24, [0, 0], 0.03, -0.05), flare(0.05, 0.3, 0.05, 0.5, 0.09, 0xffe08a, [0, 0], -0.01, 0.0), flare(0.05, 0.3, -0.07, 0.5, 0.07, 0xffe08a, [0, 0], 0.03, 0.0),
   ]]],
 }
 type WeaponShape = { /** 몸통에 붙어 움직이지 않는 부분 */ fixed: Shape[]; pieces: Piece[]; /** 총구 위치(상체 기준) */ muzzles: Rot[] }
