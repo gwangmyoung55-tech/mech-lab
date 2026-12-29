@@ -1,10 +1,10 @@
-import { MAP } from '../data/map.ts'
 import { ENEMIES, type EnemyId, type Style } from '../data/enemies.ts'
 import { LEVELS, type Brain } from '../data/modes.ts'
 import { commanded } from './bodies.ts'
 import { assemble, type UnitStats } from './assembly.ts'
 import { damage } from './damage.ts'
 import { costProblem, SKILLS } from './skills.ts'
+import { flyProblem, landProblem } from './flight.ts'
 import { holds, onPlant } from './power.ts'
 import { SIGNALS, type Reply } from './signals.ts'
 import { visibleEnemies } from './vision.ts'
@@ -27,6 +27,8 @@ function worth(s: UnitStats, foes: UnitStats[]): number {
 
 /** 플레이어와 같은 정보(자기 상태, 보이는 적, 기지 위치)만 보고 명령을 만든다. */
 export function createController(style: Style, who: Who, brain: Brain = LEVELS.normal): (w: World) => Command[] {
+  /** 협곡의 오른쪽에서 시작했는지. 기지가 옮겨 가도 들르는 길은 바뀌지 않는다. */
+  let east: boolean | null = null
   let slot = -1, wave = style.wave, thinkAt = 0, rootAt = 15, waves = 0, wary = false
   /** 출정한 유닛과 그 부대가 다음에 들를 곳 */
   const marching = new Map<number, Vec[]>()
@@ -72,6 +74,16 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     return [open.reduce((a, b) => (gap(b.at, us[0].pos) < gap(a.at, us[0].pos) ? b : a)).at]
   }
 
+  /** 상대 기지와 보이는 적에게서 멀고, 가까이 날아가 내릴 수 있는 곳. 지금 자리보다 앞으로는 나가지 않는다. */
+  const refuge = (w: World, home: Vec, goal: Vec, foes: Unit[]): Vec | null => {
+    const spots: { at: Vec; s: number }[] = [], from = gap(home, goal)
+    for (let y = 3; y < w.map.height - 2; y += 3) for (let x = 3; x < w.map.width - 2; x += 3) {
+      const at = { x, y }, trip = gap(at, home), far = gap(at, goal), safe = Math.min(16, ...foes.map(f => gap(f.pos, at)))
+      if (trip >= 7 && trip <= 22 && far >= from - 2 && safe >= 12) spots.push({ at, s: far + safe - trip * 0.5 })
+    }
+    return spots.sort((a, b) => b.s - a.s).find(p => !landProblem(w, who, p.at))?.at ?? null
+  }
+
   return w => {
     if (w.time + TICK / 2 < thinkAt) return []
     thinkAt = w.time + THINK
@@ -80,7 +92,8 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     const mine = w.units.filter(u => u.owner === who && commanded(u)), foes = visibleEnemies(w, side)
     const out: Command[] = [], skills = brain.skills && w.rules.skills
     const send = (us: Unit[], to: Vec) => { if (us.length) out.push({ t: 'order', units: us.map(u => u.id), order: { t: 'attackMove', to } }) }
-    const flip = (v: Vec): Vec => (home.face.x > 0 ? v : { x: w.map.width - v.x, y: v.y })
+    east ??= home.face.x < 0
+    const flip = (v: Vec): Vec => (!east ? v : { x: w.map.width - v.x, y: v.y })
     let watt = p.watt
 
     if (brain.smart) {
@@ -89,13 +102,19 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     }
 
     // 생산
-    for (let n = Math.ceil(seats(mine)); n < w.rules.unitCap; n++) {
+    for (let n = Math.ceil(seats(mine)); n < w.rules.unitCap && !p.flight; n++) {
       if (slot < 0) slot = choose(w)
       const build = p.deck[slot], r = build && assemble(build)
       if (!r || !r.ok || r.stats.watt > watt) break
       watt -= r.stats.watt
       out.push({ t: 'produce', slot })
       slot = -1
+    }
+
+    // 피난: 기지가 반 넘게 부서진 뒤 공격이 멎은 틈에 더 외진 곳으로 옮긴다. 둘러싸인 채 뜨면 쏘지도 만들지도 못해 오히려 진다.
+    if (brain.skills && p.baseHp < BASE_HP * w.rules.baseHp * 0.5 && w.time - Math.max(...p.struckAt) < 40 && !flyProblem(w, who) && !foes.some(f => gap(f.pos, home) < 16)) {
+      const to = refuge(w, home, goal, foes)
+      if (to) out.push({ t: 'fly', to })
     }
 
     // 봉쇄: 교전 중 뭉친 적에게
@@ -145,7 +164,7 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     if (threat) send(free.filter(u => u.order.t === 'idle'), threat.pos)
     // 첫 부대로 떠본 뒤, 범위 공격을 본 적이 없으면 더 크게 모아서 간다.
     else if (free.length && seats(free) >= (p.out ? 0 : push ? 2 : wave + (brain.smart && !wary && waves > 0 ? 3 : 0)) && w.time >= brain.marchFrom) {
-      const aim = pickBase(w), help = helpAlly(w, foes), via = push ? [push.at] : w.map === MAP && style.via?.length ? [flip(style.via[waves % style.via.length])] : help.length ? help : seize(w, free)
+      const aim = pickBase(w), help = helpAlly(w, foes), via = push ? [push.at] : w.map.id === 'canyon' && style.via?.length ? [flip(style.via[waves % style.via.length])] : help.length ? help : seize(w, free)
       const route = [...via, w.map.bases[aim]]
       waves++
       wave = Math.min(w.rules.unitCap - 1, style.wave + Math.floor(w.rng() * 3) - 1)
@@ -160,7 +179,7 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
       send(lost, to)
     }
     // 방금 떠난 부대는 아직 명령이 닿지 않아 쉬는 것처럼 보인다. 협곡에서는 이 틈에 들를 곳을 건너뛰어 왔고, 지금의 기지전 균형이 거기에 맞춰져 있어 그대로 둔다.
-    const leaving = new Set(w.map === MAP ? [] : out.flatMap(c => (c.t === 'order' ? c.units : [])))
+    const leaving = new Set(w.map.id === 'canyon' ? [] : out.flatMap(c => (c.t === 'order' ? c.units : [])))
     // 도착해서 할 일이 없어진 유닛은 다음 목적지로
     const stalled = mine.filter(u => marching.has(u.id) && u.order.t === 'idle' && !leaving.has(u.id))
     // 발전소에 닿은 부대는 차지할 때까지 머문다.

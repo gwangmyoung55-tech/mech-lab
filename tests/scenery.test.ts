@@ -71,6 +71,9 @@ test('출격 요새 모델도 막힌 자리 안에 서고 움직일 조각이 �
     expect(up.max.z - up.min.z).toBeGreaterThan(7) // 날개
     expect(up.max.x - up.min.x).toBeGreaterThan(6) // 앞뒤로 늘어난 몸체
     m.pose(0, 0)
+    let drawn = 0
+    b.traverseVisible(o => { if (o instanceof THREE.Mesh) drawn++ })
+    expect(drawn).toBeLessThanOrEqual(7) // 서 있으면 한 덩어리와 도는 조각 둘만 그린다
     const down = solid()
     expect(down.min.y).toBeGreaterThanOrEqual(-0.01)
     expect(Math.max(-down.min.x, down.max.x, -down.min.z, down.max.z)).toBeLessThan(BASE_RADIUS + 0.4)

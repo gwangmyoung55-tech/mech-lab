@@ -33,6 +33,7 @@ export function skillProblem(w: World, who: Who, cmd: SkillCommand): string | nu
     return WATT_MAX - p.watt < 1 ? '와트가 이미 가득해요.' : null
   }
   if (cmd.skill === 'refund') return w.units.some(u => u.owner === who && commanded(u) && cmd.units?.includes(u.id)) ? null : '환급할 유닛을 먼저 선택하세요.'
+  if (cmd.skill === 'recall' && p.flight) return '기지가 날고 있어서 불러올 수 없어요.'
   if (cmd.skill === 'recall') return at && w.units.some(u => u.owner === who && commanded(u) && near(u.pos, at, r)) ? null : '범위 안에 내 유닛이 없어요.'
   return at && w.units.some(u => u.side !== p.side && near(u.pos, at, r) && spotted(w, p.side, u)) ? null : '범위 안에 보이는 적이 없어요.'
 }

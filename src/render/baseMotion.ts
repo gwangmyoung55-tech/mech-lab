@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const clamp = THREE.MathUtils.clamp
 /** 변신의 k(0 요새 → 1 비행) 가운데 a부터 b까지를 부드럽게 0→1로 */
@@ -50,11 +51,18 @@ export type Pose = {
   /** 막 땅을 친 충격 0–1 */ jolt?: number
 }
 
+/** 서 있을 때도 움직이는 조각과, 몸체 속에 묻혀 보이지 않는 조각 */
+const ALIVE = /^(core|radar)$/, BURIED = /^(keel|jet[AB][AB]|blade[AB][123])$/
+
 /** 기지 모델을 변신시킨다. 조각이 없는 기본 모양이면 위아래로만 움직인다. */
 export class BaseMotion {
   private rest = new Map<string, { o: THREE.Object3D; at: THREE.Vector3 }>()
   private under: THREE.Group[] = []
   private rear: THREE.Group[] = []
+  /** 서 있는 요새를 재질마다 한 덩어리로 합친 것과, 그동안 감춰 두는 조각들. 조각마다 따로 그리면 큰 맵이 느려진다. */
+  private whole: THREE.Mesh[] = []
+  private parts: THREE.Mesh[] = []
+  private parked = false
   /** 떠오르고 기우는 몸 전체. root의 자리와 방향은 전투 화면의 것이라 건드리지 않는다 */
   readonly body: THREE.Object3D
   constructor(readonly root: THREE.Object3D, color: number) {
@@ -69,6 +77,35 @@ export class BaseMotion {
     if (stern) for (const [x, y, z, r] of [[0.3, 0.72, -1.95, 0.2], [-0.3, 0.72, -1.95, 0.2], [0.72, 1.4, -1.68, 0.2], [-0.72, 1.4, -1.68, 0.2]]) {
       const f = flame(r, color); f.position.set(x, y, z); f.rotation.x = Math.PI / 2; stern.add(f); this.rear.push(f)
     }
+    if (stern) this.fuse()
+  }
+  private fuse(): void {
+    type Slot = { geos: THREE.BufferGeometry[]; shade: THREE.Mesh }
+    this.pose(0, 0)
+    this.root.updateMatrixWorld(true)
+    const back = this.body.matrixWorld.clone().invert(), by = new Map<THREE.Material, Slot>()
+    const visit = (o: THREE.Object3D, buried: boolean) => {
+      if (ALIVE.test(o.name) || o.name === 'fire') return
+      buried ||= BURIED.test(o.name)
+      if (o instanceof THREE.Mesh) {
+        this.parts.push(o)
+        // 이름 붙은 조각에 들지 않은 것은 몸체가 벌어질 때만 보이는 속뼈대다
+        let named = false
+        for (let p = o.parent; p && p !== this.body; p = p.parent) named ||= this.rest.has(p.name)
+        if (!buried && named) {
+          const mat = o.material as THREE.Material, slot: Slot = by.get(mat) ?? { geos: [], shade: o }
+          slot.geos.push(o.geometry.clone().applyMatrix4(back.clone().multiply(o.matrixWorld))); by.set(mat, slot)
+        }
+      }
+      for (const c of o.children) visit(c, buried)
+    }
+    visit(this.body, false)
+    for (const [material, { geos, shade }] of by) {
+      const m = new THREE.Mesh(mergeGeometries(geos), material)
+      m.castShadow = shade.castShadow; m.receiveShadow = shade.receiveShadow
+      for (const g of geos) g.dispose()
+      this.whole.push(m); this.body.add(m)
+    }
   }
   private put(name: string, move: V3, turn: V3 = [0, 0, 0], grow: V3 = [1, 1, 1], order: THREE.EulerOrder = 'XYZ'): void {
     const r = this.rest.get(name)
@@ -77,6 +114,8 @@ export class BaseMotion {
   }
   /** k: 0 요새, 1 비행 */
   pose(k: number, time: number, { push = 0, landing = false, jolt = 0 }: Pose = {}): void {
+    const parked = k === 0 && this.whole.length > 0
+    if (parked !== this.parked) { this.parked = parked; for (const m of this.whole) m.visible = parked; for (const m of this.parts) m.visible = !parked }
     const nose = snap(k, 0, 0.14), engine = snap(k, 0.12, 0.24), split = snap(k, 0.34, 0.5), wing = snap(k, 0.46, 0.64), lean = glide(k, 0.4, 0.75)
     const up = clamp((k - TOUCH) / 0.42, 0, 1), lift = landing ? 1 - (1 - up) ** 2 : up * up * (3 - 2 * up)
     // 몸체가 앞뒤로 벌어져 길어지고, 활주로가 들리며 양쪽 받침이 모여 뾰족한 뱃머리가 된다

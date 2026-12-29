@@ -7,6 +7,7 @@ import { assemble, type Build } from '../sim/assembly.ts'
 import { BOUNTY, MELT_AT } from '../sim/bases.ts'
 import { createMatch } from '../sim/match.ts'
 import { signalProblem, SIGNALS, type Reply, type SignalKind } from '../sim/signals.ts'
+import { flyProblem, landingSpot, landProblem } from '../sim/flight.ts'
 import { costProblem, SKILLS, skillProblem } from '../sim/skills.ts'
 import { commanded } from '../sim/bodies.ts'
 import { isVisible, spotted, visibleEnemies } from '../sim/vision.ts'
@@ -23,7 +24,7 @@ import { mountFullscreen } from './fullscreen.ts'
 import { mountVolume } from './volume.ts'
 
 const SKILL_KEYS: [string, SkillId][] = [['Q', 'charge'], ['W', 'refund'], ['E', 'recall'], ['R', 'root']]
-type Aim = 'attackMove' | 'recall' | 'root' | SignalKind
+type Aim = 'attackMove' | 'fly' | 'recall' | 'root' | SignalKind
 const SIGNAL_KEYS: [string, SignalKind][] = [['F', 'attack'], ['G', 'guard']]
 const isSignal = (a: Aim | null): a is SignalKind => a === 'attack' || a === 'guard'
 const REPLIES: Record<Reply, string> = { go: '갈게요!', soon: '모이면 바로 갈게요.', busy: '우리 기지가 급해요.', none: '지금은 보낼 유닛이 없어요.' }
@@ -51,7 +52,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     ${field ? `<div class="top num big${crew.length > 4 ? ' three' : ''}"><div class="crew">${left.map(bar).join('')}</div>${time}<div class="crew">${crew.filter(i => !left.includes(i)).map(bar).join('')}</div></div>` : `<div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div>${time}
       ${w.survival ? '<div class="foehp waves"><b></b><span></span></div>' : `<div class="foehp"><div class="hp"><b class="foehpn"></b><span>${foe.name} 기지</span></div><div class="bar"><i class="foehpi"></i></div></div>`}</div>`}
     <button class="pausebtn" data-act="pause">일시정지</button><div class="vol"></div><div class="toast" role="status"></div><div class="feed" role="status"></div>
-    <div class="hud num"><div class="map"><canvas width="384" height="${Math.round((384 * w.map.height) / w.map.width)}" aria-label="미니맵"></canvas>${mates.length ? `<div class="signals">${SIGNAL_KEYS.map(([k, id]) => `<button class="signal" data-signal="${id}"><kbd>${k}</kbd>${SIGNALS[id].name}</button>`).join('')}</div>` : ''}</div>
+    <div class="hud num"><div class="map"><canvas width="384" height="${Math.round((384 * w.map.height) / w.map.width)}" aria-label="미니맵"></canvas><div class="signals"><button class="signal move" data-fly="1" title="기지를 띄워 다른 자리로 옮겨요. 옮기는 동안에는 유닛을 만들거나 쏠 수 없어요."><kbd>B</kbd><b>기지 이동</b></button>${mates.length ? SIGNAL_KEYS.map(([k, id]) => `<button class="signal" data-signal="${id}"><kbd>${k}</kbd>${SIGNALS[id].name}</button>`).join('') : ''}</div></div>
       <div class="build"><div class="watt"><b>와트</b><div class="bar"><i></i></div><span></span></div><div class="deck"></div></div>
       <div class="skills"><div class="sp"><span></span><span class="sel"></span></div><div class="grid"></div></div></div></div>`
   const el = root.querySelector<HTMLElement>('.battle')!, $ = <T extends HTMLElement = HTMLElement>(q: string) => el.querySelector<T>(q)!
@@ -73,6 +74,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const selected = new Set<number>(), keys = new Set<string>()
   let queue: Command[] = [], paused = true, started = false, over = false, acc = 0, last = performance.now(), raf = 0
   let aim: Aim | null = null, mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }, drag: { x: number; y: number } | null = null
+  let padKey = '', padOk = false
   let toastTimer = 0, endTimer = 0, hudAt = 0, warnedAt = -99, waveSeen = 0, lastClick = { t: 0, slot: -1 }
 
   const mine = (): Unit[] => w.units.filter(u => u.owner === ME && commanded(u))
@@ -87,9 +89,10 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const deny = (s: string) => { toast(s); sound.play('denied') }
   const setAim = (a: Aim | null) => {
     aim = a; el.classList.toggle('aiming', !!a)
-    for (const b of el.querySelectorAll<HTMLElement>('.signal')) b.setAttribute('aria-pressed', String(b.dataset.signal === a))
+    for (const b of el.querySelectorAll<HTMLElement>('.signal')) b.setAttribute('aria-pressed', String(b.dataset.signal === a || (!!b.dataset.fly && a === 'fly')))
     for (const b of el.querySelectorAll<HTMLElement>('.skill')) b.setAttribute('aria-pressed', String(b.dataset.skill === a))
-    if (!a) scene.setAim(null, 1, true)
+    if (!a || a === 'fly') scene.setAim(null, 1, true)
+    if (a !== 'fly') scene.setPad(null, true)
   }
   /** 왼쪽 위에 쌓이는 소식. 자리가 있으면 눌러서 그곳을 본다. */
   const feed = (text: string, at?: Vec, who?: Who) => {
@@ -103,12 +106,23 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   }
   const signal = (kind: SignalKind, at: Vec) => { const why = signalProblem(w, ME); if (why) return deny(why); queue.push({ t: 'signal', kind, at }); setAim(null) }
   const startSignal = (kind: SignalKind) => { const why = signalProblem(w, ME); if (why) deny(why); else setAim(aim === kind ? null : kind) }
+  /** 기지를 내릴 자리를 고르기 시작한다 */
+  const startFly = () => {
+    const why = flyProblem(w, ME)
+    if (why) return deny(why)
+    if (aim === 'fly') return setAim(null)
+    setAim('fly'); toast('기지를 내릴 곳을 누르세요.')
+  }
+  const flyTo = (to: Vec) => { const why = flyProblem(w, ME) ?? landProblem(w, ME, to); if (why) return deny(why); queue.push({ t: 'fly', to: landingSpot(to) }); setAim(null) }
+  /** 화면의 그 점이 기지 위인지. 떠 있으면 그 높이에서 본다. */
+  const onBase = (i: Who, p: { x: number; y: number }): boolean => { const b = w.map.bases[i], s = scene.project(b.x, 1 + scene.baseLift(i), b.y); return !s.behind && Math.hypot(s.x - p.x, s.y - p.y) < 1150 / scene.distance }
   const order = (o: Order) => { const us = chosen(); if (us.length) queue.push({ t: 'order', units: us.map(u => u.id), order: o }) }
 
   const produce = (slot: number) => {
     const b = decks[0][slot]
     if (!b) return
     if (w.players[ME].out) return deny('기지가 없어서 유닛을 만들 수 없어요.')
+    if (w.players[ME].flight) return deny('기지가 이동하는 동안에는 유닛을 만들 수 없어요.')
     if (!usable(b)) return deny('이번 규칙에서는 공중 유닛만 만들 수 있어요.')
     if (used() >= cap) return deny(`유닛은 ${cap}기까지 만들 수 있어요.`)
     if (w.players[ME].watt < costs[slot]) return deny('와트가 모자라요.')
@@ -129,7 +143,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
 
   const veil = (html: string) => { el.querySelector('.veil')?.remove(); el.insertAdjacentHTML('beforeend', `<div class="veil"><div class="sheet">${html}</div></div>`); $('.veil .go').focus() }
   const HELP = `<div class="keys"><span><kbd>1–6</kbd>유닛 생산</span><span><kbd>왼쪽 드래그</kbd>유닛 선택</span><span><kbd>오른쪽 클릭</kbd>이동 · 적 공격</span><span><kbd>A</kbd>누르고 클릭: 싸우며 전진</span>
-    <span><kbd>H</kbd>멈춰서 쏘기</span><span><kbd>Space</kbd>모든 유닛 선택</span><span><kbd>Q W E R</kbd>스킬</span><span><kbd>방향키 · 휠</kbd>화면 이동 · 확대</span>${mates.length ? '<span><kbd>F</kbd>누르고 클릭: 동료에게 여기 공격</span><span><kbd>G</kbd>누르고 클릭: 동료에게 지켜 줘</span>' : ''}</div>`
+    <span><kbd>H</kbd>멈춰서 쏘기</span><span><kbd>Space</kbd>모든 유닛 선택</span><span><kbd>Q W E R</kbd>스킬</span><span><kbd>B</kbd>누르고 클릭: 기지 이동</span><span><kbd>방향키 · 휠</kbd>화면 이동 · 확대</span>${mates.length ? '<span><kbd>F</kbd>누르고 클릭: 동료에게 여기 공격</span><span><kbd>G</kbd>누르고 클릭: 동료에게 지켜 줘</span>' : ''}</div>`
   const early = () => !!w.survival || (ffa && w.players[ME].out)
   const pause = () => {
     if (paused || over) return
@@ -162,6 +176,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     if (e.button === 0) {
       if (aim && g) {
         if (isSignal(aim)) return signal(aim, g)
+        if (aim === 'fly') return flyTo(g)
         if (aim === 'attackMove') order({ t: 'attackMove', to: g })
         else if (!cast({ t: 'skill', skill: aim, at: g })) return // 조준을 유지해 다시 찍게 한다
         setAim(null)
@@ -170,12 +185,12 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       if (aim) return setAim(null)
       const us = chosen()
       if (!us.length || !g) return
-      const target = pick(visibleEnemies(w, ME), p), home = foeBaseAt(g)
+      const target = pick(visibleEnemies(w, ME), p), home = foeBaseAt(g) ?? foeBases(w, ME).find(i => w.players[i].flight && onBase(i, p))
       if (target) {
         if (!us.some(u => (target.stats.air ? u.stats.hitsAir : u.stats.hitsGround))) return toast(target.stats.air ? '선택한 유닛은 공중을 공격할 수 없어요.' : '선택한 유닛은 지상을 공격할 수 없어요.')
         order({ t: 'attack', target: target.id })
       } else if (home !== undefined) {
-        if (!us.some(u => u.stats.hitsGround)) return toast('선택한 유닛은 지상을 공격할 수 없어요.')
+        if (!w.players[home].flight && !us.some(u => u.stats.hitsGround)) return toast('선택한 유닛은 지상을 공격할 수 없어요.')
         order({ t: 'attack', target: baseId(home) })
       } else order({ t: 'move', to: g })
     }
@@ -189,7 +204,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     if (!e.shiftKey) selected.clear()
     if (Math.hypot(a.x - b.x, a.y - b.y) < 6) {
       const u = pick(mine(), b), now = performance.now()
-      if (!u) return
+      if (!u) { if (!e.shiftKey && !w.players[ME].out && onBase(ME, b)) startFly(); return }
       if (now - lastClick.t < 350 && lastClick.slot === u.slot) for (const v of mine()) { if (v.slot === u.slot) selected.add(v.id) }
       else selected.add(u.id)
       lastClick = { t: now, slot: u.slot }
@@ -211,6 +226,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     if (d.plant) { const { at } = w.plants[Number(d.plant)]; scene.focus.set(at.x, 0, at.y); return }
     if (d.who) { const h = w.map.bases[Number(d.who)]; scene.focus.set(h.x, 0, h.y); return }
     if (paused || over) return
+    if (d.fly) return startFly()
     if (d.signal) return startSignal(d.signal as SignalKind)
     if (d.slot) produce(Number(d.slot)); else if (d.skill) skill(d.skill as SkillId)
   }
@@ -218,7 +234,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     if (!(e.buttons & 1)) return
     const r = mini.getBoundingClientRect()
     const x = ((e.clientX - r.left) / r.width) * w.map.width, y = ((e.clientY - r.top) / r.height) * w.map.height
-    if (isSignal(aim)) { if (e.type === 'pointerdown') signal(aim, { x, y }) } else scene.focus.set(x, 0, y)
+    if (aim === 'fly') { if (e.type === 'pointerdown') flyTo({ x, y }) } else if (isSignal(aim)) { if (e.type === 'pointerdown') signal(aim, { x, y }) } else scene.focus.set(x, 0, y)
   }
   // 한글 입력 상태에서도 되도록 글자가 아니라 키 위치(code)를 본다.
   const keydown = (e: KeyboardEvent) => {
@@ -236,6 +252,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     if (digit) produce(Number(digit[1]) - 1)
     else if (sk) skill(sk[1])
     else if (sig) startSignal(sig[1])
+    else if (e.code === 'KeyB') startFly()
     else if (e.code === 'KeyA') { if (chosen().length) setAim('attackMove'); else toast('유닛을 먼저 선택하세요.') }
     else if (e.code === 'KeyH') order({ t: 'hold' })
     else if (e.code === 'Space') for (const u of mine()) selected.add(u.id)
@@ -280,7 +297,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     og.font = '800 17px system-ui, sans-serif'; og.textAlign = 'center'; og.lineWidth = 4; og.lineJoin = 'round'
     if (field) for (const i of crew) {
       if (!hasBase(w, i)) continue
-      const b = w.map.bases[i], s = scene.project(b.x, 4.1, b.y)
+      const b = w.map.bases[i], s = scene.project(b.x, 4.1 + scene.baseLift(i), b.y)
       if (s.behind) continue
       og.strokeStyle = 'rgba(20,26,32,.85)'; og.strokeText(names[i], s.x, s.y); og.fillStyle = PAINTS[paints[i]].ui; og.fillText(names[i], s.x, s.y)
     }
@@ -306,7 +323,10 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       $('.myhpn').textContent = String(Math.max(0, Math.ceil(p.baseHp)))
     }
     for (const b of el.querySelectorAll<HTMLElement>('[data-plant]')) { const { side } = w.plants[Number(b.dataset.plant)]; b.style.setProperty('--c', side === null ? '#8d99a3' : scene.sideTone(side)) }
-    for (const b of el.querySelectorAll<HTMLElement>('.signal')) b.classList.toggle('no', signalProblem(w, ME) !== null)
+    for (const b of el.querySelectorAll<HTMLElement>('.signal[data-signal]')) b.classList.toggle('no', signalProblem(w, ME) !== null)
+    const move = $('.signal.move'), wait = Math.ceil(p.flyReady - w.time)
+    move.classList.toggle('no', flyProblem(w, ME) !== null)
+    move.querySelector('b')!.textContent = p.out ? '기지 이동' : p.flight ? { rise: '이륙 중', fly: '비행 중', land: '착륙 중' }[p.flight.phase] : wait > 0 ? `기지 이동 · ${wait}초` : '기지 이동'
     if (field) { /* 위에서 그렸다 */ } else if (w.survival) {
       const { wave, cleared, next, nextAt } = w.survival
       $('.waves b').textContent = `${cleared}번 막음${wave > cleared ? ` · ${wave}번째 공격 중` : ''}`
@@ -319,7 +339,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     const count = used()
     for (const b of el.querySelectorAll<HTMLElement>('.make[data-slot]')) {
       const c = costs[Number(b.dataset.slot)]
-      b.classList.toggle('ready', !p.out && p.watt >= c && count < cap && usable(decks[0][Number(b.dataset.slot)]))
+      b.classList.toggle('ready', !p.out && !p.flight && p.watt >= c && count < cap && usable(decks[0][Number(b.dataset.slot)]))
       b.querySelector<HTMLElement>('.fill')!.style.width = pct(p.watt / c)
     }
     for (const b of el.querySelectorAll<HTMLElement>('.skill')) { const s = SKILLS[b.dataset.skill as SkillId]; b.classList.toggle('no', !w.rules.skills || p.watt < s.watt || p.sp + s.sp > SP_LIMIT) }
@@ -396,6 +416,10 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
         for (const e of w.events) if (e.t === 'scrap' && e.who === ME) gains.push({ text: `+${Math.round(e.amount)}`, at: { ...e.pos }, since: w.time })
         playEvents(sound, w, ME, { x: scene.focus.x, y: scene.focus.z }, scene.distance, scene.all)
         if (field) tell()
+        for (const e of w.events) if (e.t === 'base') {
+          if (e.who === ME) { if (e.act === 'land') toast('기지가 내려앉았어요. 다시 유닛을 만들 수 있어요.') }
+          else if (e.act === 'rise') feed(`${field ? names[e.who] : foe.name} 기지가 다른 곳으로 옮겨 가요.`, e.at, e.who)
+        }
       }
       scroll(dt)
       const alive = new Set(mine().map(u => u.id))
@@ -410,7 +434,11 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       }
     }
     last = now
-    if (aim) {
+    if (aim === 'fly') {
+      const g = scene.groundAt(mouse.x, mouse.y), to = g && landingSpot(g), key = to ? `${to.x},${to.y},${Math.floor(w.time * 2)}` : ''
+      if (key !== padKey) { padKey = key; padOk = !!to && !landProblem(w, ME, to) } // 길을 막는지 보는 셈이 커서 자리가 바뀔 때만 한다
+      scene.setPad(to, padOk)
+    } else if (aim) {
       const g = scene.groundAt(mouse.x, mouse.y), s = aim === 'recall' || aim === 'root' ? SKILLS[aim] : null
       scene.setAim(g, s ? s.radius : isSignal(aim) ? 3 : 0.5, !s || w.players[ME].watt >= s.watt)
     }
