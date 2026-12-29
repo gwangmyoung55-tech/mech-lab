@@ -4,7 +4,7 @@ import { STARTING_PARTS } from '../src/data/parts.ts'
 import { applyResult, defaultSave, loadSave, writeSave, type Save } from '../src/progress.ts'
 import { assemble } from '../src/sim/assembly.ts'
 
-const AIR: Match = { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }, WIN = { winner: 0 as const }
+const SIEGE: Match = { mode: 'siege', level: 'normal', rule: 'rich' }, WIN = { winner: 0 as const }
 const storage = (value: string | null): Storage => {
   let v = value
   return { getItem: () => v, setItem: (_k: string, x: string) => { v = x } } as unknown as Storage
@@ -29,7 +29,7 @@ test.each([
   expect(loadSave(storage(raw))).toEqual(defaultSave())
 })
 test('저장한 내용을 그대로 읽는다', () => {
-  const st = storage(null), s: Save = { ...defaultSave(), coins: 70, owned: [...STARTING_PARTS, 'drill'], stars: { air: ['easy', 'hard'], sniper: [], swarm: ['normal'] }, best: { easy: 3, normal: 0, hard: 0, nightmare: 0 }, rules: ['fog'], last: { mode: 'special', level: 'hard', enemy: 'swarm', rule: 'small' } }
+  const st = storage(null), s: Save = { ...defaultSave(), coins: 70, owned: [...STARTING_PARTS, 'drill'], won: ['easy', 'hard'], best: { easy: 3, normal: 0, hard: 0, nightmare: 0 }, rules: ['fog'], last: { mode: 'special', level: 'hard', rule: 'small' } }
   expect(writeSave(st, s)).toBe(true)
   expect(loadSave(st)).toEqual(s)
 })
@@ -42,18 +42,18 @@ test('모르는 부품과 상대 이름은 버린다', () => {
   const s = { ...defaultSave(), owned: [...STARTING_PARTS, 'hacked'], beaten: ['air', 'ghost'] }
   const got = loadSave(storage(JSON.stringify(s)))
   expect(got.owned).toEqual(STARTING_PARTS)
-  expect(got.stars.air).toEqual(['normal'])
+  expect(got.won).toEqual(['normal'])
 })
 test('이기면 난이도만큼, 상대와 난이도마다 처음이면 더 받는다', () => {
-  const a = applyResult(defaultSave(), AIR, WIN)
-  expect(a).toMatchObject({ earned: { pay: 100, first: 100 }, record: true, save: { coins: 200, owned: STARTING_PARTS, stars: { air: ['normal'] } } })
-  const b = applyResult(a.save, AIR, WIN)
+  const a = applyResult(defaultSave(), SIEGE, WIN)
+  expect(a).toMatchObject({ earned: { pay: 100, first: 100 }, record: true, save: { coins: 200, owned: STARTING_PARTS, won: ['normal'] } })
+  const b = applyResult(a.save, SIEGE, WIN)
   expect(b).toMatchObject({ earned: { pay: 100, first: 0 }, record: false, save: { coins: 300 } })
-  expect(applyResult(b.save, { ...AIR, level: 'nightmare' }, WIN).earned).toEqual({ pay: 200, first: 100 })
+  expect(applyResult(b.save, { ...SIEGE, level: 'nightmare' }, WIN).earned).toEqual({ pay: 200, first: 100 })
 })
 test('지거나 비겨도 2분 넘게 싸웠으면 조금 받는다', () => {
   for (const winner of [1, 'draw'] as const) {
-    expect(applyResult(defaultSave(), AIR, { winner, time: 121 }).save.coins).toBe(20); expect(applyResult(defaultSave(), AIR, { winner, time: 60 }).save.coins).toBe(0)
+    expect(applyResult(defaultSave(), SIEGE, { winner, time: 121 }).save.coins).toBe(20); expect(applyResult(defaultSave(), SIEGE, { winner, time: 60 }).save.coins).toBe(0)
   }
 })
 test('크레딧이 없던 저장은 부품을 그대로 두고 0에서 시작하며, 이상한 값은 버린다', () => {

@@ -63,7 +63,7 @@ test('공중 유닛만 있는 부대는 발전소에 들르지 않는다', () =>
 })
 test('발전소가 없는 맵에서는 아무 일도 없다', () => { const w = createWorld([deck(SCOUT), deck(SCOUT)], 1); secs(w, 1); expect(w.plants).toEqual([]) })
 test('발전소가 있는 팀전에서는 말벌도 차지할 지상 유닛을 만들고, 다른 전투의 덱은 그대로다', () => {
-  const m = (map: 'front' | 'factory' | 'pit', level: 'normal' | 'hard', mode: 'team' | 'ffa' = 'team') => createMatch({ mode, level, enemy: 'air', rule: 'rich', map, seats: ['air', 'air', 'air', 'air', 'air'] }, deck(SCOUT), 1)
+  const m = (map: 'front' | 'factory' | 'pit', level: 'normal' | 'hard', mode: 'team' | 'ffa' = 'team') => createMatch({ mode, level, rule: 'rich', map }, deck(SCOUT), 1, ['air', 'air', 'air', 'air', 'air'])
   const ground = (d: (Build | null)[]) => d.filter(b => { const r = b && assemble(b); return r?.ok && !r.stats.air }).length
   for (const map of ['front', 'factory'] as const) for (const level of ['normal', 'hard'] as const) {
     const { w, others } = m(map, level); expect(w.players.slice(1).map(p => ground(p.deck))).toEqual([1, 1, 1, 1, 1]); expect(w.players[1].deck).toHaveLength(6)

@@ -199,7 +199,7 @@ export function nearestFoeBase(w: World, side: Side, from: Vec): Vec {
   return w.map.bases[all.reduce((a, b) => (far(b) < far(a) ? b : a))]
 }
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) >>> 0
@@ -245,7 +245,7 @@ export function spawnUnit(w: World, who: Who, slot: number, build: Build, pos: V
 export function spawnBuild(w: World, who: Who, slot: number, build: Build, pos: Vec): Unit[] {
   const first = spawnUnit(w, who, slot, build, pos)
   if (!first) return []
-  return [first, ...Array.from({ length: first.stats.count - 1 }, (_, i) => spawnUnit(w, who, slot, build, { x: pos.x, y: pos.y + 0.75 * (i + 1) })!)]
+  return [first, ...Array.from({ length: first.stats.count - 1 }, (_, i) => spawnUnit(w, who, slot, build, freeSpot(w.map, { x: pos.x, y: pos.y + 0.75 * (i + 1) }))!)] // 맵 끝으로 옮긴 기지 앞에서도 맵 안에 놓는다
 }
 export const seats = (units: Unit[]): number => units.reduce((n, u) => n + u.share, 0)
 /** 유닛 수 제한에서 차지한 자리 */

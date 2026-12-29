@@ -1,4 +1,3 @@
-import { ENEMIES } from '../data/enemies.ts'
 import { fieldOf, LEVELS, MODES, RULES, type Match } from '../data/modes.ts'
 import { TRAITS, WEAPONS } from '../data/parts.ts'
 import { BattleScene } from '../render/battleScene.ts'
@@ -35,7 +34,7 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(
 export type BattleOptions = { speed: number; foeHp?: number }
 
 export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Match, sound: Sound, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1 }): () => void {
-  const foe = ENEMIES[match.enemy], level = LEVELS[match.level]
+  const level = LEVELS[match.level]
   const { w, others } = createMatch(match, deck.map(b => b && { ...b }), (Math.random() * 2 ** 31) | 0)
   const rule = match.mode === 'special' ? RULES[match.rule] : null
   const usable = (b: Build | null): b is Build => { const r = b && assemble(b); return !!r && r.ok && (!w.rules.airOnly || r.stats.air) }
@@ -50,7 +49,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
   const left = crew.filter(i => (ffa ? i < crew.length / 2 : w.players[i].side === ME)), time = `<div class="time"><span class="clock"></span><span class="lv">${level.name}${rule ? ` · ${rule.name}` : ''}</span>${w.plants.length ? `<span class="plants">${w.plants.map((_, i) => `<button data-plant="${i}" title="${plantName(i)} 보기"></button>`).join('')}</span>` : ''}</div>`
   root.innerHTML = `<div class="battle"><canvas class="overlay"></canvas>
     ${field ? `<div class="top num big${crew.length > 4 ? ' three' : ''}"><div class="crew">${left.map(bar).join('')}</div>${time}<div class="crew">${crew.filter(i => !left.includes(i)).map(bar).join('')}</div></div>` : `<div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div>${time}
-      ${w.survival ? '<div class="foehp waves"><b></b><span></span></div>' : `<div class="foehp"><div class="hp"><b class="foehpn"></b><span>${foe.name} 기지</span></div><div class="bar"><i class="foehpi"></i></div></div>`}</div>`}
+      ${w.survival ? '<div class="foehp waves"><b></b><span></span></div>' : `<div class="foehp"><div class="hp"><b class="foehpn"></b><span>컴퓨터 기지</span></div><div class="bar"><i class="foehpi"></i></div></div>`}</div>`}
     <button class="pausebtn" data-act="pause">일시정지</button><div class="vol"></div><div class="toast" role="status"></div><div class="feed" role="status"></div>
     <div class="hud num"><div class="map"><canvas width="384" height="${Math.round((384 * w.map.height) / w.map.width)}" aria-label="미니맵"></canvas><div class="signals"><button class="signal move" data-fly="1" title="기지를 띄워 다른 자리로 옮겨요. 옮기는 동안에는 유닛을 만들거나 쏠 수 없어요."><kbd>B</kbd><b>기지 이동</b></button>${mates.length ? SIGNAL_KEYS.map(([k, id]) => `<button class="signal" data-signal="${id}"><kbd>${k}</kbd>${SIGNALS[id].name}</button>`).join('') : ''}</div></div>
       <div class="build"><div class="watt"><b>와트</b><div class="bar"><i></i></div><span></span></div><div class="deck"></div></div>
@@ -159,7 +158,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
     ? `<h2>각개전투 · ${level.name}</h2><p>${list(false)} 모두가 적이고, 서로도 적이에요. 마지막까지 기지가 남으면 1등이에요.</p><p>부서진 기지를 가장 많이 때린 쪽이 와트 ${BOUNTY}을 받아요. ${MELT_AT / 60}분이 지나면 모든 기지가 조금씩 녹아요.</p><p>${level.desc} ${terrain}</p>`
     : w.survival
     ? `<h2>버티기 · ${level.name}</h2><p>${MODES.survival.desc}</p><p>적은 동쪽, 북쪽, 남쪽에서 와요. 어디서 오는지는 화면 위에 미리 나와요. 하나 막을 때마다 와트 100을 받아요.</p>`
-    : `<h2>상대: ${foe.name} · ${level.name}</h2>${rule ? `<p><b>특별 규칙: ${rule.name}.</b> ${rule.desc}</p>` : ''}<p>${foe.intro} ${foe.tip}</p><p>${level.desc}</p><p>상대 기지는 맵 오른쪽 끝에 있어요. 먼저 부수면 이깁니다.</p>`
+    : `<h2>상대: 컴퓨터 · ${level.name}</h2>${rule ? `<p><b>특별 규칙: ${rule.name}.</b> ${rule.desc}</p>` : ''}<p>컴퓨터의 부대와 작전은 싸울 때마다 달라져요. 정찰병으로 먼저 살펴보세요.</p><p>${level.desc}</p><p>상대 기지는 맵 오른쪽 끝에 있어요. 먼저 부수면 이깁니다.</p>`
   veil(`${brief}${HELP}<div class="actions"><button class="go" data-act="resume">시작</button><button data-act="quit">격납고로</button></div>`)
 
   // 마우스
@@ -418,7 +417,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
         if (field) tell()
         for (const e of w.events) if (e.t === 'base') {
           if (e.who === ME) { if (e.act === 'land') toast('기지가 내려앉았어요. 다시 유닛을 만들 수 있어요.') }
-          else if (e.act === 'rise') feed(`${field ? names[e.who] : foe.name} 기지가 다른 곳으로 옮겨 가요.`, e.at, e.who)
+          else if (e.act === 'rise') feed(`${names[e.who]} 기지가 다른 곳으로 옮겨 가요.`, e.at, e.who)
         }
       }
       scroll(dt)

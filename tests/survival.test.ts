@@ -8,7 +8,7 @@ import { isVisible } from '../src/sim/vision.ts'
 import { BASE_HP, baseId, step, type World } from '../src/sim/world.ts'
 import { deck, dist, put, SCOUT } from './helpers.ts'
 
-const hold = (level: LevelId = 'normal'): Match => ({ mode: 'survival', level, enemy: 'air', rule: 'rich' })
+const hold = (level: LevelId = 'normal'): Match => ({ mode: 'survival', level, rule: 'rich' })
 const start = (level?: LevelId, seed = 1) => createMatch(hold(level), deck(SCOUT), seed)
 /** 나온 적을 바로 없애며 진행하고, 공격마다 나온 유닛을 모은다. */
 const sweep = (level: LevelId, waves: number, seed = 1) => {

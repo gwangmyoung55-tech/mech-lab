@@ -5,8 +5,8 @@ import { ENEMIES } from '../src/data/enemies.ts'
 import { createController } from '../src/sim/ai.ts'
 import { FLY_REST, FLY_SPEED, LAND_TIME, landProblem, RISE_TIME } from '../src/sim/flight.ts'
 import { findPath, isBlocked } from '../src/sim/path.ts'
-import { baseId, BASE_HP, step, TICK, type Command, type World } from '../src/sim/world.ts'
-import { dist, put, run, world } from './helpers.ts'
+import { baseId, BASE_HP, createWorld, step, TICK, type Command, type World } from '../src/sim/world.ts'
+import { deck, dist, put, run, world } from './helpers.ts'
 
 const fly = (x: number, y: number): Command[] => [{ t: 'fly', to: { x, y } }]
 const secs = (s: number): number => Math.round(s / TICK)
@@ -110,5 +110,15 @@ test('적 AI는 기지가 반 넘게 부서진 뒤 공격이 멎으면 옮긴다
     const go = flies()
     expect(!!go, level).toBe(level === 'normal')
     if (go?.t === 'fly') expect(landProblem(w, 1, go.to)).toBeNull()
+  }
+})
+
+test('맵 끝에 내린 기지에서도 유닛은 모두 맵 안의 빈 땅에 나온다', () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const w = createWorld([deck({ leg: 'biped', body: 'sentry', weapon: 'rapid' }), []], seed), b = w.map.bases[0]
+    b.x = 12; b.y = w.map.height - 2; b.face = { x: 0.7, y: 0.7 }; w.players[0].watt = 1000
+    for (let i = 0; i < 4; i++) step(w, [[{ t: 'produce', slot: 0 }], []])
+    expect(w.units.length).toBeGreaterThan(1)
+    for (const u of w.units) expect(isBlocked(w.map, u.pos.x, u.pos.y), `${u.pos.x},${u.pos.y}`).toBe(false)
   }
 })

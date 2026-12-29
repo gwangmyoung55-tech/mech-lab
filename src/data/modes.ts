@@ -6,7 +6,9 @@ export type LevelId = 'easy' | 'normal' | 'hard' | 'nightmare'
 /** AI가 머리를 쓰는 정도 */
 export type Brain = {
   skills: boolean
-  /** 본 적에 맞춰 생산하고 다친 유닛을 물린다. 넓은 덱을 쓴다. */
+  /** 불리한 싸움에서 부대째 물러난다. */
+  regroup: boolean
+  /** 본 적에 맞춰 생산하고, 다친 유닛을 물리고, 집중 공격과 습격 같은 작전을 쓴다. 넓은 덱을 쓴다. */
   smart: boolean
   /** 이 시각(초) 전에는 출발하지 않는다. */
   marchFrom: number
@@ -19,10 +21,10 @@ export type Level = Brain & {
   siege: number
 }
 export const LEVELS: Record<LevelId, Level> = {
-  easy: { name: '쉬움', desc: '상대 와트가 25% 느리게 차고, 늦게 출발하고, 스킬을 쓰지 않아요.', income: 0.75, siege: 0.75, skills: false, smart: false, marchFrom: 90 },
-  normal: { name: '보통', desc: '상대도 나와 똑같은 조건으로 싸워요.', income: 1, siege: 1, skills: true, smart: false, marchFrom: 0 },
-  hard: { name: '어려움', desc: '조건은 같지만, 내 유닛을 보고 맞춰 생산하고 다친 유닛은 물려요. 크레딧을 더 많이 받아요.', income: 1, siege: 1.25, skills: true, smart: true, marchFrom: 0 },
-  nightmare: { name: '악몽', desc: '어려움처럼 싸우면서 상대 와트가 30% 빨리 차요. 크레딧을 두 배로 받아요.', income: 1.3, siege: 1.6, skills: true, smart: true, marchFrom: 0 },
+  easy: { name: '쉬움', desc: '상대 와트가 25% 느리게 차고, 늦게 출발하고, 스킬을 쓰지 않아요.', income: 0.75, siege: 0.75, skills: false, regroup: false, smart: false, marchFrom: 90 },
+  normal: { name: '보통', desc: '조건은 나와 똑같고, 불리하면 물러나 다시 모여요.', income: 1, siege: 1, skills: true, regroup: true, smart: false, marchFrom: 0 },
+  hard: { name: '어려움', desc: '조건은 같지만, 내 유닛에 맞춰 생산하고 두 갈래 공격과 빈 기지 습격도 해요. 크레딧을 더 많이 받아요.', income: 1, siege: 1.25, skills: true, regroup: true, smart: true, marchFrom: 0 },
+  nightmare: { name: '악몽', desc: '어려움처럼 싸우면서 상대 와트가 30% 빨리 차요. 크레딧을 두 배로 받아요.', income: 1.3, siege: 1.6, skills: true, regroup: true, smart: true, marchFrom: 0 },
 }
 export const LEVEL_IDS = Object.keys(LEVELS) as LevelId[]
 
@@ -62,8 +64,8 @@ export const MODES: Record<ModeId, { name: string; desc: string }> = {
   special: { name: '특별 규칙', desc: '규칙 하나를 바꿔 싸워요.' },
 }
 export const MODE_IDS = Object.keys(MODES) as ModeId[]
-/** map과 seats는 팀전과 각개전투에서만 쓴다. seats는 나를 뺀 지휘관의 성격 */
-export type Match = { mode: ModeId; level: LevelId; enemy: EnemyId; rule: RuleId; map?: MapId; seats?: EnemyId[] }
+/** map은 팀전과 각개전투에서만 쓴다. */
+export type Match = { mode: ModeId; level: LevelId; rule: RuleId; map?: MapId }
 /** 여럿이 싸우는 전투의 자리. sides는 지휘관마다 어느 편인지 */
 export type Field = { mode: 'team' | 'ffa'; map: MapId; sides: number[]; unitCap: number; /** 기지 체력(배). 둘이 한 곳을 치면 금방 무너져서 기지전보다 튼튼하다 */ baseHp: number
   /** 이 전투에서만 다르게 하는 성격별 버릇. 발전소와 인원에 따라 유리한 성격이 달라서 맞춘다 */ tune?: Partial<Record<EnemyId, Tweak>> }
@@ -82,6 +84,3 @@ export const keyOf = (f: Field): FieldKey => `${f.mode}:${f.map}`
 export const isBig = (mode: ModeId): mode is Field['mode'] => mode === 'team' || mode === 'ffa'
 /** 고른 전투의 자리. 여럿이 싸우는 모드가 아니면 null */
 export const fieldOf = (m: Match): Field | null => (isBig(m.mode) ? FIELDS.find(f => f.mode === m.mode && f.map === m.map) ?? FIELDS.find(f => f.mode === m.mode)! : null)
-const MIX: EnemyId[] = ['swarm', 'air', 'sniper', 'swarm', 'air']
-/** 나를 뺀 자리마다 앉을 성격 */
-export const seatsOf = (m: Match): EnemyId[] => Array.from({ length: (fieldOf(m)?.sides.length ?? 1) - 1 }, (_, i) => m.seats?.[i] ?? MIX[i])
