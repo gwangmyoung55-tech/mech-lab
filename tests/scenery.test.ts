@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { MAP } from '../src/data/map.ts'
 import { BASE_RADIUS } from '../src/sim/world.ts'
+import { clearPartModels, loadPartModels } from '../src/render/models.ts'
 import { PAINTS } from '../src/render/paint.ts'
 import { baseModel, blocks, hangar } from '../src/render/scenery.ts'
 
@@ -47,4 +49,18 @@ test('격납고는 두 번에 그리고 바닥이 받침 밑면에 닿으며 카
     if (p.getZ(i) > 0 && Math.abs(p.getX(i)) < 5) floor = Math.max(floor, p.getY(i))
   }
   expect(blocked).toBe(0); expect(floor).toBeCloseTo(-0.12)
+})
+test('출격 요새 모델도 막힌 자리 안에 서고 움직일 조각이 나뉘어 있다', async () => {
+  const url = `data:model/gltf-binary;base64,${readFileSync(new URL('../src/models/base.glb', import.meta.url)).toString('base64')}`
+  expect(await loadPartModels({ './models/base.glb': url })).toEqual([])
+  try {
+    const b = baseModel(0), { min, max } = size(b)
+    expect(Math.max(-min.x, max.x, -min.z, max.z)).toBeLessThan(BASE_RADIUS + 0.4)
+    expect(min.y).toBeGreaterThanOrEqual(-0.01)
+    expect(max.x).toBeGreaterThan(-min.x) // 활주로가 문 쪽(+x)으로 나온다
+    for (const n of ['doorA', 'doorB', 'turretA', 'turretB', 'core', 'radar']) expect(b.getObjectByName(n), n).toBeTruthy()
+    let n = 0
+    b.traverse(o => { if (o instanceof THREE.Mesh) n++ })
+    expect(n).toBeLessThanOrEqual(18)
+  } finally { clearPartModels() }
 })

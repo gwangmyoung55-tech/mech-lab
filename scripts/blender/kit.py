@@ -32,6 +32,7 @@ def materials():
     return out
 
 class Part:
+    big = 1  # 건물처럼 큰 모델은 패널 선과 그늘을 이만큼 키운다
     def __init__(self, id):
         self.id, self.pieces, self.pivot, self.piece, self.m, self.solids = id, {'': bmesh.new()}, {'': Vector()}, '', Matrix(), []
     @contextmanager
@@ -55,8 +56,8 @@ class Part:
         if panel:  # 넓은 면에 패널 선을 판다
             for f in [f for f in bm.faces if f.calc_area() > panel]:
                 if not f.is_valid: continue
-                bmesh.ops.inset_individual(bm, faces=[f], thickness=.011, use_even_offset=True)
-                ring = bmesh.ops.inset_individual(bm, faces=[f], thickness=.0035, depth=-.003, use_even_offset=True)['faces']
+                bmesh.ops.inset_individual(bm, faces=[f], thickness=.011 * self.big, use_even_offset=True)
+                ring = bmesh.ops.inset_individual(bm, faces=[f], thickness=.0035 * self.big, depth=-.003 * self.big, use_even_offset=True)['faces']
                 for r in ring: r.material_index = NAMES.index('frame'); r.smooth = False
         bm.transform(self.m)
         if self.m.determinant() < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
@@ -118,7 +119,7 @@ class Part:
                     if key not in known:
                         o = me.vertices[v].co.lerp(p.center, .08) + p.normal * .003; w = hit = 0
                         for r in rays:
-                            d = tree.ray_cast(o, q @ r, .16)[3]; w += r.z; hit += r.z * (1 - d / .16) if d is not None else 0
+                            d = tree.ray_cast(o, q @ r, .16 * self.big)[3]; w += r.z; hit += r.z * (1 - d / (.16 * self.big)) if d is not None else 0
                         known[key] = 1 - .72 * hit / w
                     k = 1 if lit else known[key]; col.data[li].color = (k, k, k, 1)
             me.color_attributes.active_color = col
