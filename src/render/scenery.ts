@@ -151,7 +151,13 @@ export function baseModel(paint: number): THREE.Group {
     body.add(o)
   }
   body.traverse(o => { if (o instanceof THREE.Mesh) o.receiveShadow = o.castShadow })
-  return group.add(body)
+  group.add(body)
+  // 레이더는 탑을, 날개 끝은 날개를 따라 움직인다
+  for (const [child, parent] of [['radar', 'tower'], ['tipA', 'wingA'], ['tipB', 'wingB']]) {
+    const c = body.getObjectByName(child), p = body.getObjectByName(parent)
+    if (c && p) { c.position.sub(p.position); p.add(c) }
+  }
+  return group
 }
 /** 모델 파일을 못 읽었을 때의 기지 */
 function plainBase(paint: number): THREE.Group {
