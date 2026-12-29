@@ -192,7 +192,7 @@ export function nearestFoeBase(w: World, side: Side, from: Vec): Vec {
   return w.map.bases[all.reduce((a, b) => (far(b) < far(a) ? b : a))]
 }
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) >>> 0

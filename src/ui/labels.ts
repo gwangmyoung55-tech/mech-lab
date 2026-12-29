@@ -1,5 +1,4 @@
-import { ENEMIES } from '../data/enemies.ts'
-import { isBig, RULES, seatsOf, type Match } from '../data/modes.ts'
+import { fieldOf, RULES, type Match } from '../data/modes.ts'
 import { partName } from '../data/parts.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 
@@ -23,8 +22,10 @@ export function matchProblem(deck: (Build | null)[], m: Match): string | null {
 }
 export const buildName = (b: Build): string => `${partName(b.leg)} ${partName(b.body)}`
 
-/** 지휘관마다 부르는 이름. 같은 성격이 둘이면 번호를 붙인다. */
+/** 지휘관마다 부르는 이름. 같은 편이 여럿이면 번호를 붙인다. */
 export function callNames(m: Match): string[] {
-  const seats = isBig(m.mode) ? seatsOf(m) : [m.enemy]
-  return ['나', ...seats.map((id, i) => ENEMIES[id].name + (seats.filter(x => x === id).length > 1 ? ` ${seats.slice(0, i + 1).filter(x => x === id).length}` : ''))]
+  const sides = fieldOf(m)?.sides
+  if (!sides) return ['나', '컴퓨터']
+  const mates = sides.flatMap((s, i) => (i && s === 0 ? [i] : [])), foes = sides.flatMap((s, i) => (s !== 0 ? [i] : []))
+  return sides.map((s, i) => { const [name, all] = s === 0 ? ['동료', mates] as const : ['상대', foes] as const; return i === 0 ? '나' : all.length > 1 ? `${name} ${all.indexOf(i) + 1}` : name })
 }
