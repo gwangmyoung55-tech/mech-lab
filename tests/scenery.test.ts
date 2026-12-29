@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { MAP } from '../src/data/map.ts'
 import { BASE_RADIUS } from '../src/sim/world.ts'
 import { clearPartModels, loadPartModels } from '../src/render/models.ts'
-import { BaseMotion, FLY_HEIGHT } from '../src/render/baseMotion.ts'
+import { BaseMotion, cuesBetween, FLY_HEIGHT } from '../src/render/baseMotion.ts'
 import { PAINTS } from '../src/render/paint.ts'
 import { baseModel, blocks, hangar } from '../src/render/scenery.ts'
 
@@ -59,16 +59,17 @@ test('출격 요새 모델도 막힌 자리 안에 서고 움직일 조각이 �
     expect(Math.max(-min.x, max.x, -min.z, max.z)).toBeLessThan(BASE_RADIUS + 0.4)
     expect(min.y).toBeGreaterThanOrEqual(-0.01)
     expect(max.x).toBeGreaterThan(-min.x) // 활주로가 문 쪽(+x)으로 나온다
-    for (const n of ['doorA', 'doorB', 'turretA', 'turretB', 'core', 'radar', 'tower', 'ramp', 'wingA', 'wingB', 'tipA', 'tipB', 'jawA', 'jawB', 'jetAA', 'jetBB']) expect(b.getObjectByName(n), n).toBeTruthy()
+    for (const n of ['doorA', 'doorB', 'turretA', 'turretB', 'core', 'radar', 'tower', 'ramp', 'wingA', 'wingB', 'bladeA1', 'bladeB3', 'bow', 'stern', 'keel', 'heart', 'jawA', 'jawB', 'jetAA', 'jetBB']) expect(b.getObjectByName(n), n).toBeTruthy()
     let n = 0
     b.traverse(o => { if (o instanceof THREE.Mesh) n++ })
-    expect(n).toBeLessThanOrEqual(38) // 변신하는 조각 18개와 몸체
+    expect(n).toBeLessThanOrEqual(56) // 변신하는 조각 27개와 속뼈대
     // 날면 떠올라 날개가 펴지고, 내리면 막힌 자리 안으로 돌아온다
     const m = new BaseMotion(b, 0xffffff), solid = () => { b.updateMatrixWorld(true); const s = new THREE.Box3(), v = new THREE.Box3(); b.traverse(o => { if (o instanceof THREE.Mesh && o.parent?.name !== 'fire') s.union(v.setFromObject(o, true)) }); return s }
     m.pose(1, 0)
     const up = solid()
     expect(up.min.y).toBeGreaterThan(FLY_HEIGHT - 0.5)
-    expect(up.max.z - up.min.z).toBeGreaterThan(5.5)
+    expect(up.max.z - up.min.z).toBeGreaterThan(7) // 날개
+    expect(up.max.x - up.min.x).toBeGreaterThan(6) // 앞뒤로 늘어난 몸체
     m.pose(0, 0)
     const down = solid()
     expect(down.min.y).toBeGreaterThanOrEqual(-0.01)
@@ -76,5 +77,8 @@ test('출격 요새 모델도 막힌 자리 안에 서고 움직일 조각이 �
     let lit = 0
     b.traverse(o => { if (o.name === 'fire' && o.visible) lit++ })
     expect(lit).toBe(0)
+    // 뜰 때는 조각이 차례로 물리고, 내릴 때는 땅을 한 번만 친다
+    expect(cuesBetween(0, 1).map(c => c.kind)).toEqual(['lock', 'blast', 'lock', 'lock', 'lock', 'lock', 'lock'])
+    expect(cuesBetween(1, 0).filter(c => c.kind === 'slam')).toHaveLength(1)
   } finally { clearPartModels() }
 })

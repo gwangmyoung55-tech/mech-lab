@@ -152,9 +152,12 @@ export function baseModel(paint: number): THREE.Group {
   }
   body.traverse(o => { if (o instanceof THREE.Mesh) o.receiveShadow = o.castShadow })
   group.add(body)
-  // 레이더는 탑을, 날개 끝은 날개를 따라 움직인다
-  for (const [child, parent] of [['radar', 'tower'], ['tipA', 'wingA'], ['tipB', 'wingB']]) {
-    const c = body.getObjectByName(child), p = body.getObjectByName(parent)
+  // 앞 몸체에 문·포탑·활주로가, 뒤 몸체에 탑이, 날개에 깃이 붙어 함께 움직인다
+  const part = (name: string) => body.getObjectByName(name)
+  const hang: [string, string[]][] = [['bow', ['ramp', 'jawA', 'jawB', 'doorA', 'doorB', 'turretA', 'turretB', 'jetAA', 'jetBA']], ['stern', ['tower', 'jetAB', 'jetBB']],
+    ['tower', ['radar']], ['heart', ['core']], ['wingA', ['bladeA1', 'bladeA2', 'bladeA3']], ['wingB', ['bladeB1', 'bladeB2', 'bladeB3']]]
+  for (const [to, names] of hang) for (const name of names) {
+    const c = part(name), p = part(to)
     if (c && p) { c.position.sub(p.position); p.add(c) }
   }
   return group

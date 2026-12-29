@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { type BaseMotion, cuesBetween, FLY_HEIGHT } from './baseMotion.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
@@ -332,6 +333,25 @@ export class BattleScene {
       if (smoking && this.w.players[i].baseHp < this.fullHp[i] / 2 && (this.w.players[i].side === this.side || this.see(p))) this.fx.smoulder(new THREE.Vector3(p.x + 0.5, 2.4, p.y - 0.4))
     })
     for (const f of this.fallen) this.collapse(f)
+  }
+  /** 변신 k가 from에서 to로 가는 동안의 불꽃, 먼지, 흔들림 */
+  baseEffects(who: number, m: BaseMotion, from: number, to: number, dt: number): void {
+    const g = this.bases[who]
+    m.body.updateWorldMatrix(true, false)
+    const world = (p: [number, number, number]) => m.body.localToWorld(new THREE.Vector3(...p))
+    for (const c of cuesBetween(from, to)) {
+      if (c.kind === 'slam') {
+        const at = g.position.clone().setY(0.1)
+        this.fx.pulse(at, 5.5, 0xd8cdb4, 0.6); this.fx.pulse(at, 3.4, 0xfff1c9, 0.35); this.shake(at, 0.8)
+        for (let i = 0; i < 44; i++) this.fx.downwash(at, 1.5)
+      } else if (c.kind === 'blast') {
+        for (let i = 0; i < 20; i++) this.fx.downwash(g.position.clone().setY(0.1), 1.1)
+        this.fx.pulse(g.position.clone().setY(0.1), 4, 0xd8cdb4, 0.6); this.shake(g.position, 0.3)
+      } else { for (const p of c.at) this.fx.latch(world(p)); this.shake(g.position, 0.12) }
+    }
+    // 낮게 떠 있는 동안 분사가 먼지를 민다
+    const low = 1 - m.body.position.y / FLY_HEIGHT
+    if (to > 0.2 && to < 0.8) for (let n = dt * 70 * low + Math.random(); n >= 1; n--) this.fx.downwash(g.position.clone().setY(0.1), 0.7 + low * 0.4)
   }
   private collapse(f: { who: number; at: number; bursts: number }): void {
     const p = this.w.map.bases[f.who], t = this.clock - f.at

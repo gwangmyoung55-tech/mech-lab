@@ -32,6 +32,7 @@ def materials():
     return out
 
 class Part:
+    halves = None  # (z, 앞 이름, 뒤 이름): 그 자리에서 앞뒤 두 조각으로 자른다
     big = 1  # 건물처럼 큰 모델은 패널 선과 그늘을 이만큼 키운다
     def __init__(self, id):
         self.id, self.pieces, self.pivot, self.piece, self.m, self.solids = id, {'': bmesh.new()}, {'': Vector()}, '', Matrix(), []
@@ -61,9 +62,19 @@ class Part:
                 for r in ring: r.material_index = NAMES.index('frame'); r.smooth = False
         bm.transform(self.m)
         if self.m.determinant() < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        if self.halves and not self.piece:
+            z, *names = self.halves
+            for k, name in zip((1, -1), names):
+                half = bm.copy(); got = bmesh.ops.bisect_plane(half, geom=[*half.verts, *half.edges, *half.faces], plane_co=(0, 0, z), plane_no=(0, 0, k), clear_inner=True)
+                bmesh.ops.holes_fill(half, edges=[e for e in got['geom_cut'] if isinstance(e, bmesh.types.BMEdge) and e.is_valid])
+                if half.faces: self._add(half, name)
+            bm.free()
+        else: self._add(bm, self.piece)
+    def _add(self, bm, piece):
+        if piece not in self.pieces: self.pieces[piece] = bmesh.new(); self.pivot[piece] = Vector()
         bm.normal_update(); planes = [(f.normal.copy(), f.normal.dot(f.verts[0].co)) for f in bm.faces]; vs = [v.co.copy() for v in bm.verts]
-        if all(n.dot(v) < d + 1e-4 for n, d in planes for v in vs): self.solids.append((self.piece, planes))
-        me = bpy.data.meshes.new('t'); bm.to_mesh(me); self.pieces[self.piece].from_mesh(me); bpy.data.meshes.remove(me); bm.free()
+        if all(n.dot(v) < d + 1e-4 for n, d in planes for v in vs): self.solids.append((piece, planes))
+        me = bpy.data.meshes.new('t'); bm.to_mesh(me); self.pieces[piece].from_mesh(me); bpy.data.meshes.remove(me); bm.free()
     def hull(self, pts, mat, s=0, bevel=.004, panel=0):
         """점을 감싼 각진 덩어리. s=0이면 좌우 대칭, 아니면 그쪽에만"""
         bm = bmesh.new()

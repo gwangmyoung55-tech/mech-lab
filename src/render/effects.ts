@@ -212,6 +212,13 @@ export class Effects {
   }
   /** 들이받은 자리 */
   slam(at: THREE.Vector3, aim: number): void { this.flash(at, 0.9); this.sparks(at, aim, 16, HOT, 7, 1.1, 0.05); this.puff(at.clone().setY(0.1), 10); this.pulse(at.clone().setY(0.12), 1.1, 0xfff1c9, 0.35) }
+  /** 기지가 변신하다 큰 조각이 맞물린다 */
+  latch(at: THREE.Vector3): void { this.flash(at, 0.55, 0xfff1c9, 0.12); this.sparks(at, 0, 9, HOT, 4.5, Math.PI, 0.06) }
+  /** 기지의 분사가 땅을 때려 먼지를 사방으로 민다 */
+downwash(at: THREE.Vector3, power: number): void {
+    const a = rand(0, 6.28), r = rand(1.6, 2.3), v = rand(2, 3.4) * power
+    this.add(at.clone().add(new THREE.Vector3(Math.sin(a) * r, 0, Math.cos(a) * r)), new THREE.Vector3(Math.sin(a) * v, rand(0.1, 0.5), Math.cos(a) * v), Math.random() < 0.5 ? 0xb4b3aa : DUST, rand(0.6, 1), rand(0.28, 0.5), { ball: true, grow: 0.9, drag: 2.2 })
+  }
   smoulder(at: THREE.Vector3): void { this.smoke(at, 1, 0.55, 0x4c534d, 1.5) }
   pulse(at: THREE.Vector3, radius: number, color: number, life = 0.45, thin = false): void {
     if (this.rings.length >= 80) return
