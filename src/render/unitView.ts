@@ -48,6 +48,8 @@ const near = (v: number): number => (Math.abs(v) < 1e-3 ? 0 : v)
 /** 달아오를 총열인지. 그림이 있거나 스스로 빛나는 모델은 제 재질을 지킨다. */
 const heats = (o: THREE.Mesh, own: THREE.Material): boolean => own === MECH_MATERIAL ? o.name.startsWith('gun') : !!o.parent?.name.startsWith('gun') && own.vertexColors && !own.userData.glows && !(own as THREE.MeshLambertMaterial).map
 
+/** 기지 문에서 앞마당까지 나오는 시간(초) */
+const EXIT_TIME = 0.9
 /** 로봇 하나의 화면 모습. 규칙 위치를 부드럽게 따라가고 걸음, 반동, 피격을 더한다. */
 export class UnitView {
   readonly root = new THREE.Group()
@@ -187,6 +189,12 @@ export class UnitView {
   fall(): void { this.ward = this.jar = 0; if (this.pot) this.pot.parent!.visible = false; if (this.bubble) this.bubble.visible = false; if (this.guard) this.guard.visible = false }
   /** 방패로 막은 순간. 막은 쪽으로 방패를 돌린다. */
   block(from: Vec, clock: number): void { this.guardAim = Math.atan2(from.x - this.cur.x, from.y - this.cur.y); this.guardAt = clock }
+  private exit: { via: Vec[]; at: number } | null = null
+  /** 기지에서 막 나왔다. via는 문 앞과 활주로 끝 */
+  leave(via: Vec[], clock: number): void {
+    this.exit = { via, at: clock }
+    Object.assign(this.at, via[0], { vx: 0, vy: 0 })
+  }
   /** 고슴도치가 가시를 세운 순간 */
   prick(clock: number): void { this.prickAt = clock }
   /** 북잡이가 북을 친 순간 */
@@ -205,6 +213,13 @@ export class UnitView {
   update(dt: number, alpha: number, clock: number): void {
     const m = this.motion, goal = { x: this.prev.x + (this.cur.x - this.prev.x) * alpha, y: this.prev.y + (this.cur.y - this.prev.y) * alpha }
     const x0 = this.at.x, y0 = this.at.y
+    let climb = 0
+    if (this.exit) { // 기지 문에서 활주로를 따라 나와 제자리로 간다
+      const [a, b] = this.exit.via, t = Math.min(1, (clock - this.exit.at) / EXIT_TIME), s = 1 - t
+      goal.x = s * s * a.x + 2 * s * t * b.x + t * t * goal.x; goal.y = s * s * a.y + 2 * s * t * b.y + t * t * goal.y
+      climb = Math.max(0, 1 - t * 2.4)
+      if (t >= 1) this.exit = null
+    }
     follow(this.at, goal, dt)
     const speed = Math.hypot(this.at.vx, this.at.vy), full = this.pace
     m.walk += Math.hypot(this.at.x - x0, this.at.y - y0) / this.scale
@@ -241,7 +256,7 @@ export class UnitView {
     if (d > MAX_LAG) { ox *= MAX_LAG / d; oy *= MAX_LAG / d }
     this.root.position.set(goal.x + ox, 0, goal.y + oy)
     const down = this.air && this.turret >= 0 ? 1 - Math.min(1, this.turret / TRAITS.crashTime) ** 2 : 1
-    this.mech.position.y = (this.air ? FALL * down * this.alt : 0) + this.lift - (this.loose ? 0.3 * this.scale : 0) // 끊긴 꼬리는 땅에 떨어져 있다
+    this.mech.position.y = (this.air ? FALL * down * this.alt * (1 - climb) : climb * 0.34) + this.lift - (this.loose ? 0.3 * this.scale : 0) // 끊긴 꼬리는 땅에 떨어져 있다
     if (lower) lower.visible = this.turret < 0
     if (upper && this.turret >= 0) upper.position.y -= (upper.userData.y as number) - 0.08 // 다리가 사라지고 포만 땅에 남는다
     if (this.pot) {

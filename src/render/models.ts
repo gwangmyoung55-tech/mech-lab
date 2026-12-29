@@ -8,7 +8,7 @@ const models = new Map<string, Chunk[]>(), pivots = new Map<string, Map<string, 
 
 const TEAM = /^team/i
 /** 이 이름의 그룹은 따로 움직인다. 그룹의 원점이 도는 축이 된다. */
-const PIECE = /^((leg|wing)[AB]|tail)$/, GUN = /^gun$/, BASE = /^(door|turret|wing|jaw)[AB]$|^jet[AB][AB]$|^blade[AB][123]$|^(core|radar|tower|ramp|bow|stern|heart|keel)$/
+const PIECE = /^((leg|wing)[AB]|tail)$/, GUN = /^gun$/, BASE = /^(door|turret|wing|jaw)[AB]$|^jet[AB][AB]$|^blade[AB][123]$|^skin[A-D]$|^(core|radar|tower|ramp|bow|stern|heart|keel)$/
 export const hasModel = (id: string | undefined): boolean => !!id && models.has(id)
 
 /** 파일마다 정점 형식이 달라서, 합칠 수 있게 같은 형식으로 옮겨 적는다. */

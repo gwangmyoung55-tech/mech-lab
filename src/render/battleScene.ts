@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { LAND_TIME, RISE_TIME } from '../sim/flight.ts'
-import { BaseMotion, cuesBetween, FLY_HEIGHT, TOUCH } from './baseMotion.ts'
+import { BaseMotion, wreckLevel, cuesBetween, FLY_HEIGHT, TOUCH } from './baseMotion.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
@@ -8,7 +8,7 @@ import { explodes, steady, heatOf } from '../sim/combat.ts'
 import { reach } from '../sim/legs.ts'
 import { HOLD_TIME, PLANT_RADIUS } from '../sim/power.ts'
 import { isVisible, secret, spotted } from '../sim/vision.ts'
-import { BASE_RADIUS, baseOwner, baseSight, hasBase, sideOf, type Aim, type Side, type SimEvent, type Unit, type Vec, type Who, type World } from '../sim/world.ts'
+import { BASE_RADIUS, BASE_RANGE, baseOwner, baseSight, hasBase, sideOf, type Aim, type Side, type SimEvent, type Unit, type Vec, type Who, type World } from '../sim/world.ts'
 import { Effects } from './effects.ts'
 import { PAINTS, paintsOf } from './paint.ts'
 import { baseModel, blocks, hollow, paintGround, plantModel, shaft } from './scenery.ts'
@@ -47,6 +47,9 @@ export class BattleScene {
   private bases: THREE.Group[] = []
   /** 기지마다 변신 모습, 화면에 그린 자리, 변신 정도 0–1, 나아가는 세기, 땅을 친 시각, 내릴 자리 표시 */
   private flights: { motion: BaseMotion; at: THREE.Vector2; k: number; push: number; slam: number; pad: THREE.Mesh }[] = []
+  /** 기지에서 떨어져 구르는 장갑판 */
+  private plates: { o: THREE.Object3D; v: THREE.Vector3; spin: THREE.Vector3; born: number; lift: number }[] = []
+  private lookAt = 0
   private baseHitAt: number[]
   private readonly side: Side
   /** 지휘관마다의 색 번호(PAINTS) */
@@ -160,6 +163,12 @@ export class BattleScene {
     const mark = new THREE.Mesh(markGeo, markMat); mark.name = 'model'; mark.visible = false
     unit.root.add(ring, mark); this.scene.add(unit.root)
     this.views.set(u.id, { unit, ring, dustAt: 0, mark, beam: null, drum: null })
+    // 막 만든 유닛은 기지 문에서 나온다. 보이지 않는 적 기지의 문은 움직이지 않는다.
+    const home = this.w.map.bases[u.owner], base = this.flights[u.owner], p = this.w.players[u.owner]
+    if (this.w.time > 0 && u.hive === null && !u.tail && base && !p.out && !p.flight && gap2(u.pos, home) < 9 && (u.side === this.side || this.see(u.pos))) {
+      const via = base.motion.launch(this.clock)
+      if (!this.still) unit.leave(via.map(v => ({ x: v.x, y: v.z })), this.clock)
+    }
   }
 
   private see(p: Vec): boolean { return this.all || isVisible(this.w, this.side, p) }
@@ -300,7 +309,9 @@ export class BattleScene {
     v?.unit.fire(aim, this.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
     const from = e.side === this.side || this.seeUnit(e.by, e.from), shown = e.aims.map(a => from || e.side !== this.side || this.seeUnit(a.target, a.to))
     if (!shown.includes(true)) return
-    const points = v ? v.unit.muzzles() : [new THREE.Vector3(e.from.x + Math.sin(aim) * 1.2, 2.2, e.from.y + Math.cos(aim) * 1.2)]
+    const who = e.weapon === 'base' ? this.w.map.bases.findIndex(b => b.x === e.from.x && b.y === e.from.y) : -1
+    const guns = this.flights[who]?.motion.fire(new THREE.Vector3(e.to.x, 0, e.to.y), this.clock) ?? []
+    const points = v ? v.unit.muzzles() : guns.length ? guns : [new THREE.Vector3(e.from.x + Math.sin(aim) * 1.2, 2.2, e.from.y + Math.cos(aim) * 1.2)]
     if (from) {
       if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => this.fx.muzzle([points[i % points.length]], toward(a.to), e.weapon))
       else this.fx.muzzle(points, aim, e.weapon)
@@ -356,20 +367,55 @@ export class BattleScene {
       if (before > TOUCH && v.k <= TOUCH) v.slam = this.clock
     }
     const hit = this.clock - v.slam
-    v.motion.pose(v.k, this.still ? 0 : this.clock, { push: v.push, landing: f?.phase === 'land', jolt: hit < 1 ? Math.exp(-hit * 7) * Math.cos(hit * 16) : 0 })
+    v.motion.pose(v.k, this.still ? 0 : this.clock, { dt, clock: this.clock, push: v.push, landing: f?.phase === 'land', jolt: hit < 1 ? Math.exp(-hit * 7) * Math.cos(hit * 16) : 0 })
     v.pad.visible = !!f && f.phase !== 'land' && (p.side === this.side || this.all)
     if (f) v.pad.position.set(f.to.x, 0.12, f.to.y)
   }
   private animateBases(dt: number): void {
     const smoking = this.clock > this.smokeAt
     if (smoking) this.smokeAt = this.clock + 0.16
+    // 포탑은 사거리에 들어오려는 가장 가까운 적을 미리 겨눈다
+    if (this.clock > this.lookAt) {
+      this.lookAt = this.clock + 0.15
+      this.flights.forEach((v, i) => {
+        const p = this.w.players[i], b = this.w.map.bases[i]
+        let best: Unit | null = null, bd = p.out || p.flight ? 0 : BASE_RANGE + BASE_RADIUS + 3
+        for (const u of this.w.units) if (u.side !== p.side && gap2(u.pos, b) < bd && isVisible(this.w, p.side, u.pos) && (u.side === this.side || this.see(u.pos))) { best = u; bd = gap2(u.pos, b) }
+        v.motion.aim(best && new THREE.Vector3(best.pos.x, 0, best.pos.y))
+      })
+    }
     this.bases.forEach((g, i) => {
+      this.shed(i)
       this.flyBase(i, dt)
       const p = { x: this.flights[i].at.x, y: this.flights[i].at.y }, since = this.clock - this.baseHitAt[i], k = since < 0.18 ? (1 - since / 0.18) * 0.05 : 0
       g.position.set(p.x + Math.sin(this.clock * 90) * k, g.position.y, p.y + Math.cos(this.clock * 77) * k)
       if (smoking && this.w.players[i].baseHp < this.fullHp[i] / 2 && (this.w.players[i].side === this.side || this.see(p))) this.fx.smoulder(new THREE.Vector3(p.x + 0.5, 2.4 + this.baseLift(i), p.y - 0.4))
     })
     for (const f of this.fallen) this.collapse(f)
+    this.plates = this.plates.filter(p => {
+      const age = this.clock - p.born
+      if (age > 7) { this.scene.remove(p.o); return false }
+      if (age > 5.5) p.o.position.y -= dt * 0.5 // 땅에 묻히듯 사라진다
+      else if (p.o.position.y > p.lift || p.v.y > 0) {
+        p.v.y -= 14 * dt; p.o.position.addScaledVector(p.v, dt)
+        p.o.rotation.x += p.spin.x * dt; p.o.rotation.z += p.spin.z * dt
+        if (p.o.position.y <= p.lift) { p.o.position.y = p.lift; this.fx.dust(p.o.position.clone().setY(0.1)); p.v.set(p.v.x * 0.35, p.v.y < -3 ? -p.v.y * 0.25 : 0, p.v.z * 0.35); p.spin.multiplyScalar(0.3) }
+      }
+      return true
+    })
+  }
+  /** 체력에 맞춰 장갑판을 떨어뜨린다. */
+  private shed(i: number): void {
+    const v = this.flights[i], p = this.w.players[i], g = this.bases[i]
+    if (p.out) return
+    const off = v.motion.wreck(wreckLevel(p.baseHp / this.fullHp[i]))
+    if (this.still || !(p.side === this.side || this.see(this.w.map.bases[i]))) return
+    for (const o of off) {
+      const out = o.position.clone().sub(g.position).setY(0).normalize()
+      this.fx.explode(o.position, 0.3, PAINTS[this.paints[i]].main); this.shake(o.position, 0.35)
+      this.scene.add(o)
+      this.plates.push({ o, v: out.multiplyScalar(2.6).setY(3.4), spin: new THREE.Vector3(3.2, 0, -2.4), born: this.clock, lift: 0.22 })
+    }
   }
   /** 변신 k가 from에서 to로 가는 동안의 불꽃, 먼지, 흔들림 */
   baseEffects(who: number, m: BaseMotion, from: number, to: number, dt: number): void {
