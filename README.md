@@ -117,10 +117,12 @@ npm run dev
 - **버티기**: 점점 커지는 공격을 막습니다. 5번째마다 큰 유닛이 오고, 막아 낸 최고 횟수가 남습니다.
 - **특별 규칙**: 공중전만, 와트 2배, 좁은 시야, 8기까지, 스킬 없음 중 하나로 싸웁니다.
 - 난이도는 쉬움, 보통, 어려움, 악몽입니다. 어려움까지는 상대도 같은 조건이거나 불리하고, 악몽만 상대 와트가 30% 빨리 찹니다.
+- 컴퓨터는 어느 난이도에서나 자기 기지가 공격받으면 나가 있던 부대를 막을 만큼 불러들입니다. 보통부터는 크게 불리하면 부대째 물러나고, 어려움부터는 집중 공격, 두 갈래 공격, 빈 기지 습격, 거리 두기를 합니다. 늘 자기 눈에 보이는 적만 압니다.
 
 ## 고치기
 - 걸음과 공격 동작: `src/render/motion.ts` · 불꽃과 폭발: `src/render/effects.ts` · 소리 크기: `src/sound.ts`, 파일은 `public/sounds/`
 - 난이도와 규칙: `src/data/modes.ts` · 버티기 공격: `src/sim/survival.ts`
+- 컴퓨터의 판단: `src/sim/ai.ts` · 전력 비교와 집중 공격: `src/sim/tactics.ts` · 성격별 버릇: `src/data/enemies.ts`의 `habit`
 - 부품 수치: `src/data/parts.ts` · AI 덱과 성향: `src/data/enemies.ts` · 맵: `src/data/map.ts` · 지휘관 색: `src/render/paint.ts`
 - 전장, 기지, 조립실 받침의 모양: `src/render/scenery.ts`
 - 부품 모양: 직접 만든 GLB를 `src/models/`에 넣습니다. [만드는 법](src/models/README.md)

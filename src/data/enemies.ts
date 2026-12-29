@@ -1,6 +1,8 @@
 import type { Build } from '../sim/assembly.ts'
 
 export type EnemyId = 'swarm' | 'sniper' | 'air'
+/** 작전을 고르는 버릇. split과 raid는 고를 확률, nerve는 이보다 불리하면 물러나는 전력 비율 */
+export type Habit = { split: number; raid: number; nerve: number }
 export type Style = {
   /** 생산 비율. 이 덱 칸 번호들 가운데 무작위로 고른다. */
   cycle: number[]
@@ -8,6 +10,7 @@ export type Style = {
   wave: number
   /** 기지로 가기 전에 들르는 곳(진영 0 기준) */
   via?: { x: number; y: number }[]
+  habit?: Habit
 }
 /** 전투마다 다르게 하는 버릇. ground는 덱의 GROUND_SLOT에 넣어 넷에 하나꼴로 만드는 유닛 */
 export type Tweak = Partial<Style> & { ground?: Build }
@@ -34,7 +37,7 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       { leg: 'dragonfly', body: 'sentry', weapon: 'drill', support: 'saver' },
       null, null, null, null,
     ],
-    cycle: [0, 0, 1], wave: 4, via: [{ x: 24, y: 2.5 }, { x: 24, y: 29.5 }],
+    cycle: [0, 0, 1], wave: 4, habit: { split: 0.2, raid: 0.8, nerve: 0.4 }, via: [{ x: 24, y: 2.5 }, { x: 24, y: 29.5 }],
     big: { wave: 6 },
     hard: {
       deck: [
@@ -57,7 +60,7 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       { leg: 'hopper', body: 'watchtower', weapon: 'mortar', support: 'saver' },
       null, null, null,
     ],
-    cycle: [0, 1, 2], wave: 4,
+    cycle: [0, 1, 2], wave: 4, habit: { split: 0.1, raid: 0.2, nerve: 0.35 },
     big: { cycle: [0, 0, 1, 2] },
     hard: {
       deck: [
@@ -79,7 +82,7 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       { leg: 'hopper', body: 'sentry', weapon: 'drill', support: 'saver' },
       null, null, null, null,
     ],
-    cycle: [1, 0, 1], wave: 5,
+    cycle: [1, 0, 1], wave: 5, habit: { split: 0.6, raid: 0.2, nerve: 0.45 },
     hard: {
       deck: [
         { leg: 'hopper', body: 'sentry', weapon: 'rapid', support: 'saver' },
