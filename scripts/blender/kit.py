@@ -12,18 +12,26 @@ OUT = Path(__file__).resolve().parents[2] / 'src/models'
 MATS = {
     'team': (0xd0d0d0, 1, .5, 0), 'team_glow': (0xffffff, 0, 1, 0xffffff), 'armor': (0x56616c, 1, .5, 0), 'dark': (0x2b323a, 1, .5, 0),
     'frame': (0x15191d, 1, .5, 0), 'steel': (0x7b8791, 1, .5, 0), 'shell': (0xe4e7ea, 1, .5, 0), 'gold': (0xe2ab3c, 1, .5, 0),
+    'paint': (0xffffff, 1, .5, 0), 'trim': (0xffffff, 1, .5, 0), 'spark': (0xffffff, 0, 1, 0xffffff),  # 무기마다 다른 고유색(COLORS)
     'visor': (0x9ff4ff, 0, 1, 0x35c8e0), 'amber': (0xffb066, 0, 1, 0xd9641e), 'lime': (0xc8ffd8, 0, 1, 0x35b868),
 }
 NAMES = list(MATS)
+# 성질이 같은 무기는 같은 색을 쓴다: (칠, 포인트, 빛 바탕, 빛)
+FAMILY = {
+    'strike': (0xf5a300, 0x17191c, 0xffc040, 0xff9000), 'shadow': (0x5714c4, 0xa64dff, 0xe09cff, 0xa828ff), 'fire': (0xf03c00, 0x741400, 0xffa030, 0xff5000),
+    'frost': (0x00b39c, 0x044f4a, 0x80fff0, 0x00d8c0), 'gunner': (0xc8801c, 0x435a10, 0xffd860, 0xe09a00), 'hunter': (0x74cc00, 0x1d4f0c, 0xd0ff60, 0x80e800),
+}
+COLORS = {}
+SWAP = {}
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 linear = lambda c: c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
 rgb = lambda h: [linear((h >> s & 255) / 255) for s in (16, 8, 0)]
 
 EDGE = .035  # 이보다 짧은 모서리는 깎지 않는다
 
-def materials():
-    out = []
-    for name, (color, metal, rough, glow) in MATS.items():
+def materials(id=''):
+    out = []; c = FAMILY.get(COLORS.get(id)); own = {'paint': (c[0], 1, .5, 0), 'trim': (c[1], 1, .5, 0), 'spark': (c[2], 0, 1, c[3])} if c else {}
+    for name, (color, metal, rough, glow) in {**MATS, **own}.items():
         m = bpy.data.materials.new(name); m.use_nodes = True
         b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
         b.inputs['Base Color'].default_value = (*rgb(color), 1); b.inputs['Metallic'].default_value = metal; b.inputs['Roughness'].default_value = rough
@@ -52,7 +60,7 @@ class Part:
         bmesh.ops.dissolve_limit(bm, angle_limit=.02, verts=bm.verts, edges=bm.edges)
         if bevel > .003:  # 더 얇은 깎임은 게임에서 보이지 않는다
             bmesh.ops.bevel(bm, geom=[e for e in bm.edges if e.is_manifold and e.calc_face_angle(0) > .45 and e.calc_length() > EDGE], offset=bevel, segments=1, profile=.6, affect='EDGES', clamp_overlap=True)
-        idx = NAMES.index(mat)
+        idx = NAMES.index(SWAP.get(self.id, {}).get(mat, mat))
         for f in bm.faces: f.material_index = idx; f.smooth = True
         if panel:  # 넓은 면에 패널 선을 판다
             for f in [f for f in bm.faces if f.calc_area() > panel]:
@@ -73,7 +81,7 @@ class Part:
     def _add(self, bm, piece):
         if piece not in self.pieces: self.pieces[piece] = bmesh.new(); self.pivot[piece] = Vector()
         bm.normal_update(); planes = [(f.normal.copy(), f.normal.dot(f.verts[0].co)) for f in bm.faces]; vs = [v.co.copy() for v in bm.verts]
-        if all(n.dot(v) < d + 1e-4 for n, d in planes for v in vs): self.solids.append((piece, planes))
+        if all(e.is_manifold for e in bm.edges) and all(n.dot(v) < d + 1e-4 for n, d in planes for v in vs): self.solids.append((piece, planes))
         me = bpy.data.meshes.new('t'); bm.to_mesh(me); self.pieces[piece].from_mesh(me); bpy.data.meshes.remove(me); bm.free()
     def hull(self, pts, mat, s=0, bevel=.004, panel=0):
         """점을 감싼 각진 덩어리. s=0이면 좌우 대칭, 아니면 그쪽에만"""
