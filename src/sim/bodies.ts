@@ -1,10 +1,10 @@
 import { perch } from './wings.ts'
 import { TRAITS } from '../data/parts.ts'
-import type { Hit } from './combat.ts'
+import type { Hit, Target } from './combat.ts'
 import { free, settle } from './legs.ts'
 import { clampToMap } from './path.ts'
 import { veiled } from './vision.ts'
-import { BASE_RADIUS, spawnUnit, TICK, wattMax, type Side, type SimEvent, type Unit, type Vec, type World } from './world.ts'
+import { BASE_RADIUS, foeBases, spawnUnit, TICK, wattMax, type Side, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type BodyAct = Extract<SimEvent, { t: 'body' }>['act']
 const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -153,6 +153,30 @@ export function muster(w: World): void {
   const drums = w.units.filter(u => u.body === 'drummer' && u.hp > 0), beat = Math.floor(w.time / TRAITS.drumBeat + 1e-6) > Math.floor((w.time - TICK) / TRAITS.drumBeat + 1e-6)
   for (const u of w.units) u.drummed = drums.some(d => d !== u && d.side === u.side && gap(d.pos, u.pos) <= TRAITS.drumReach + 1e-9)
   if (beat) for (const d of drums) if (w.units.some(u => u !== d && u.side === d.side && w.time - u.firedAt < 1.5 && gap(d.pos, u.pos) <= TRAITS.drumReach)) tell(w, d, 'drum')
+}
+
+// ── 너구리, 황소, 깡통 ──────────────────────────────
+
+/** 공격하러 가는 너구리는 보이는 적이 가까우면 빨라진다. */
+export function rouse(w: World, seen: Target[][]): void {
+  for (const u of w.units) u.eager = u.body === 'raccoon' && (u.order.t === 'attack' || u.order.t === 'attackMove') && seen[u.side].some(t => t.unit && gap(t.pos, u.pos) <= TRAITS.eagerNear)
+}
+/** u가 다른 적보다 먼저 노려야 하는 황소인지 */
+export const taunts = (u: Unit, t: Unit | null): boolean => t?.body === 'bull' && gap(u.pos, t.pos) <= TRAITS.tauntReach
+/** 눈길을 끄는 동안 박자마다 알린다. */
+export function taunt(w: World): void {
+  if (Math.floor(w.time / TRAITS.tauntBeat + 1e-6) === Math.floor((w.time - TICK) / TRAITS.tauntBeat + 1e-6)) return
+  for (const b of w.units) if (b.body === 'bull' && w.units.some(u => u.side !== b.side && taunts(u, b))) tell(w, b, 'taunt')
+}
+/** 적 가까이에서 부서진 깡통은 유닛 값의 일부를 돌려준다. */
+export function eject(w: World, dead: Unit): void {
+  const p = w.players[dead.owner]
+  if (dead.body !== 'can' || p.out) return
+  const near = w.units.some(u => u.side !== dead.side && !u.tail && gap(u.pos, dead.pos) <= TRAITS.ejectNear + 1e-9) || foeBases(w, dead.side).some(i => gap(w.map.bases[i], dead.pos) <= TRAITS.ejectNear + BASE_RADIUS)
+  const amount = Math.min(TRAITS.ejectMost, dead.stats.watt * TRAITS.eject, wattMax(w, dead.owner) - p.watt)
+  if (!near || amount < 0.5) return
+  p.watt += amount
+  w.events.push({ t: 'scrap', id: dead.id, who: dead.owner, side: dead.side, pos: { ...dead.pos }, from: { ...dead.pos }, amount })
 }
 
 // ── 도깨비 ──────────────────────────────────────────

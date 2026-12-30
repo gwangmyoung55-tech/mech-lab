@@ -49,8 +49,9 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
         { leg: 'dragonfly', body: 'herald', weapon: 'flak', support: 'saver' },
         { leg: 'dragonfly', body: 'herald', weapon: 'leech', support: 'saver' },
         { leg: 'beetle', body: 'porter', weapon: 'beam', support: 'plate' },
+        { leg: 'hopper', body: 'raccoon', weapon: 'scythe', support: 'saver' },
       ],
-      cycle: [0, 0, 1, 2, 4, 5],
+      cycle: [0, 0, 1, 2, 4, 5, 6],
     },
   },
   sniper: {
@@ -72,8 +73,9 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
         { leg: 'hopper', body: 'herald', weapon: 'flak', support: 'saver' },
         { leg: 'track', body: 'shield', weapon: 'rapid', support: 'saver' },
         { leg: 'biped', body: 'watchtower', weapon: 'siege', support: 'saver' },
+        { leg: 'hopper', body: 'can', weapon: 'popgun', support: 'saver' },
       ],
-      cycle: [0, 1, 2, 0, 1, 2, 0, 1, 2, 5],
+      cycle: [0, 1, 2, 0, 1, 2, 0, 1, 2, 5, 6],
     },
   },
   swarm: {
@@ -93,8 +95,9 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
         { leg: 'hopper', body: 'watchtower', weapon: 'mortar', support: 'saver' },
         { leg: 'dragonfly', body: 'herald', weapon: 'leech', support: 'saver' },
         { leg: 'hopper', body: 'sentry', weapon: 'flame', support: 'saver' },
+        { leg: 'hopper', body: 'can', weapon: 'saw', support: 'saver' },
       ],
-      cycle: [1, 0, 1, 5],
+      cycle: [1, 0, 1, 5, 6],
     },
   },
 }

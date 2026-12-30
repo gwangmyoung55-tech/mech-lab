@@ -207,6 +207,7 @@ export class BattleScene {
       }
       if (e.bounced && !steady(e.weapon)) this.fx.bounce(at, aim)
       else if (!explodes(e.weapon)) this.fx.impact(at, aim, e.weapon) // 포탄은 터지는 효과가 따로 있다
+      if (e.assist) this.fx.pulse(at, 1, 0xffc65c, 0.35)
     } else if (e.t === 'death') {
       if (e.side !== this.side && !this.seeUnit(e.id, e.pos)) return
       const at = new THREE.Vector3(e.pos.x, e.air ? AIR_Y : 0.5, e.pos.y), boss = (this.views.get(e.id)?.unit.size ?? 1) > 1
@@ -218,6 +219,10 @@ export class BattleScene {
       const unit = this.views.get(e.id)?.unit
       unit?.fire(unit.heading, this.clock)
       if (e.side === this.side || this.seeUnit(e.id, e.pos)) this.fx.pulse(new THREE.Vector3(e.pos.x, 0.15, e.pos.y), e.radius, 0x9fefff, 0.6)
+    }
+    else if (e.t === 'parry') {
+      if (e.side !== this.side && !this.seeUnit(e.id, e.pos) && !this.see(e.at)) return
+      this.fx.parry(this.bodyOf(e.id, e.pos, !!this.views.get(e.id)?.unit.air).setY(1.2), e.shell, e.gone, new THREE.Vector3(e.at.x, 1.2, e.at.y))
     }
     else if (e.t === 'leg') this.showLeg(e)
     else if (e.t === 'body') this.showBody(e)
@@ -263,6 +268,8 @@ export class BattleScene {
     else if (e.act === 'reveal') { this.fx.pulse(at, 1.2, 0xb79cff, 0.5); this.fx.shimmer(this.bodyOf(e.id, e.pos, !!unit?.air)) }
     else if (e.act === 'launch' || e.act === 'fold') this.fx.steam(new THREE.Vector3(e.pos.x, AIR_Y, e.pos.y))
     else if (e.act === 'drum') this.fx.pulse(at, TRAITS.drumReach, 0xffc65c, 0.7, true)
+    else if (e.act === 'aim') { if (e.side === this.side) this.fx.pulse(at, 0.8, 0x8fe6ff, 0.45, true) }
+    else if (e.act === 'taunt') this.fx.pulse(at, TRAITS.tauntReach, 0xff7a4a, 0.7, true)
     else if (e.act === 'mark') this.fx.pulse(at, 1.1, 0xffc62e, 0.6)
     else { this.fx.explode(at.setY(0.4), 0.15, this.tint(e.id, e.side)); this.fx.puff(at.clone().setY(0.1), 10) }
   }
@@ -292,6 +299,7 @@ export class BattleScene {
     else if (e.act === 'ram') { this.fx.slam(at.setY(0.6), unit?.heading ?? 0); this.shake(at, 0.4) }
     else if (e.act === 'bomb') this.fx.shell(this.bodyOf(e.id, e.pos, true).setY(AIR_Y - 0.2), () => new THREE.Vector3(e.pos.x, 0.1, e.pos.y), 'moth', TRAITS.bombFall, TRAITS.bombRadius)
     else if (e.act === 'boom') return // 폭탄이 땅에 닿을 때 이미 그렸다
+    else if (e.act === 'slam') { this.fx.slam(at.setY(0.6), unit?.heading ?? 0); this.shake(at, 0.3) }
     else if (e.act === 'web') this.fx.pulse(at, TRAITS.webReach, e.side === this.side ? 0x8fd0ff : 0xff8f70, 0.35, true)
     else this.fx.puff(at, e.act === 'land' ? 12 : e.act === 'dig' ? 14 : 7)
   }
@@ -336,6 +344,10 @@ export class BattleScene {
   /** 탄은 규칙이 정한 표적을 따라간다. 표적을 잃으면 마지막으로 본 자리에 떨어진다. */
   private showShell(e: Extract<SimEvent, { t: 'shot' }>, a: Aim, from: THREE.Vector3, end: THREE.Vector3, side: number): void {
     const shell = this.w.shells.find(s => s.id === a.shell)
+    if (e.weapon === 'fist') { // 규칙이 옮기는 주먹을 그대로 따라간다. 안개 속으로 들어가면 보이지 않는다
+      if (shell) this.fx.fist(from, () => (this.w.shells.includes(shell) && (e.side === this.side || this.see(shell.pos)) ? new THREE.Vector3(shell.pos.x, from.y, shell.pos.y) : null))
+      return
+    }
     if (shell?.fixed) end.set(a.to.x, a.target < 0 ? 1 : 0.15, a.to.y)
     const target = () => {
       if (shell?.fixed) return end
@@ -343,7 +355,7 @@ export class BattleScene {
       if (id < 0 || this.views.has(id)) end.copy(this.bodyOf(id, a.to, a.air))
       return end
     }
-    this.fx.shell(from, target, e.weapon, a.flight, e.splash, at => { this.onBlast(e.weapon, { x: at.x, y: at.z }); if (e.weapon === 'mortar') this.shake(at, 0.35); else if (e.weapon === 'siege') this.shake(at, 0.8) }, side)
+    this.fx.shell(from, target, e.weapon, a.flight, e.splash, at => { this.onBlast(e.weapon, { x: at.x, y: at.z }); if (e.weapon === 'mortar') this.shake(at, 0.35); else if (e.weapon === 'siege') this.shake(at, 0.8) }, side, a.shell)
   }
 
   /** 기지의 떨림과 연기, 무너지는 연출 */

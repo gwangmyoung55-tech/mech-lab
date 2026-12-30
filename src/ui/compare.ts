@@ -46,6 +46,10 @@ export function bodyNote(body: string, s: UnitStats): string {
   if (body === 'drummer') return `${TRAITS.drumReach}칸 안의 아군이 ${Math.round(TRAITS.drum * 100)}% 빨리 쏴요. 자신은 그대로고, 북잡이가 여럿이어도 한 번만 세요.`
   if (body === 'goblin') return `적이나 적 기지가 ${TRAITS.veilReach}칸 안에 없으면 보이지 않아요. 쏘거나 맞으면 ${TRAITS.veilShown}초 동안 드러나요. 숨어 있어도 범위 피해는 맞아요.`
   if (body === 'junker') return `${TRAITS.scrapReach}칸 안에서 부서진 적 값의 ${Math.round(TRAITS.scrap * 100)}%를 와트로 얻어요. 적 하나에 최대 ${TRAITS.scrapMost}이고, 여럿이어도 한 번만 주워요.`
+  if (body === 'marksman') return `${TRAITS.aimAfter}초 동안 멈춰 있으면 사거리가 ${n(s.range + TRAITS.aimRange)}칸으로 늘고, 움직이면 돌아와요. 박힌 꽃게와는 긴 쪽만 들어요.`
+  if (body === 'raccoon') return `공격하러 갈 때 ${TRAITS.eagerNear}칸 안에 보이는 적이 있으면 속도가 ${n(s.speed)}에서 ${n(s.speed * (1 + TRAITS.eager))}로 올라요. 물러날 때는 그대로예요.`
+  if (body === 'can') return `적이나 적 기지와 ${TRAITS.ejectNear}칸 안에서 부서지면 ${Math.round(Math.min(TRAITS.ejectMost, s.watt * TRAITS.eject))}와트를 돌려받아요. 멀리서 부서지면 받지 못해요.`
+  if (body === 'bull') return `${TRAITS.tauntReach}칸 안의 적이 황소를 먼저 노려요. 상대가 다른 유닛을 직접 찍으면 끌리지 않아요. 드론과 기지도 끌리지 않아요.`
   if (body === 'hive') return `드론 둘이 ${TRAITS.droneReach}칸 안을 돌며 지상과 공중을 쏴요. 격추돼도 ${TRAITS.droneBuild}초 뒤 다시 나와요. 유닛 수에는 안 들어요.`
   return ''
 }

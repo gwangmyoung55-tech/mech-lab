@@ -1,21 +1,22 @@
 import { ENEMIES, type EnemyId } from '../data/enemies.ts'
 import { assemble, type Build } from './assembly.ts'
-import { spawnBuild, WATT_MAX, type Command, type Vec, type World } from './world.ts'
+import { spawnBuild, wattMax, type Command, type Vec, type World } from './world.ts'
 
 const FIRST = 25, EVERY = 50, REST = 12, BONUS = 100, FOE_CAP = 30
 /** 나오는 곳을 바꿔 한자리만 막고 설 수 없게 한다. */
 const GATES: { name: string; at: Vec }[] = [{ name: '북쪽', at: { x: 45, y: 4 } }, { name: '동쪽', at: { x: 40, y: 16 } }, { name: '남쪽', at: { x: 45, y: 28 } }]
 const BOSSES: Build[] = [
   { leg: 'crab', body: 'granary', weapon: 'mortar', support: 'amp' }, // 처음 만나는 큰 유닛은 시작 부품으로도 뚫려야 한다.
+  { leg: 'track', body: 'bull', weapon: 'wave', support: 'saver' },
   { leg: 'beetle', body: 'porter', weapon: 'twin', support: 'amp' },
   { leg: 'track', body: 'shield', weapon: 'drill', support: 'plate' },
   { leg: 'crab', body: 'granary', weapon: 'siege', support: 'saver' },
 ]
 /** 뒤쪽 공격에만 섞여 나오는 유닛 */
 const LATE: Record<EnemyId, Build[]> = {
-  swarm: [{ leg: 'biped', body: 'sentry', weapon: 'shotgun', support: 'saver' }, { leg: 'biped', body: 'sentry', weapon: 'hammer', support: 'saver' }],
+  swarm: [{ leg: 'biped', body: 'sentry', weapon: 'fist', support: 'saver' }, { leg: 'hopper', body: 'marksman', weapon: 'harpoon', support: 'saver' }, { leg: 'biped', body: 'sentry', weapon: 'shotgun', support: 'saver' }, { leg: 'biped', body: 'sentry', weapon: 'hammer', support: 'saver' }],
   air: [{ leg: 'dragonfly', body: 'herald', weapon: 'jammer', support: 'saver' }],
-  sniper: [{ leg: 'hopper', body: 'watchtower', weapon: 'burst', support: 'saver' }, { leg: 'track', body: 'shield', weapon: 'lance', support: 'saver' }, { leg: 'biped', body: 'watchtower', weapon: 'frost', support: 'saver' }, { leg: 'biped', body: 'porter', weapon: 'rockets', support: 'saver' }, { leg: 'biped', body: 'watchtower', weapon: 'aegis', support: 'saver' }],
+  sniper: [{ leg: 'hopper', body: 'herald', weapon: 'tracker', support: 'saver' }, { leg: 'hopper', body: 'watchtower', weapon: 'burst', support: 'saver' }, { leg: 'track', body: 'shield', weapon: 'lance', support: 'saver' }, { leg: 'biped', body: 'watchtower', weapon: 'frost', support: 'saver' }, { leg: 'biped', body: 'porter', weapon: 'rockets', support: 'saver' }, { leg: 'biped', body: 'watchtower', weapon: 'aegis', support: 'saver' }],
 }
 const IDS: EnemyId[] = ['swarm', 'air', 'sniper']
 const kinds = IDS.map(id => {
@@ -71,7 +72,7 @@ export function createSurvival(w: World, scale: number): (w: World) => Command[]
     const oldest = foes.reduce((n, u) => Math.min(n, waveOf.get(u.id) ?? n), s.wave + 1)
     if (oldest - 1 > s.cleared) {
       const me = w.players[0]
-      me.watt = Math.min(WATT_MAX, me.watt + BONUS * (oldest - 1 - s.cleared))
+      me.watt = Math.min(wattMax(w, 0), me.watt + BONUS * (oldest - 1 - s.cleared))
       s.cleared = oldest - 1
       if (s.cleared === s.wave) s.nextAt = Math.min(s.nextAt, w.time + REST)
     }
