@@ -90,7 +90,7 @@ function material(c: Chunk, sideColor: number): THREE.Material {
       emissive, emissiveMap: s.emissiveMap ?? null, emissiveIntensity: s.emissiveIntensity ?? 1,
     }
     // 반사할 풍경이 없으니 금속은 햇빛의 반짝임만 흉내 낸다
-    m = metal ? new THREE.MeshPhongMaterial({ ...look, specular: new THREE.Color().setScalar(shine * 0.45), shininess: 8 + shine * 60 }) : new THREE.MeshLambertMaterial(look)
+    m = metal ? new THREE.MeshPhongMaterial({ ...look, specular: new THREE.Color().setScalar(shine * 0.3), shininess: 8 + shine * 60 }) : new THREE.MeshLambertMaterial(look)
     m.userData.glows = emissive > 0
     materials.set(key, m)
   }

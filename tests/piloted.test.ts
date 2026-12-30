@@ -9,6 +9,7 @@ const SAMPLES = [
   ['sentry', 'rapid'], ['shield', 'shotgun'], ['brawler', 'hammer'], ['turtle', 'flame'], ['urchin', 'lance'], ['sentry', 'drill'],
   ['porter', 'twin'], ['herald', 'jammer'], ['candle', 'beam'], ['drummer', 'rockets'], ['goblin', 'leech'], ['porter', 'flak'],
   ['watchtower', 'sniper'], ['granary', 'siege'], ['jar', 'frost'], ['junker', 'mortar'], ['hive', 'burst'],
+  ['sentry', 'harpoon'], ['brawler', 'fist'], ['raccoon', 'tracker'], ['can', 'popgun'], ['bull', 'wave'],
 ]
 const url = (id: string) => `data:model/gltf-binary;base64,${readFileSync(new URL(`../src/models/${id}.glb`, import.meta.url)).toString('base64')}`
 

@@ -91,6 +91,7 @@ const flows = {
       await page.waitForTimeout(3000)
       if (await sim(page, 'w => w.winner !== null').catch(() => true)) break
       await page.keyboard.press('Digit2'); await page.keyboard.press('Space'); await page.mouse.click(base.x, base.y + 20, { button: 'right' })
+      await sim(page, 'w => { for (const u of w.units) if (u.side === 0) u.hp = 1e5 }').catch(() => {}) // 이기고 난 뒤를 보는 검사라, 어려운 상대에게 한 기씩 잃어 끝나지 않는 일을 막는다
     }
     await page.waitForSelector('.result', { timeout: 10000 })
     await page.screenshot({ path: 'shots/result.png' })

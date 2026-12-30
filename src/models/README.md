@@ -3,12 +3,12 @@
 이 폴더에 `부품id.glb`를 넣으면 그 부품만 직접 만든 모델로 바뀝니다. 파일을 지우면 원래 모양으로 돌아갑니다.
 파일이 깨졌거나 이름이 틀리면 기본 모양으로 보이고, 브라우저 콘솔(F12)에 이유가 나옵니다.
 
-부품 68개는 모두 블렌더로 만들었습니다. 만드는 코드는 `scripts/blender/`에 있습니다(사람형 11종은 아래, 나머지는 `arm` 팔형, `shoulder` 어깨형, `tower` 탑형, `legs` 다리, `support` 보조, `base` 기지, `kit` 도구).
+부품 68개는 모두 블렌더로 만들었습니다. 만드는 코드는 `scripts/blender/`에 있습니다(명사수 `marksman`은 아래, 나머지는 `arm` 팔형, `shoulder` 어깨형, `tower` 탑형, `weapons` 사람형 묶음의 무기와 몸통, `legs` 다리, `support` 보조, `base` 기지, `kit` 도구).
 `pip install bpy` 뒤 `npm run models -- mortar`(적은 부품만) 또는 `npm run models`(전부)로 다시 만듭니다. 직접 고친 파일을 덮어쓰니 주의하세요.
 
-## Blender로 만든 사람형 부품
+## Blender 원본이 있는 부품
 
-사람형 부품 11종(`marksman`, `raccoon`, `can`, `bull`, `harpoon`, `scythe`, `popgun`, `saw`, `fist`, `tracker`, `wave`)의 원본은 `blender/부품id.blend`입니다. Blender로 열어 고치고 저장한 뒤 게임 모델로 내보냅니다(`pip install bpy==5.3.1`이 필요합니다).
+명사수(`marksman`)의 원본은 `blender/marksman.blend`입니다. Blender로 열어 고치고 저장한 뒤 게임 모델로 내보냅니다(`pip install bpy==5.3.1`이 필요합니다).
 
 - `python scripts/blender/humanoid/build.py --export marksman`: 고친 `.blend`를 그대로 내보냅니다.
 - `python scripts/blender/humanoid/build.py marksman`: `scripts/blender/humanoid/parts.py`대로 처음부터 다시 만듭니다. 직접 고친 `.blend`를 덮어쓰니 주의하세요.
@@ -91,6 +91,20 @@ Blender 단위는 그대로, Blockbench에서는 **16을 곱한 값**으로 만�
 텍스처나 재질 색이 있으면 진영색에 곱해지므로 어둡게 칠하면 진영색도 어두워집니다. 보통은 흰색이나 밝은 회색으로 칠해 두세요.
 
 재질에 발광(Emission)을 넣고 이름을 `team_glow`처럼 지으면 그 부분이 진영색으로 빛납니다.
+
+## 무기의 고유색
+
+무기는 성격이 같은 것끼리 같은 고유색을 씁니다. 편을 알아볼 수 있게 장갑 일부는 꼭 `team`으로 남깁니다.
+색은 `scripts/blender/kit.py`의 `FAMILY`(칠 `paint`, 포인트 `trim`, 빛 `spark`)에, 무기마다의 묶음은 `scripts/blender/weapons.py`의 `COLORS`에 있습니다. 색만 바꾸려면 `FAMILY`를 고치고 다시 만들면 됩니다.
+
+| 묶음 | 색 | 무기 |
+|---|---|---|
+| `strike` | 노랑과 검정 | 주먹, 드릴, 망치, 회전톱 |
+| `shadow` | 보라 | 그림자낫, 흡수포, 교란포 |
+| `fire` | 주황 | 화염방사기, 로켓다발, 박격포, 공성포 |
+| `frost` | 청록 | 냉각포, 파동포, 광선포, 방벽탑 |
+| `gunner` | 황토색과 국방색 | 속사포, 산탄포, 쌍발포, 딱총포, 파편포 |
+| `hunter` | 초록 | 저격포, 추적포, 대공미사일, 철갑포, 작살포 |
 
 ## 움직이는 다리와 금속
 
