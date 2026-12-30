@@ -1,6 +1,6 @@
 // 여럿이 싸우는 전투의 밸런스를 AI끼리 싸우게 해 점검한다. 사용: npm run balance:big [-- 묶음 이름…] [--map=pit|front|factory] [--n=판 수 배율]
 // mirror: 똑같은 두 팀 / team: 섞은 팀에서 성격별 승률 / same: 모두 같은 성격의 각개전투에서 자리별 1등 / ffa: 섞은 각개전투
-// levels: 시작 덱이 난이도별로 이기는 비율 / idle: 내가 아무것도 안 하는 팀전 / camp: 기지에서 나가지 않는 각개전투
+// levels: 시작 덱이 실제 게임처럼 성격을 새로 뽑은 상대를 난이도별로 이기는 비율 / idle: 내가 아무것도 안 하는 팀전 / camp: 기지에서 나가지 않는 각개전투
 import { availableParallelism } from 'node:os'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
 import { ENEMIES, type EnemyId, type Style } from '../src/data/enemies.ts'
@@ -8,7 +8,8 @@ import { MAPS, type MapId } from '../src/data/map.ts'
 import { DEFAULT_RULES, FIELDS, LEVEL_IDS, LEVELS, type Field, type LevelId } from '../src/data/modes.ts'
 import { createController } from '../src/sim/ai.ts'
 import type { Build } from '../src/sim/assembly.ts'
-import { bigArmy, createMatch } from '../src/sim/match.ts'
+import { createMatch } from '../src/sim/match.ts'
+import { bigArmy } from '../src/sim/persona.ts'
 import { createWorld, step, type Command, type World } from '../src/sim/world.ts'
 
 type Kind = 'mirror' | 'team' | 'same' | 'ffa' | 'levels' | 'idle' | 'camp'
@@ -24,7 +25,7 @@ function play(j: Job): Out {
   const f = FIELDS.find(x => x.mode === j.mode && x.map === j.map)!
   let w: World, think: (w: World) => Command[][]
   if (j.level) {
-    const me = STARTERS[j.deck ?? 0], m = createMatch({ mode: j.mode, level: j.level, enemy: 'air', rule: 'rich', map: f.map, seats: j.seats }, me.deck, j.seed), bot = j.kind === 'idle' ? () => [] : createController(me, 0)
+    const me = STARTERS[j.deck ?? 0], m = createMatch({ mode: j.mode, level: j.level, rule: 'rich', map: f.map }, me.deck, j.seed), bot = j.kind === 'idle' ? () => [] : createController(me, 0)
     w = m.w; think = w => [bot(w), ...m.others(w)]
   } else {
     w = createWorld(j.seats.map(id => bigArmy(f, id, false).deck), j.seed, { ...DEFAULT_RULES, unitCap: f.unitCap, baseHp: f.baseHp, ffa: j.mode === 'ffa', income: j.seats.map(() => 1) }, { map: MAPS[f.map], sides: f.sides })

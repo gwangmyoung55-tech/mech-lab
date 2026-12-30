@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { GameMap, MapId } from '../data/map.ts'
+import { attachModels, hasModel, modelPieces } from './models.ts'
 import { PAINTS } from './paint.ts'
 
 /** 전장과 조립실의 배경. 파랑과 빨강은 진영을 나타내므로 배경에는 쓰지 않는다. */
@@ -138,8 +139,31 @@ export function blocks(cells: [number, number][], map: GameMap): THREE.Group {
   return group
 }
 
-/** 진영의 기지. 가운데가 원점, 문은 +x를 본다. */
+/** 진영의 기지. 가운데가 원점, 문은 +x를 본다. 문짝·포탑·동력로는 이름 붙은 그룹이다. */
 export function baseModel(paint: number): THREE.Group {
+  if (!hasModel('base')) return plainBase(paint)
+  const group = new THREE.Group(), body = new THREE.Group(), color = PAINTS[paint].main
+  body.rotation.y = Math.PI / 2 // 모델은 앞(+z)을 본다
+  attachModels(body, [{ id: 'base', at: [0, 0, 0] }], color)
+  for (const [piece, axis] of modelPieces('base')) {
+    const o = new THREE.Group(); o.name = piece; o.position.copy(axis)
+    attachModels(o, [{ id: 'base', at: [0, 0, 0], piece }], color)
+    body.add(o)
+  }
+  body.traverse(o => { if (o instanceof THREE.Mesh) o.receiveShadow = o.castShadow })
+  group.add(body)
+  // 앞 몸체에 문·포탑·활주로가, 뒤 몸체에 탑이, 날개에 깃이 붙어 함께 움직인다
+  const part = (name: string) => body.getObjectByName(name)
+  const hang: [string, string[]][] = [['bow', ['ramp', 'jawA', 'jawB', 'doorA', 'doorB', 'turretA', 'turretB', 'jetAA', 'jetBA', 'skinC']], ['stern', ['tower', 'jetAB', 'jetBB', 'skinD']],
+    ['tower', ['radar']], ['heart', ['core']], ['wingA', ['skinA', 'bladeA1', 'bladeA2', 'bladeA3']], ['wingB', ['skinB', 'bladeB1', 'bladeB2', 'bladeB3']]]
+  for (const [to, names] of hang) for (const name of names) {
+    const c = part(name), p = part(to)
+    if (c && p) { c.position.sub(p.position); p.add(c) }
+  }
+  return group
+}
+/** 모델 파일을 못 읽었을 때의 기지 */
+function plainBase(paint: number): THREE.Group {
   const team = PAINTS[paint].main, solid: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = [], P = Math.PI
   const s = (g: THREE.BufferGeometry, c: number, at?: Vec3, rot?: Vec3) => solid.push(tinted(g, c, at, rot)), l = (g: THREE.BufferGeometry, at?: Vec3, rot?: Vec3, c: number = team) => light.push(tinted(g, c, at, rot))
   s(oct(1.95, 2.15, 0.3), FRAME, [0, 0.15, 0]); l(oct(1.965, 1.965, 0.04), [0, 0.31, 0]); s(oct(1.8, 1.92, 0.12), STEEL, [0, 0.36, 0])

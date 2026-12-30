@@ -1,4 +1,3 @@
-import { ENEMIES, type EnemyId } from './data/enemies.ts'
 import { FIELDS, fieldOf, keyOf, LEVEL_IDS, MODE_IDS, RULE_IDS, type FieldKey, type LevelId, type Match, type RuleId } from './data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from './data/parts.ts'
 import { PAY } from './shop.ts'
@@ -9,8 +8,8 @@ export type Save = {
   v: 1; owned: string[]; deck: (Build | null)[]
   /** 상점에서 쓰는 크레딧 */
   coins: number
-  /** 상대별로 이긴 난이도 */
-  stars: Record<EnemyId, LevelId[]>
+  /** 기지전에서 이긴 난이도 */
+  won: LevelId[]
   /** 버티기에서 막아 낸 최고 횟수 */
   best: Record<LevelId, number>
   /** 이겨 본 특별 규칙 */
@@ -20,12 +19,13 @@ export type Save = {
   /** 마지막에 고른 전투 */
   last: Match
 }
-const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[]
+/** 상대가 셋이던 때의 저장에 적힌 이름 */
+const OLD_FOES = ['air', 'sniper', 'swarm']
 const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
-  v: 1, owned: [...STARTING_PARTS], coins: 0, stars: { air: [], sniper: [], swarm: [] }, best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [], big: {},
-  last: { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' },
+  v: 1, owned: [...STARTING_PARTS], coins: 0, won: [], best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [], big: {},
+  last: { mode: 'siege', level: 'normal', rule: 'rich' },
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
     { leg: 'biped', body: 'porter', weapon: 'twin' },
@@ -50,10 +50,9 @@ const field = (x: unknown, key: string): unknown => (typeof x === 'object' && x 
 function cleanLast(x: unknown): Match {
   const base = defaultSave().last
   const one = <T extends string>(all: readonly T[], key: string, or: T): T => all.find(id => id === field(x, key)) ?? or
-  const m: Match = { mode: one(MODE_IDS, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), enemy: one(ENEMY_IDS, 'enemy', base.enemy), rule: one(RULE_IDS, 'rule', base.rule) }
-  const map = FIELDS.find(f => f.map === field(x, 'map'))?.map, seats = field(x, 'seats')
+  const m: Match = { mode: one(MODE_IDS, 'mode', 'siege'), level: one(LEVEL_IDS, 'level', base.level), rule: one(RULE_IDS, 'rule', base.rule) }
+  const map = FIELDS.find(f => f.map === field(x, 'map'))?.map
   if (map) m.map = map
-  if (Array.isArray(seats) && seats.every(s => ENEMY_IDS.includes(s))) m.seats = seats
   return m
 }
 
@@ -62,12 +61,8 @@ export function loadSave(s: Storage): Save {
     const x: unknown = JSON.parse(s.getItem(KEY) ?? 'null'), saved = field(x, 'owned'), deck = field(x, 'deck')
     if (field(x, 'v') !== 1 || !Array.isArray(saved) || !Array.isArray(deck)) return defaultSave()
     const owned = [...STARTING_PARTS, ...pick(UNLOCK_ORDER, saved)]
-    // 난이도가 없던 때의 저장에는 이긴 상대 이름만 있다. 보통으로 이긴 것으로 옮긴다.
-    const old = pick(ENEMY_IDS, field(x, 'beaten'))
-    const stars = Object.fromEntries(ENEMY_IDS.map(id => {
-      const won = pick(LEVEL_IDS, field(field(x, 'stars'), id))
-      return [id, old.includes(id) ? pick(LEVEL_IDS, [...won, 'normal']) : won]
-    })) as Save['stars']
+    // 상대가 셋이던 때의 별은 하나로 합친다. 난이도가 없던 때의 저장에는 이긴 상대 이름만 있어 보통으로 이긴 것으로 옮긴다.
+    const won = pick(LEVEL_IDS, [field(x, 'won'), ...OLD_FOES.map(id => field(field(x, 'stars'), id)), pick(OLD_FOES, field(x, 'beaten')).length ? ['normal'] : []].flat())
     const best = Object.fromEntries(LEVEL_IDS.map(id => {
       const n = field(field(x, 'best'), id)
       return [id, Number.isSafeInteger(n) && (n as number) > 0 ? n : 0]
@@ -75,7 +70,7 @@ export function loadSave(s: Storage): Save {
     const big: Save['big'] = {}
     for (const k of FIELDS.map(keyOf)) { const won = pick(LEVEL_IDS, field(field(x, 'big'), k)); if (won.length) big[k] = won }
     const coins = field(x, 'coins')
-    return { v: 1, owned, coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), stars, best, rules: pick(RULE_IDS, field(x, 'rules')), big, last: cleanLast(field(x, 'last')) }
+    return { v: 1, owned, coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), won, best, rules: pick(RULE_IDS, field(x, 'rules')), big, last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }
@@ -119,6 +114,6 @@ export function applyResult(x: Save, m: Match, w: Pick<World, 'winner'> & Partia
     const record = !x.rules.includes(m.rule)
     return done({ rules: pick(RULE_IDS, [...x.rules, m.rule]) }, pay, record ? PAY.first : 0, record)
   }
-  const won = x.stars[m.enemy], record = !won.includes(m.level)
-  return done({ stars: { ...x.stars, [m.enemy]: pick(LEVEL_IDS, [...won, m.level]) } }, pay, record ? PAY.first : 0, record)
+  const record = !x.won.includes(m.level)
+  return done({ won: pick(LEVEL_IDS, [...x.won, m.level]) }, pay, record ? PAY.first : 0, record)
 }

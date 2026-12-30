@@ -1,7 +1,10 @@
 import * as THREE from 'three'
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { MAP } from '../src/data/map.ts'
 import { BASE_RADIUS } from '../src/sim/world.ts'
+import { clearPartModels, loadPartModels } from '../src/render/models.ts'
+import { BaseMotion, cuesBetween, wreckLevel, FLY_HEIGHT } from '../src/render/baseMotion.ts'
 import { PAINTS } from '../src/render/paint.ts'
 import { baseModel, blocks, hangar } from '../src/render/scenery.ts'
 
@@ -47,4 +50,55 @@ test('격납고는 두 번에 그리고 바닥이 받침 밑면에 닿으며 카
     if (p.getZ(i) > 0 && Math.abs(p.getX(i)) < 5) floor = Math.max(floor, p.getY(i))
   }
   expect(blocked).toBe(0); expect(floor).toBeCloseTo(-0.12)
+})
+test('출격 요새 모델도 막힌 자리 안에 서고 움직일 조각이 나뉘어 있다', async () => {
+  const url = `data:model/gltf-binary;base64,${readFileSync(new URL('../src/models/base.glb', import.meta.url)).toString('base64')}`
+  expect(await loadPartModels({ './models/base.glb': url })).toEqual([])
+  try {
+    const b = baseModel(0), { min, max } = size(b)
+    expect(Math.max(-min.x, max.x, -min.z, max.z)).toBeLessThan(BASE_RADIUS + 0.4)
+    expect(min.y).toBeGreaterThanOrEqual(-0.01)
+    expect(max.x).toBeGreaterThan(-min.x) // 활주로가 문 쪽(+x)으로 나온다
+    for (const n of ['doorA', 'doorB', 'turretA', 'turretB', 'core', 'radar', 'tower', 'ramp', 'wingA', 'wingB', 'bladeA1', 'bladeB3', 'bow', 'stern', 'keel', 'heart', 'jawA', 'jawB', 'jetAA', 'jetBB']) expect(b.getObjectByName(n), n).toBeTruthy()
+    let n = 0
+    b.traverse(o => { if (o instanceof THREE.Mesh) n++ })
+    expect(n).toBeLessThanOrEqual(64) // 변신하는 조각 27개, 떨어지는 장갑판 넷, 속뼈대
+    // 날면 떠올라 날개가 펴지고, 내리면 막힌 자리 안으로 돌아온다
+    const m = new BaseMotion(b, 0xffffff), solid = () => { b.updateMatrixWorld(true); const s = new THREE.Box3(), v = new THREE.Box3(); b.traverse(o => { if (o instanceof THREE.Mesh && o.parent?.name !== 'fire') s.union(v.setFromObject(o, true)) }); return s }
+    m.pose(1, 0)
+    const up = solid()
+    expect(up.min.y).toBeGreaterThan(FLY_HEIGHT - 0.5)
+    expect(up.max.z - up.min.z).toBeGreaterThan(7) // 날개
+    expect(up.max.x - up.min.x).toBeGreaterThan(6) // 앞뒤로 늘어난 몸체
+    m.pose(0, 0)
+    let drawn = 0
+    b.traverseVisible(o => { if (o instanceof THREE.Mesh) drawn++ })
+    expect(drawn).toBeLessThanOrEqual(7) // 쉬고 있으면 한 덩어리와 도는 조각 둘만 그린다
+    const down = solid()
+    expect(down.min.y).toBeGreaterThanOrEqual(-0.01)
+    expect(Math.max(-down.min.x, down.max.x, -down.min.z, down.max.z)).toBeLessThan(BASE_RADIUS + 0.4)
+    let lit = 0
+    b.traverse(o => { if (o.name === 'fire' && o.visible) lit++ })
+    expect(lit).toBe(0)
+    // 유닛이 나오면 문이 양쪽으로 열렸다가 닫힌다
+    const door = b.getObjectByName('doorA')!, shut = door.position.x, live = (clock: number) => m.pose(0, clock, { dt: 0.05, clock })
+    live(10); expect(door.position.x).toBeCloseTo(shut)
+    const [gate, end] = m.launch(10); expect(end.x).toBeGreaterThan(gate.x)
+    live(10.5); drawn = 0; b.traverseVisible(o => { if (o instanceof THREE.Mesh) drawn++ }); expect(drawn).toBeLessThanOrEqual(26) // 유도등 열 개까지
+    expect(door.position.x).toBeGreaterThan(shut + 0.5); live(13); expect(door.position.x).toBeCloseTo(shut)
+    // 포탑은 적 쪽으로 돌고, 총구에서 쏘고, 쉬면 앞을 본다
+    const gun = b.getObjectByName('turretA')!, side = new THREE.Vector3(1, 0, 8), muzzles = m.fire(side, 20)
+    expect(muzzles).toHaveLength(2); for (const p of muzzles) expect(p.z).toBeGreaterThan(-0.2) // 포탑은 z -1에 있다
+    m.aim(side); for (let i = 0; i < 20; i++) live(21 + i * 0.05)
+    expect(Math.abs(gun.rotation.y)).toBeGreaterThan(1)
+    m.aim(null); for (let i = 0; i < 20; i++) live(23 + i * 0.05)
+    expect(gun.rotation.y).toBeCloseTo(0)
+    // 체력이 줄면 장갑판이 두 장씩 떨어지고, 날아도 돌아오지 않는다
+    expect([1, 0.67, 0.66, 0.34, 0.33, 0].map(wreckLevel)).toEqual([0, 0, 1, 1, 2, 2])
+    expect(m.wreck(0)).toHaveLength(0); expect(m.wreck(1)).toHaveLength(2); expect(m.wreck(1)).toHaveLength(0); expect(m.wreck(2)).toHaveLength(2)
+    m.pose(1, 30); expect(b.getObjectByName('skinA')!.visible).toBe(false); m.pose(0, 31)
+    // 뜰 때는 조각이 차례로 물리고, 내릴 때는 땅을 한 번만 친다
+    expect(cuesBetween(0, 1).map(c => c.kind)).toEqual(['lock', 'blast', 'lock', 'lock', 'lock', 'lock', 'lock'])
+    expect(cuesBetween(1, 0).filter(c => c.kind === 'slam')).toHaveLength(1)
+  } finally { clearPartModels() }
 })

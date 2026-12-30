@@ -1,12 +1,13 @@
-import { MAP } from '../data/map.ts'
-import { ENEMIES, type EnemyId, type Style } from '../data/enemies.ts'
+import { ENEMIES, type EnemyId, type Habit, type Style } from '../data/enemies.ts'
 import { LEVELS, type Brain } from '../data/modes.ts'
 import { commanded } from './bodies.ts'
 import { assemble, type UnitStats } from './assembly.ts'
 import { damage } from './damage.ts'
 import { costProblem, SKILLS } from './skills.ts'
+import { flyProblem, landProblem } from './flight.ts'
 import { holds, onPlant } from './power.ts'
 import { SIGNALS, type Reply } from './signals.ts'
+import { edge, focus, rate, stepBack } from './tactics.ts'
 import { visibleEnemies } from './vision.ts'
 import { BASE_ARMOR, BASE_HP, foeBases, hasBase, nearestFoeBase, SP_LIMIT, TICK, WATT_MAX, type Command, type Unit, type Vec, type Who, type World, seats } from './world.ts'
 
@@ -14,11 +15,13 @@ const THINK = 0.5
 /** 이만큼(초) 지난 정찰 기록은 잊는다. */
 const MEMORY = 60
 const HURT = 0.35
+/** 치던 기지의 체력이 이 비율 아래면 돌아가지 않고 마저 부순다. */
+const FINISH = 0.15
+const USUAL: Habit = { split: 0.3, raid: 0.3, nerve: 0.45 }
 const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** 지금까지 본 적을 상대로 와트당 얼마나 잘 싸울지. 상대 기지도 표적 하나로 친다. */
 function worth(s: UnitStats, foes: UnitStats[]): number {
-  const rate = (x: UnitStats) => (x.salvo * 3) / (x.interval + x.fastest * 2) // 속사포는 대체로 달아오른 채 싸운다
   const dps = (armor: number, air: boolean) => ((air ? s.hitsAir : s.hitsGround) ? damage(s.attack, s.pierce, armor) * rate(s) * (s.splash ? 1.6 : 1) : 0)
   const deal = (dps(BASE_ARMOR, false) + foes.reduce((n, f) => n + dps(f.armor, f.air), 0)) / (foes.length + 1)
   const take = foes.reduce((n, f) => n + ((s.air ? f.hitsAir : f.hitsGround) ? damage(f.attack, f.pierce, s.armor) * rate(f) * (f.splash ? 1.6 : 1) : 0), 4) / (foes.length + 1)
@@ -27,7 +30,9 @@ function worth(s: UnitStats, foes: UnitStats[]): number {
 
 /** 플레이어와 같은 정보(자기 상태, 보이는 적, 기지 위치)만 보고 명령을 만든다. */
 export function createController(style: Style, who: Who, brain: Brain = LEVELS.normal): (w: World) => Command[] {
-  let slot = -1, wave = style.wave, thinkAt = 0, rootAt = 15, waves = 0, wary = false
+  /** 협곡의 오른쪽에서 시작했는지. 기지가 옮겨 가도 들르는 길은 바뀌지 않는다. */
+  let east: boolean | null = null
+  let slot = -1, wave = style.wave, thinkAt = 0, rootAt = 15, raidAt = 0, waves = 0, wary = false
   /** 출정한 유닛과 그 부대가 다음에 들를 곳 */
   const marching = new Map<number, Vec[]>()
   /** 출정한 유닛이 노리는 기지의 주인 */
@@ -36,6 +41,13 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
   let heard = -1, push: { at: Vec; until: number } | null = null
   const guards = new Map<number, number>()
   const met = new Map<number, { stats: UnitStats; at: number }>()
+  const habit = style.habit ?? USUAL
+  /** 함께 떠난 부대의 번호 */
+  const squads = new Map<number, number>()
+  /** 잠깐 다른 명령을 받은 유닛이 이어서 갈 곳 */
+  const resume = new Map<number, Vec>()
+  /** 잇달아 물러난 횟수. 끝없이 물러나기만 하지 않게 센다. */
+  let fled = 0
 
   const choose = (w: World): number => {
     const { deck } = w.players[who]
@@ -72,6 +84,45 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     return [open.reduce((a, b) => (gap(b.at, us[0].pos) < gap(a.at, us[0].pos) ? b : a)).at]
   }
 
+  /** 상대 기지와 보이는 적에게서 멀고, 가까이 날아가 내릴 수 있는 곳. 지금 자리보다 앞으로는 나가지 않는다. */
+  const refuge = (w: World, home: Vec, goal: Vec, foes: Unit[]): Vec | null => {
+    const spots: { at: Vec; s: number }[] = [], from = gap(home, goal)
+    for (let y = 3; y < w.map.height - 2; y += 3) for (let x = 3; x < w.map.width - 2; x += 3) {
+      const at = { x, y }, trip = gap(at, home), far = gap(at, goal), safe = Math.min(16, ...foes.map(f => gap(f.pos, at)))
+      if (trip >= 7 && trip <= 22 && far >= from - 2 && safe >= 12) spots.push({ at, s: far + safe - trip * 0.5 })
+    }
+    return spots.sort((a, b) => b.s - a.s).find(p => !landProblem(w, who, p.at))?.at ?? null
+  }
+
+  /** 싸우는 중의 손놀림: 달라붙은 적에게서 떨어지고, 약해진 적을 함께 쏜다. 끝나면 가던 길로 돌아간다. */
+  const micro = (mine: Unit[], foes: Unit[], out: Command[], send: (us: Unit[], to: Vec) => void) => {
+    // 이번에 새로 받은 명령이 있으면 그것이 지금 할 일이다. 물러나거나 소환된 유닛은 건드리지 않는다.
+    const told = new Map(out.flatMap(c => (c.t === 'order' ? c.units.map((id): [number, Vec | null] => [id, c.order.t === 'attackMove' ? c.order.to : null]) : [])))
+    for (const id of told.keys()) resume.delete(id)
+    const ready = mine.filter(u => (told.has(u.id) ? told.get(u.id) !== null : u.order.t === 'idle' || u.order.t === 'attackMove' || resume.has(u.id)))
+    const from = (u: Unit): Vec => told.get(u.id) ?? resume.get(u.id) ?? (u.order.t === 'attackMove' ? u.order.to : { ...u.pos }), busy = new Set<number>()
+    for (const u of ready) {
+      const to = stepBack(u, foes)
+      if (!to) continue
+      resume.set(u.id, from(u)); busy.add(u.id)
+      out.push({ t: 'order', units: [u.id], order: { t: 'move', to } })
+    }
+    const hit = focus(ready.filter(u => !busy.has(u.id)), foes)
+    if (hit) {
+      const fresh = hit.by.filter(u => u.order.t !== 'attack' || u.order.target !== hit.foe.id)
+      for (const u of hit.by) { resume.set(u.id, from(u)); busy.add(u.id) }
+      if (fresh.length) out.push({ t: 'order', units: fresh.map(u => u.id), order: { t: 'attack', target: hit.foe.id } })
+    }
+    for (const u of ready) if (resume.has(u.id) && !busy.has(u.id)) { send([u], resume.get(u.id)!); resume.delete(u.id) }
+  }
+
+  /** 기지로 가는 길의 가운데에서 한쪽으로 크게 벗어난 자리. 맵 안쪽으로 맞춘다. */
+  const flank = (w: World, to: Vec, turn: 1 | -1): Vec => {
+    const from = w.map.bases[who], d = gap(from, to) || 1, wide = Math.min(w.map.width, w.map.height) * 0.42
+    const x = (from.x + to.x) / 2 - ((to.y - from.y) / d) * wide * turn, y = (from.y + to.y) / 2 + ((to.x - from.x) / d) * wide * turn
+    return { x: Math.min(w.map.width - 2.5, Math.max(2.5, x)), y: Math.min(w.map.height - 2.5, Math.max(2.5, y)) }
+  }
+
   return w => {
     if (w.time + TICK / 2 < thinkAt) return []
     thinkAt = w.time + THINK
@@ -80,7 +131,8 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     const mine = w.units.filter(u => u.owner === who && commanded(u)), foes = visibleEnemies(w, side)
     const out: Command[] = [], skills = brain.skills && w.rules.skills
     const send = (us: Unit[], to: Vec) => { if (us.length) out.push({ t: 'order', units: us.map(u => u.id), order: { t: 'attackMove', to } }) }
-    const flip = (v: Vec): Vec => (home.face.x > 0 ? v : { x: w.map.width - v.x, y: v.y })
+    east ??= home.face.x < 0
+    const flip = (v: Vec): Vec => (!east ? v : { x: w.map.width - v.x, y: v.y })
     let watt = p.watt
 
     if (brain.smart) {
@@ -89,13 +141,19 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     }
 
     // 생산
-    for (let n = Math.ceil(seats(mine)); n < w.rules.unitCap; n++) {
+    for (let n = Math.ceil(seats(mine)); n < w.rules.unitCap && !p.flight; n++) {
       if (slot < 0) slot = choose(w)
       const build = p.deck[slot], r = build && assemble(build)
       if (!r || !r.ok || r.stats.watt > watt) break
       watt -= r.stats.watt
       out.push({ t: 'produce', slot })
       slot = -1
+    }
+
+    // 피난: 기지가 반 넘게 부서진 뒤 공격이 멎은 틈에 더 외진 곳으로 옮긴다. 둘러싸인 채 뜨면 쏘지도 만들지도 못해 오히려 진다.
+    if (brain.skills && p.baseHp < BASE_HP * w.rules.baseHp * 0.5 && w.time - Math.max(...p.struckAt) < 40 && !flyProblem(w, who) && !foes.some(f => gap(f.pos, home) < 16)) {
+      const to = refuge(w, home, goal, foes)
+      if (to) out.push({ t: 'fly', to })
     }
 
     // 봉쇄: 교전 중 뭉친 적에게
@@ -117,8 +175,48 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
 
     // 방어와 출정
     const alive = new Set(mine.map(u => u.id)), away = new Set(flee.map(u => u.id))
-    for (const m of [marching, aims, guards]) for (const id of m.keys()) if (!alive.has(id)) m.delete(id)
+    for (const m of [marching, aims, guards, squads, resume]) for (const id of m.keys()) if (!alive.has(id)) m.delete(id)
     for (const [id, until] of guards) if (w.time >= until) { guards.delete(id); send(mine.filter(u => u.id === id), { x: home.x + home.face.x * 5, y: home.y + home.face.y * 5 }) }
+    const front = { x: home.x + home.face.x * 5, y: home.y + home.face.y * 5 }, baseLeft = (i: Who): number => w.players[i].baseHp / (BASE_HP * w.rules.baseHp)
+    const quit = (us: Unit[]) => { for (const u of us) for (const m of [marching, aims, guards, squads, resume]) m.delete(u.id) }
+    /** 치던 기지를 곧 부술 수 있는지 */
+    const finishing = (u: Unit): boolean => { const a = aims.get(u.id); return a !== undefined && hasBase(w, a) && baseLeft(a) < Math.min(FINISH, baseLeft(who)) && gap(u.pos, w.map.bases[a]) < 12 }
+
+    // 기지 방어: 침입한 적을 막을 만큼, 나가 있는 부대를 가까운 순서로 불러들인다.
+    const struck = !p.out && w.time - Math.max(...p.struckAt) < 3
+    const raiders = p.out ? [] : foes.filter(f => gap(f.pos, home) < (struck ? 18 : 15))
+    if (struck || seats(raiders) >= 2 || raiders.some(f => gap(f.pos, home) < 10)) {
+      const near = mine.filter(u => !away.has(u.id) && !guards.has(u.id) && (!marching.has(u.id) || gap(u.pos, home) < 12))
+      const field = mine.filter(u => !near.includes(u) && !away.has(u.id) && !finishing(u)).sort((a, b) => gap(a.pos, home) - gap(b.pos, home)), called: Unit[] = []
+      const enough = () => (raiders.length ? edge([...near, ...called], raiders) >= 1.3 : seats(near) + seats(called) >= 4)
+      while (field.length && !enough()) called.push(field.shift()!)
+      quit([...near, ...called])
+      send(called, raiders[0]?.pos ?? front)
+      // 멀리 있는 부대는 소환으로 한꺼번에 데려온다.
+      const pack = (u: Unit) => mine.filter(m => gap(m.pos, u.pos) <= SKILLS.recall.radius - 0.1)
+      const far = brain.smart && skills && struck && watt >= SKILLS.recall.watt && !costProblem(w, who, 'recall') ? called.filter(u => gap(u.pos, home) > 18 && seats(pack(u)) >= 3) : []
+      if (far.length) {
+        const at = far.reduce((a, b) => (seats(pack(b)) > seats(pack(a)) ? b : a))
+        quit(pack(at)); watt -= SKILLS.recall.watt
+        out.push({ t: 'skill', skill: 'recall', at: { ...at.pos } })
+      }
+    }
+
+    // 부대 후퇴: 크게 불리한 싸움에서는 다 잃기 전에 물러나 다시 모은다.
+    const reached = [...marching.keys()].some(id => { const u = mine.find(m => m.id === id), a = aims.get(id); return !!u && a !== undefined && gap(u.pos, w.map.bases[a]) < 6 })
+    if (reached) fled = 0
+    if (brain.regroup && !p.out && fled < 2) for (const n of new Set(squads.values())) {
+      const us = mine.filter(u => squads.get(u.id) === n && marching.has(u.id) && !away.has(u.id))
+      const against = foes.filter(f => us.some(u => gap(u.pos, f.pos) < 11))
+      if (seats(against) < 2 || us.some(finishing)) continue
+      const mates = w.units.filter(u => u.side === side && us.some(m => m === u || gap(m.pos, u.pos) < 9))
+      if (edge(mates, against) >= habit.nerve || us.every(u => gap(u.pos, home) < 12)) continue
+      quit(us); fled++
+      for (const u of us) away.add(u.id)
+      out.push({ t: 'order', units: us.map(u => u.id), order: { t: 'move', to: front } })
+      wave = Math.min(w.rules.unitCap - 1, wave + 2)
+    }
+
     const idleHome = mine.filter(u => !marching.has(u.id) && !away.has(u.id) && !guards.has(u.id) && u.order.t !== 'move')
     const threat = foes.filter(f => gap(f.pos, home) < 15).sort((a, b) => gap(a.pos, home) - gap(b.pos, home))[0]
 
@@ -142,27 +240,47 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     }
     if (push && w.time > push.until) push = null
     const free = idleHome.filter(u => !guards.has(u.id))
+    // 습격: 상대 부대가 기지를 비우고 멀리 나온 것이 보이면 적은 수로도 비켜 가서 친다.
+    let raid: { aim: Who; via: Vec } | null = null
+    if (brain.smart && !threat && !struck && !p.out && !push && w.time >= raidAt && seats(free) >= 3) {
+      const aim = pickBase(w), base = w.map.bases[aim], loose = foes.filter(f => f.owner === aim && gap(f.pos, base) > 20 && gap(f.pos, home) > 15)
+      if (seats(loose) >= 4) {
+        raidAt = w.time + 20
+        if (w.rng() < habit.raid) raid = { aim, via: [flank(w, base, 1), flank(w, base, -1)].reduce((a, b) => (gap(b, loose[0].pos) > gap(a, loose[0].pos) ? b : a)) }
+      }
+    }
+    /** 이번에 떠나면서 꼭 돌아가야 하는 유닛 */
+    const detour = new Set<number>()
     if (threat) send(free.filter(u => u.order.t === 'idle'), threat.pos)
+    // 보이지 않는 곳에서 기지를 쏘는 적은 찾아 나선다.
+    else if (struck) send(free.filter(u => u.order.t === 'idle'), { x: home.x + ((goal.x - home.x) * 14) / Math.max(14, gap(home, goal)), y: home.y + ((goal.y - home.y) * 14) / Math.max(14, gap(home, goal)) })
     // 첫 부대로 떠본 뒤, 범위 공격을 본 적이 없으면 더 크게 모아서 간다.
-    else if (free.length && seats(free) >= (p.out ? 0 : push ? 2 : wave + (brain.smart && !wary && waves > 0 ? 3 : 0)) && w.time >= brain.marchFrom) {
-      const aim = pickBase(w), help = helpAlly(w, foes), via = push ? [push.at] : w.map === MAP && style.via?.length ? [flip(style.via[waves % style.via.length])] : help.length ? help : seize(w, free)
+    else if (free.length && (raid || seats(free) >= (p.out ? 0 : push ? 2 : wave + (brain.smart && !wary && waves > 0 ? 3 : 0))) && w.time >= brain.marchFrom) {
+      const aim = raid ? raid.aim : pickBase(w), help = helpAlly(w, foes), via = raid ? [raid.via] : push ? [push.at] : w.map.id === 'canyon' && style.via?.length ? [flip(style.via[waves % style.via.length])] : help.length ? help : seize(w, free)
       const route = [...via, w.map.bases[aim]]
       waves++
       wave = Math.min(w.rules.unitCap - 1, style.wave + Math.floor(w.rng() * 3) - 1)
-      for (const u of free) { marching.set(u.id, route.slice(1)); aims.set(u.id, aim) }
-      send(free, route[0])
+      // 두 갈래 공격: 큰 부대는 나누어 서로 다른 길로 보낸다.
+      if (raid) for (const u of free) detour.add(u.id)
+      const wings = brain.smart && !raid && !push && !p.out && seats(free) >= 10 && w.rng() < habit.split ? [free.filter((_, i) => i % 2 === 0), free.filter((_, i) => i % 2 === 1)] : [free]
+      for (const [i, us] of wings.entries()) {
+        const path = wings.length > 1 ? [flank(w, w.map.bases[aim], i ? 1 : -1), w.map.bases[aim]] : route
+        for (const u of us) { marching.set(u.id, path.slice(1)); aims.set(u.id, aim); squads.set(u.id, waves * 2 + i) }
+        if (wings.length > 1) for (const u of us) detour.add(u.id)
+        send(us, path[0])
+      }
     }
     // 노리던 기지가 무너진 부대는 다른 기지로 돌린다.
     const lost = mine.filter(u => aims.has(u.id) && marching.has(u.id) && !hasBase(w, aims.get(u.id)!))
     if (lost.length && foeBases(w, side).length) {
       const aim = pickBase(w), to = w.map.bases[aim]
-      for (const u of lost) { aims.set(u.id, aim); marching.set(u.id, [to]) }
+      for (const u of lost) { resume.delete(u.id); aims.set(u.id, aim); marching.set(u.id, [to]) }
       send(lost, to)
     }
-    // 방금 떠난 부대는 아직 명령이 닿지 않아 쉬는 것처럼 보인다. 협곡에서는 이 틈에 들를 곳을 건너뛰어 왔고, 지금의 기지전 균형이 거기에 맞춰져 있어 그대로 둔다.
-    const leaving = new Set(w.map === MAP ? [] : out.flatMap(c => (c.t === 'order' ? c.units : [])))
+    // 방금 떠난 부대는 아직 명령이 닿지 않아 쉬는 것처럼 보인다. 협곡에서는 이 틈에 들를 곳을 건너뛰어 왔고, 지금의 기지전 균형이 거기에 맞춰져 있어 습격과 두 갈래 공격만 빼고 그대로 둔다.
+    const leaving = new Set(w.map.id === 'canyon' ? [...detour] : out.flatMap(c => (c.t === 'order' ? c.units : [])))
     // 도착해서 할 일이 없어진 유닛은 다음 목적지로
-    const stalled = mine.filter(u => marching.has(u.id) && u.order.t === 'idle' && !leaving.has(u.id))
+    const stalled = mine.filter(u => marching.has(u.id) && u.order.t === 'idle' && !leaving.has(u.id) && !resume.has(u.id))
     // 발전소에 닿은 부대는 차지할 때까지 머문다.
     const taking = w.plants.filter(p => p.side !== side && mine.some(u => holds(u) && onPlant(p, u.pos)))
     for (const u of stalled) {
@@ -171,6 +289,7 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
       if (rest.length) { send([u], rest[0]); marching.set(u.id, rest.length > 1 ? rest.slice(1) : rest) }
       else if (gap(u.pos, end) > 4) send([u], end)
     }
+    if (brain.smart && !out.some(c => c.t === 'skill' && c.skill === 'recall')) micro(mine, foes, out, send)
     return out
   }
 }

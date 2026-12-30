@@ -125,18 +125,12 @@ header .coins { font-weight: 700; font-size: 16px; }
 .seg button:last-child { border-radius: 0 5px 5px 0; }
 .seg button[aria-pressed=true] { background: linear-gradient(#4a97dc, #2a62a4); border-color: #8fcbf8; font-weight: 700; }
 .foes { display: flex; gap: 10px; min-height: 104px; }
-.foe { flex: 1; text-align: left; min-width: 0; line-height: 1.45; display: grid; grid-template-columns: auto 1fr; gap: 3px 6px; align-content: center; padding: 10px 14px; }
-.foe b { font-size: 17px; }
-.foe small { grid-column: 1 / -1; font-size: 13.5px; color: var(--soft); }
-.foes.stack { flex-direction: column; }
-.rules { display: flex; flex-wrap: wrap; gap: 8px; }
+.rules { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; align-content: center; }
 .rules button { flex: 1 1 auto; padding: 8px 10px; font-size: 14.5px; white-space: nowrap; }
 .rules button[aria-pressed=true] { border-color: #8fcbf8; box-shadow: inset 0 0 0 1.5px #8fcbf8; font-weight: 700; }
-.foe[aria-pressed=true] { border-color: var(--foe); box-shadow: inset 0 0 0 1.5px var(--foe); }
 .bests { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 8px; align-content: center; background: var(--deep); border-radius: 5px; padding: 10px 16px; font-size: 15px; }
 .bests > b { grid-column: 1 / -1; }
 .stars { color: var(--brass); font-size: 14px; letter-spacing: 1px; }
-.foe .stars { text-align: right; align-self: center; }
 .foes.fields { flex-wrap: wrap; }
 .mapcard { flex: 1 1 28%; min-width: 0; display: flex; gap: 12px; align-items: center; text-align: left; padding: 9px 12px; line-height: 1.4; }
 .mapcard img { width: 80px; height: 68px; object-fit: contain; }
@@ -220,6 +214,8 @@ span.seat { border: 1px solid var(--line); border-radius: 5px; background: var(-
 .signal { padding: 5px 4px; font-size: 12.5px; white-space: nowrap; }
 .signal[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .signal.no { color: #93a1ad; }
+.signal.move { grid-column: 1 / -1; }
+.signal.move b { font-weight: inherit; }
 .crewlist { display: grid; gap: 7px; }
 .top.big ~ .toast { top: 104px; }
 .top.big.three ~ .toast { top: 142px; }

@@ -8,7 +8,7 @@ const models = new Map<string, Chunk[]>(), pivots = new Map<string, Map<string, 
 
 const TEAM = /^team/i
 /** 이 이름의 그룹은 따로 움직인다. 그룹의 원점이 도는 축이 된다. */
-const PIECE = /^((leg|wing)[AB]|tail)$/, GUN = /^gun$/
+const PIECE = /^((leg|wing)[AB]|tail)$/, GUN = /^gun$/, BASE = /^(door|turret|wing|jaw)[AB]$|^jet[AB][AB]$|^blade[AB][123]$|^skin[A-D]$|^(core|radar|tower|ramp|bow|stern|heart|keel)$/
 export const hasModel = (id: string | undefined): boolean => !!id && models.has(id)
 
 /** 파일마다 정점 형식이 달라서, 합칠 수 있게 같은 형식으로 옮겨 적는다. */
@@ -43,7 +43,7 @@ function moved(out: THREE.BufferGeometry, to: THREE.Matrix4): THREE.BufferGeomet
 /** 모델을 등록한다. 유닛이 많아도 가볍도록 재질이 같은 조각끼리 합친다. */
 export function setPartModel(id: string, root: THREE.Object3D): void {
   const found = new Map<string, { source: THREE.MeshStandardMaterial; team: boolean; piece: string; parts: THREE.BufferGeometry[] }>(), axes = new Map<string, THREE.Vector3>()
-  const moves = id in LEGS ? PIECE : id in WEAPONS ? GUN : null
+  const moves = id in LEGS ? PIECE : id in WEAPONS ? GUN : id === 'base' ? BASE : null
   const walk = (o: THREE.Object3D, inTeam: boolean, piece: string): void => {
     inTeam ||= TEAM.test(o.name)
     if (!piece && moves?.test(o.name)) { piece = o.name; axes.set(piece, new THREE.Vector3().setFromMatrixPosition(o.matrixWorld)) }
@@ -142,7 +142,7 @@ export async function loadPartModels(files: Record<string, string>): Promise<str
   const results = await Promise.all(list.map(async ([path, url]) => {
     const id = path.split('/').pop()!.replace(/\.glb$/i, '')
     try {
-      if (partName(id) === id) throw new Error('이런 부품 id가 없어요. src/data/parts.ts를 확인하세요')
+      if (id !== 'base' && partName(id) === id) throw new Error('이런 부품 id가 없어요. src/data/parts.ts를 확인하세요')
       const res = await fetch(url)
       if (!res.ok) throw new Error(`파일을 받지 못했어요 (${res.status})`)
       setPartModel(id, (await new GLTFLoader().parseAsync(await res.arrayBuffer(), '')).scene)

@@ -4,7 +4,7 @@
 // --weapons: 무기마다 어울리는 두 유닛으로 서로 싸운 승률. 무기 id를 적으면 그 무기의 판만 한다
 // --bodies: 다리와 무기가 같은 유닛에 몸통만 바꿔 서로 싸운 승률 / 상대 덱 셋과 싸운 승률
 // --legs: 몸통과 무기가 같은 유닛에 다리만 바꿔 서로 싸운 승률 / 상대 덱 셋과 싸운 승률. 다리 id를 적으면 그 다리의 판만 한다
-// --levels: 시작 덱이 난이도별로 이기는 비율과, 어려움 AI가 보통 AI를 이기는 비율
+// --levels: 시작 덱이 난이도별로 이기는 비율(섞임은 실제 게임처럼 성격을 새로 뽑은 상대)과, 어려움 AI가 보통 AI를 이기는 비율
 import { availableParallelism } from 'node:os'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { ENEMIES, type EnemyId, type Style } from '../src/data/enemies.ts'
@@ -76,7 +76,7 @@ const army = (name: string): Army => name.startsWith('w:') ? armed(name) : name.
 function play(j: Job): { win: number; time: number } {
   if (j.hold) {
     // 나가지 않고 기지를 지키는 플레이어 흉내. win 자리에 막아 낸 횟수를 담는다.
-    const me = army(j.a), { w, others } = createMatch({ mode: 'survival', enemy: 'air', rule: 'rich', level: j.level! }, me.deck, j.seed), bot = createController({ ...me, wave: 99 }, 0, LEVELS.normal)
+    const me = army(j.a), { w, others } = createMatch({ mode: 'survival', rule: 'rich', level: j.level! }, me.deck, j.seed), bot = createController({ ...me, wave: 99 }, 0, LEVELS.normal)
     while (w.winner === null && w.time < 2400) {
       const cmds = bot(w), shot = w.events.find(e => e.t === 'shot' && e.side === 1)
       // 화면을 보는 사람처럼, 포탄이 날아온 쪽으로 나가 맞선다.
@@ -87,7 +87,7 @@ function play(j: Job): { win: number; time: number } {
     return { win: w.survival!.cleared, time: w.time }
   }
   if (j.level) {
-    const me = army(j.a), { w, others } = createMatch({ mode: 'siege', enemy: j.b as EnemyId, rule: 'rich', level: j.level }, me.deck, j.seed), bot = createController(me, 0, LEVELS.normal)
+    const me = army(j.a), { w, others } = createMatch({ mode: 'siege', rule: 'rich', level: j.level }, me.deck, j.seed, j.b === '섞임' ? undefined : [j.b as EnemyId]), bot = createController(me, 0, LEVELS.normal)
     while (w.winner === null && w.time < LIMIT) step(w, [bot(w), others(w)[0]])
     return { win: w.winner === 0 ? 1 : w.winner === 1 ? 0 : 0.5, time: w.time }
   }
@@ -116,7 +116,7 @@ if (!isMainThread) {
     : hold
     ? LEVEL_IDS.flatMap(l => Object.keys(STARTERS).map((d): [string, string, LevelId] => [d, '버티기', l]))
     : levels
-    ? LEVEL_IDS.flatMap(l => [...Object.keys(STARTERS), ...enemies].flatMap(d => enemies.filter(e => STARTERS[d] || (d === e && l !== 'easy')).map((e): [string, string, LevelId] => [d, e, l])))
+    ? LEVEL_IDS.flatMap(l => [...Object.keys(STARTERS), ...enemies].flatMap(d => [...enemies, ...(STARTERS[d] ? ['섞임'] : [])].filter(e => STARTERS[d] || (d === e && l !== 'easy')).map((e): [string, string, LevelId] => [d, e, l])))
     : decks
     ? Object.keys(STARTERS).flatMap(d => enemies.map((e): [string, string] => [d, e]))
     : enemies.flatMap((a, i) => enemies.slice(i + 1).map((b): [string, string] => [a, b]))

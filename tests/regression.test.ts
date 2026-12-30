@@ -51,7 +51,7 @@ test('능선 너머로 본 적을 놓쳐도 제자리를 맴돌지 않는다', (
   expect(stuck).toEqual([])
 })
 test('이길 수 없는 덱은 이유를 알려 준다', () => {
-  const m: Match = { mode: 'siege', level: 'normal', enemy: 'air', rule: 'rich' }
+  const m: Match = { mode: 'siege', level: 'normal', rule: 'rich' }
   expect(matchProblem(deck(), m)).toMatch(/하나 이상/)
   expect(matchProblem(deck(FLAK, FLAK), m)).toMatch(/지상/)
   expect(matchProblem(deck(FLAK, SCOUT), m)).toBeNull()

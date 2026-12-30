@@ -13,15 +13,17 @@ import {
   type Aim, type Shell, type Side, type Unit, type Vec, type Who, type World,
 } from './world.ts'
 
-export type Target = { id: number; pos: Vec; air: boolean; radius: number; unit: Unit | null }
+export type Target = { id: number; pos: Vec; air: boolean; radius: number; unit: Unit | null; /** 공중과 지상 무기가 모두 닿는다 */ both?: boolean }
 /** target이 null이면 base 지휘관의 기지를 맞힌 것 */
 export type Hit = { /** 때린 지휘관 */ from: Who; base?: Who; slot: number | null; weapon: string; air: boolean; target: Unit | null; amount: number; origin: Vec; bounced: boolean; burn?: boolean; /** 쏜 유닛 */ by?: number; /** 방패가 막을 수 있는, 곧게 쏘아 맞힌 탄 */ direct?: boolean; /** 전령이 쏨 */ mark?: boolean; /** 들이받아 미는 방향 */ shove?: Vec; /** 추적포가 아군이 때린 적을 맞힘 */ assist?: boolean }
 
 const between = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
 export const canHit = (a: UnitStats, targetAir: boolean): boolean => (targetAir ? a.hitsAir : a.hitsGround)
 
+/** 그 표적을 맞힐 수 있는지. 날고 있는 기지는 대공 무기로도, 지상 무기로도 맞힌다. */
+const can = (a: UnitStats, t: Target): boolean => (t.both ? a.hitsAir || a.hitsGround : canHit(a, t.air))
 const unitTarget = (u: Unit): Target => ({ id: u.id, pos: u.pos, air: u.stats.air, radius: 0, unit: u })
-const baseTarget = (w: World, who: Who): Target => ({ id: baseId(who), pos: w.map.bases[who], air: false, radius: BASE_RADIUS, unit: null })
+const baseTarget = (w: World, who: Who): Target => ({ id: baseId(who), pos: w.map.bases[who], air: false, radius: BASE_RADIUS, unit: null, both: !!w.players[who].flight })
 const gap = (u: Unit, t: Target): number => Math.max(0, between(u.pos, t.pos) - t.radius)
 const inRange = (u: Unit, t: Target): boolean => { const d = gap(u, t); return d >= u.stats.minRange && d <= reach(u) }
 
@@ -32,7 +34,7 @@ export function seenTargets(w: World, side: Side): Target[] {
 
 /** 공격 명령을 받아들일 수 있는지. 상대 기지는 위치가 알려져 있어 보이지 않아도 된다. */
 export function canOrderAttack(w: World, u: Unit, target: number): boolean {
-  if (target < 0) return foeBases(w, u.side).includes(baseOwner(target)) && canHit(u.stats, false)
+  if (target < 0) return foeBases(w, u.side).includes(baseOwner(target)) && can(u.stats, baseTarget(w, baseOwner(target)))
   const t = w.units.find(x => x.id === target)
   return !!t && t.side !== u.side && canHit(u.stats, t.stats.air) && spotted(w, u.side, t)
 }
@@ -40,7 +42,7 @@ export function canOrderAttack(w: World, u: Unit, target: number): boolean {
 function nearest(u: Unit, list: Target[], ok: (t: Target) => boolean): Target | null {
   let best: Target | null = null, score = Infinity
   for (const t of list) {
-    if (!canHit(u.stats, t.air) || !ok(t)) continue
+    if (!can(u.stats, t) || !ok(t)) continue
     const s = distance(u, t)
     if (s < score) { best = t; score = s }
   }
@@ -123,7 +125,7 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
 
   // 여러 발을 쏘는 무기는 첫 표적부터 가까운 순서로 나눈다
   const fixed = FIXED.has(u.weapon), wide = u.weapon === 'twin' || (salvo > 1 && !fixed)
-  const targets = wide ? [t, ...seen.filter(x => x.id !== t.id && canHit(u.stats, x.air) && inRange(u, x)).sort((a, b) => distance(u, a) - distance(u, b))] : [t]
+  const targets = wide ? [t, ...seen.filter(x => x.id !== t.id && can(u.stats, x) && inRange(u, x)).sort((a, b) => distance(u, a) - distance(u, b))] : [t]
   const split = u.weapon === 'twin' && targets.length > 1, count = split ? 2 : salvo
   const fresh = u.weapon === 'scythe' && !!t.unit && !u.slashed.includes(t.id)
   if (fresh) u.slashed.push(t.id)
@@ -133,10 +135,10 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
     const dx = t.pos.x - u.pos.x, dy = t.pos.y - u.pos.y, d = Math.hypot(dx, dy) || 1, cos = Math.cos((TRAITS.flameArc / 2) * (Math.PI / 180))
     for (const x of seen) {
       const far = between(u.pos, x.pos)
-      if (x.id !== t.id && canHit(u.stats, x.air) && inRange(u, x) && ((x.pos.x - u.pos.x) * dx + (x.pos.y - u.pos.y) * dy) / (d * (far || 1)) >= cos) strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits)
+      if (x.id !== t.id && can(u.stats, x) && inRange(u, x) && ((x.pos.x - u.pos.x) * dx + (x.pos.y - u.pos.y) * dy) / (d * (far || 1)) >= cos) strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits)
     }
   }
-  if (u.weapon === 'saw') for (const x of seen) if (x.id !== t.id && canHit(u.stats, x.air) && inRange(u, x)) strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits) // 둘레의 적을 모두 벤다
+  if (u.weapon === 'saw') for (const x of seen) if (x.id !== t.id && can(u.stats, x) && inRange(u, x)) strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits) // 둘레의 적을 모두 벤다
   const aims = Array.from({ length: count }, (_, i): Aim => {
     const x = targets[i % targets.length], base = u.weapon === 'fist' ? TRAITS.fistFly : FLIGHT[u.weapon] ?? 0, flight = base && base + i * TRAITS.stagger, shell = flight ? w.nextId++ : 0
     const to = { ...x.pos }
@@ -207,6 +209,7 @@ export function landShells(w: World, hits: Hit[]): void {
       if (tracked) s.target = tracked.id
     }
     if (tracked) s.pos = { ...tracked.pos }
+    else if (s.target < 0 && hasBase(w, baseOwner(s.target))) { const { x, y } = w.map.bases[baseOwner(s.target)]; s.pos = { x, y } } // 날아가는 기지도 따라간다
     else if (s.target >= 0) s.target = 0 // 잃은 표적은 다시 쫓지 않는다. 유닛 번호는 1부터다.
     if (w.time < s.at - 1e-9) return true
     strike(w, s, s.pos, s.target < 0 ? (hasBase(w, baseOwner(s.target)) ? baseOwner(s.target) : null) : tracked, hits)
@@ -247,7 +250,7 @@ export function act(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
     return true
   }
   const bait = u.lure === null ? undefined : seen.find(x => x.id === u.lure)
-  if (bait && canHit(u.stats, bait.air) && inRange(u, bait)) { fire(w, u, bait, seen, hits); return false }
+  if (bait && can(u.stats, bait) && inRange(u, bait)) { fire(w, u, bait, seen, hits); return false }
   if (tryDash(w, u, seen.flatMap(x => (x.unit && !x.air ? [x.unit] : [])))) return false
 
   if (o.t === 'attack') {
@@ -255,7 +258,7 @@ export function act(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
     const alive = isBase ? hasBase(w, baseOwner(o.target)) : w.units.some(x => x.id === o.target)
     const t = seen.find(x => x.id === o.target) ?? (isBase ? baseTarget(w, baseOwner(o.target)) : null)
     if (!alive || (!t && !u.path.length)) { u.order = { t: 'idle' }; u.path = []; return false }
-    const up = t?.unit && !canHit(u.stats, t.air) // 앉거나 떠서 맞힐 수 없게 된 매미. 명령은 지키며 다른 적을 쏜다
+    const up = t?.unit && !can(u.stats, t) // 앉거나 떠서 맞힐 수 없게 된 매미. 명령은 지키며 다른 적을 쏜다
     if (!t) return true // 놓친 적은 마지막으로 본 곳까지 쫓아간다.
     if (!up && inRange(u, t) && seen.some(x => x.id === t.id)) { fire(w, u, t, seen, hits); return false }
     if (gap(u, t) >= u.stats.minRange && !(up && inRange(u, t))) { chase(w, u, t.pos); return true }
@@ -267,7 +270,7 @@ export function act(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
 
   // 한번 쫓기로 한 적은 놓쳐도 마지막으로 본 곳까지 간다. 도중에 돌아서면 능선 앞에서 맴돈다.
   const ok = (x: Target) => gap(u, x) >= u.stats.minRange
-  const near = seen.find(x => x.id === u.chasing && canHit(u.stats, x.air) && ok(x)) ?? null
+  const near = seen.find(x => x.id === u.chasing && can(u.stats, x) && ok(x)) ?? null
   const lost = u.chasing !== null && !near && u.path.length > 0 && (u.chasing < 0 ? hasBase(w, baseOwner(u.chasing)) : w.units.some(x => x.id === u.chasing))
   const next = nearest(u, seen, x => ok(x) && taunts(u, x.unit)) ?? near ?? (lost ? null : nearest(u, seen, x => ok(x) && gap(u, x) <= Math.max(reach(u), u.stats.sight)))
   if (next) { if (u.chasing !== next.id) u.repathAt = 0; u.chasing = next.id; chase(w, u, next.pos) }

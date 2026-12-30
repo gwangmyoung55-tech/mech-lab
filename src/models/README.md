@@ -3,15 +3,15 @@
 이 폴더에 `부품id.glb`를 넣으면 그 부품만 직접 만든 모델로 바뀝니다. 파일을 지우면 원래 모양으로 돌아갑니다.
 파일이 깨졌거나 이름이 틀리면 기본 모양으로 보이고, 브라우저 콘솔(F12)에 이유가 나옵니다.
 
-지금은 부품 68개 모두 SF 스타일 모델이 들어 있습니다. Blender에서 고친 뒤 같은 이름으로 덮어쓰면 원점과 크기를 그대로 쓸 수 있습니다.
-사람형 부품을 뺀 모델들은 `npm run models -- mortar`(하나) 또는 `npm run models -- all`(전부)로 다시 만들 수 있지만, 직접 고친 파일을 덮어쓰니 주의하세요.
+부품 68개는 모두 블렌더로 만들었습니다. 만드는 코드는 `scripts/blender/`에 있습니다(사람형 11종은 아래, 나머지는 `arm` 팔형, `shoulder` 어깨형, `tower` 탑형, `legs` 다리, `support` 보조, `base` 기지, `kit` 도구).
+`pip install bpy` 뒤 `npm run models -- mortar`(적은 부품만) 또는 `npm run models`(전부)로 다시 만듭니다. 직접 고친 파일을 덮어쓰니 주의하세요.
 
 ## Blender로 만든 사람형 부품
 
 사람형 부품 11종(`marksman`, `raccoon`, `can`, `bull`, `harpoon`, `scythe`, `popgun`, `saw`, `fist`, `tracker`, `wave`)의 원본은 `blender/부품id.blend`입니다. Blender로 열어 고치고 저장한 뒤 게임 모델로 내보냅니다(`pip install bpy==5.3.1`이 필요합니다).
 
-- `python scripts/blender/build.py --export marksman`: 고친 `.blend`를 그대로 내보냅니다.
-- `python scripts/blender/build.py marksman`: `scripts/blender/parts.py`대로 처음부터 다시 만듭니다. 직접 고친 `.blend`를 덮어쓰니 주의하세요.
+- `python scripts/blender/humanoid/build.py --export marksman`: 고친 `.blend`를 그대로 내보냅니다.
+- `python scripts/blender/humanoid/build.py marksman`: `scripts/blender/humanoid/parts.py`대로 처음부터 다시 만듭니다. 직접 고친 `.blend`를 덮어쓰니 주의하세요.
 
 틈새 그림자는 정점 색(`Color`)에 구워져 있습니다.
 
@@ -50,7 +50,7 @@ Blender 단위는 그대로, Blockbench에서는 **16을 곱한 값**으로 만�
 | 다리 | 윗면 높이 |
 |---|---|
 | hopper | 0.78 |
-| biped | 0.66 |
+| biped | 0.76 |
 | crab, track, beetle | 0.46 |
 | dragonfly | 0.42 |
 | wheel | 0.74 |
@@ -61,13 +61,15 @@ Blender 단위는 그대로, Blockbench에서는 **16을 곱한 값**으로 만�
 | lizard | 0.59 |
 | cicada | 0.455 |
 
+높이는 무기와 보조 부품이 붙는 기준입니다. 머리나 어깨는 이보다 높거나 낮을 수 있습니다.
+
 | 몸통 | 높이 | 가운데에서 옆면까지 | 가운데에서 뒷면까지 |
 |---|---|---|---|
-| sentry | 0.40 | 0.22 | 0.19 |
+| sentry | 0.52 | 0.22 | 0.30 |
 | shield | 0.52 | 0.36 | 0.22 |
 | herald | 0.38 | 0.16 | 0.14 |
-| porter | 0.44 | 0.34 | 0.30 |
-| watchtower | 0.46 | 0.20 | 0.12 |
+| porter | 0.55 | 0.37 | 0.36 |
+| watchtower | 0.50 | 0.20 | 0.24 |
 | granary | 0.56 | 0.36 | 0.38 |
 | brawler | 0.46 | 0.32 | 0.22 |
 | turtle | 0.50 | 0.34 | 0.40 |

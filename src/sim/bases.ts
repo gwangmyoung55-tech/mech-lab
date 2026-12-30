@@ -15,7 +15,7 @@ export function melt(w: World): void {
 export function settleBases(w: World): void {
   const down = w.players.flatMap((p, i) => (hasBase(w, i) && p.baseHp <= 0 ? [i] : []))
   if (!down.length) return
-  for (const i of down) w.players[i].out = true
+  for (const i of down) { w.players[i].out = true; w.players[i].flight = null }
   const left = new Set(w.players.filter(p => !p.out).map(p => p.side))
   for (const i of down) {
     const p = w.players[i], most = Math.max(...p.hitBy), top = p.hitBy.indexOf(most)

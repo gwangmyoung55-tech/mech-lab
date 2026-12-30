@@ -7,7 +7,7 @@ import { signalProblem } from '../src/sim/signals.ts'
 import { BASE_HP, step, type Command, type World } from '../src/sim/world.ts'
 import { deck, dist, put, SCOUT } from './helpers.ts'
 
-const TEAM: Match = { mode: 'team', level: 'normal', enemy: 'air', rule: 'rich', map: 'pit', seats: ['swarm', 'air', 'sniper'] }
+const TEAM: Match = { mode: 'team', level: 'normal', rule: 'rich', map: 'pit' }
 const FFA: Match = { ...TEAM, mode: 'ffa' }
 const TWIN = { leg: 'biped', body: 'porter', weapon: 'twin' }
 const style = { cycle: [0], wave: 4 }, { bases } = MAPS.pit

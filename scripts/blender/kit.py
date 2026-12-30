@@ -1,161 +1,155 @@
-"""Blender로 부품 모델을 만드는 도구. 좌표는 게임과 같다: x 오른쪽, y 위, z 앞. 길이는 칸."""
-import math, os, random
-import bpy, bmesh
-from mathutils import Euler, Matrix, Vector
+"""부품을 만드는 도구. 좌표는 게임과 같다: x 오른쪽, y 위, z 앞. 모서리를 깎고 패널 선을 파고, 구석의 그늘을 정점 색으로 굽는다."""
+import math
+from contextlib import contextmanager
+from pathlib import Path
+import bpy  # bpy가 먼저여야 bmesh를 찾는다
+import bmesh
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-PI = math.pi
-FWD = (PI / 2, 0, 0)   # y로 선 원기둥을 앞으로 눕힌다
-AXLE = (0, 0, PI / 2)  # 옆으로 눕힌다
-# 게임 재질과 같은 이름과 값. 색은 sRGB
-MATERIALS = {
-    'team': (0xd4d4d4, 1, 0.5, 0), 'team_glow': (0xffffff, 0, 1, 0xffffff), 'armor': (0x505a64, 1, 0.5, 0), 'panel': (0x6a7580, 1, 0.5, 0),
-    'frame': (0x171b20, 1, 0.5, 0), 'steel': (0x3b444d, 1, 0.5, 0), 'visor': (0x9ff4ff, 0, 1, 0x35c8e0), 'amber': (0xffb066, 0, 1, 0xd9641e),
+OUT = Path(__file__).resolve().parents[2] / 'src/models'
+# 이름: (색, 금속, 거칠기, 발광). 금속은 거칠기가 같아야 게임이 한 번에 그린다
+MATS = {
+    'team': (0xd0d0d0, 1, .5, 0), 'team_glow': (0xffffff, 0, 1, 0xffffff), 'armor': (0x56616c, 1, .5, 0), 'dark': (0x2b323a, 1, .5, 0),
+    'frame': (0x15191d, 1, .5, 0), 'steel': (0x7b8791, 1, .5, 0), 'shell': (0xe4e7ea, 1, .5, 0), 'gold': (0xe2ab3c, 1, .5, 0),
+    'visor': (0x9ff4ff, 0, 1, 0x35c8e0), 'amber': (0xffb066, 0, 1, 0xd9641e), 'lime': (0xc8ffd8, 0, 1, 0x35b868),
 }
+NAMES = list(MATS)
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+linear = lambda c: c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+rgb = lambda h: [linear((h >> s & 255) / 255) for s in (16, 8, 0)]
 
+EDGE = .035  # 이보다 짧은 모서리는 깎지 않는다
 
-def linear(hexa):
-    c = [((hexa >> s) & 255) / 255 for s in (16, 8, 0)]
-    return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c) + (1,)
-
-
-def material(name):
-    m = bpy.data.materials.get(name)
-    if m: return m
-    color, metal, rough, glow = MATERIALS[name]
-    m = bpy.data.materials.new(name); m.use_nodes = True; m.diffuse_color = linear(color)
-    b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    b.inputs['Base Color'].default_value = linear(color); b.inputs['Metallic'].default_value = metal; b.inputs['Roughness'].default_value = rough
-    b.inputs['Emission Color'].default_value = linear(glow); b.inputs['Emission Strength'].default_value = 1 if glow else 0
-    return m
-
+def materials():
+    out = []
+    for name, (color, metal, rough, glow) in MATS.items():
+        m = bpy.data.materials.new(name); m.use_nodes = True
+        b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        b.inputs['Base Color'].default_value = (*rgb(color), 1); b.inputs['Metallic'].default_value = metal; b.inputs['Roughness'].default_value = rough
+        if glow: b.inputs['Emission Color'].default_value = (*rgb(glow), 1); b.inputs['Emission Strength'].default_value = 1
+        out.append(m)
+    return out
 
 class Part:
-    def __init__(self, name):
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        self.name, self.parent, self.origin = name, None, Vector()
-
+    halves = None  # (z, 앞 이름, 뒤 이름): 그 자리에서 앞뒤 두 조각으로 자른다
+    big = 1  # 건물처럼 큰 모델은 패널 선과 그늘을 이만큼 키운다
+    def __init__(self, id):
+        self.id, self.pieces, self.pivot, self.piece, self.m, self.solids = id, {'': bmesh.new()}, {'': Vector()}, '', Matrix(), []
+    @contextmanager
+    def frame(self, at=(0, 0, 0), rot=(0, 0, 0), k=1):
+        old = self.m; x, y, z = rot
+        self.m = old @ Matrix.Translation(at) @ Matrix.Rotation(x, 4, 'X') @ Matrix.Rotation(y, 4, 'Y') @ Matrix.Rotation(z, 4, 'Z') @ Matrix.Scale(k, 4)
+        yield; self.m = old
+    @contextmanager
     def group(self, name, at):
-        """따로 움직이는 묶음. 뒤이어 붙이는 조각의 좌표는 이 자리를 원점으로 적는다."""
-        e = bpy.data.objects.new(name, None); bpy.context.collection.objects.link(e)
-        e.location = TO_BLENDER @ Vector(at); self.parent, self.origin = e, Vector(at)
-
-    def _add(self, name, bm, mat, at, rot, bevel, panel, smooth):
-        move = Matrix.Translation(Vector(at)) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
-        bmesh.ops.transform(bm, matrix=TO_BLENDER @ move, verts=bm.verts)
+        """게임에서 따로 움직이는 조각"""
+        self.pieces[name] = bmesh.new(); self.pivot[name] = Vector(at); self.piece = name
+        with self.frame(at): yield
+        self.piece = ''
+    def _put(self, bm, mat, bevel, panel):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
-        o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); o.parent = self.parent
-        me.materials.append(material(mat)); me.materials.append(material('frame'))
-        if bevel:
-            m = o.modifiers.new('bevel', 'BEVEL'); m.width = bevel; m.segments = 1; m.limit_method = 'ANGLE'; m.angle_limit = math.radians(28)
-            self._apply(o)
-        if panel: self._lines(o.data, panel)
-        o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
-        o.data.set_sharp_from_angle(angle=math.radians(smooth))
-        return o
-
-    @staticmethod
-    def _apply(o):
-        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        o.modifiers.clear(); old, o.data = o.data, me; bpy.data.meshes.remove(old)
-
-    @staticmethod
-    def _lines(me, least):
-        """넓은 면에 어두운 패널 선을 파 넣는다."""
-        bm = bmesh.new(); bm.from_mesh(me)
-        for f in [f for f in bm.faces if f.calc_area() > least and len(f.verts) <= 8]:
-            t = math.sqrt(f.calc_area())
-            bmesh.ops.inset_region(bm, faces=[f], thickness=t * 0.13, use_even_offset=True)
-            ring = bmesh.ops.inset_region(bm, faces=[f], thickness=0.0035, depth=-0.002, use_even_offset=True)['faces']
-            for r in ring: r.material_index = 1
-        bm.to_mesh(me); bm.free()
-
-    def loft(self, name, secs, mat, at=(0, 0, 0), rot=(0, 0, 0), axis='y', bevel=None, panel=0, cut=0.2, smooth=12):
-        """단면을 이어 만든 덩어리. secs는 (축 위치, 폭, 깊이, x 치우침, 깊이 치우침). 모서리는 cut만큼 깎는다."""
-        if bevel is None: bevel = 0.005 if mat in ('team', 'armor') else 0  # 안쪽 뼈대는 깎지 않아 가볍게 둔다
-        bm, rings = bmesh.new(), []
-        for s in secs:
-            t, w, d, ox, od = (*s, 0, 0)[:5]
-            c = min(w, d) * cut; a, b = w / 2, d / 2
-            pts = [(a - c, -b), (a, -b + c), (a, b - c), (a - c, b), (-a + c, b), (-a, b - c), (-a, -b + c), (-a + c, -b)]
-            rings.append([bm.verts.new((x + ox, t, z + od) if axis == 'y' else (x + ox, z + od, t)) for x, z in pts])
-        for lo, hi in zip(rings, rings[1:]):
-            for i in range(8): bm.faces.new((lo[i], lo[(i + 1) % 8], hi[(i + 1) % 8], hi[i]))
-        bm.faces.new(rings[0]); bm.faces.new(rings[-1])
-        return self._add(name, bm, mat, at, rot, bevel, panel, smooth)
-
-    def box(self, name, size, mat, at=(0, 0, 0), rot=(0, 0, 0), bevel=0.004):
-        bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-        return self._add(name, bm, mat, at, rot, bevel, 0, 12)
-
-    def cyl(self, name, r1, r2, h, mat, at=(0, 0, 0), rot=(0, 0, 0), n=12, bevel=0):
-        """r1은 아래, r2는 위 반지름"""
-        bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=n, radius1=r1, radius2=r2, depth=h)
-        bmesh.ops.transform(bm, matrix=Matrix.Rotation(-PI / 2, 4, 'X'), verts=bm.verts)
-        return self._add(name, bm, mat, at, rot, bevel, 0, 40)
-
-    def ball(self, name, r, mat, at):
-        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r)
-        return self._add(name, bm, mat, at, (0, 0, 0), 0, 0, 60)
-
-    def tube(self, name, pts, r, mat, n=6):
-        """점을 잇는 부드러운 선"""
-        cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = max(0, n // 4 - 1); cu.resolution_u = 2
-        sp = cu.splines.new('NURBS'); sp.points.add(len(pts) - 1); sp.use_endpoint_u = True; sp.order_u = min(4, len(pts))
-        for p, q in zip(sp.points, pts): p.co = (*q, 1)
-        o = bpy.data.objects.new(name, cu); bpy.context.collection.objects.link(o); bpy.context.view_layer.update()
-        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        bm = bmesh.new(); bm.from_mesh(me); bpy.data.objects.remove(o); bpy.data.curves.remove(cu); bpy.data.meshes.remove(me)
-        return self._add(name, bm, mat, (0, 0, 0), (0, 0, 0), 0, 0, 60)
-
-    def shade(self, rays=40, far=0.22, dark=0.38):
-        """틈새 그림자를 정점 색으로 굽는다. 빛나는 재질은 그대로 둔다."""
-        bpy.context.view_layer.update()
-        meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']; verts, faces = [], []
-        for o in meshes:
-            k = len(verts); verts += [o.matrix_world @ v.co for v in o.data.vertices]; faces += [[k + i for i in p.vertices] for p in o.data.polygons]
-        tree, rng = BVHTree.FromPolygons(verts, faces), random.Random(1)
-        dirs = []
-        while len(dirs) < rays:
-            d = Vector([rng.uniform(-1, 1) for _ in range(3)])
-            if 0.1 < d.length < 1: dirs.append(d.normalized())
-        for o in meshes:
-            me = o.data; col = me.color_attributes.new('Color', 'BYTE_COLOR', 'CORNER'); me.color_attributes.active_color = col; seen = {}
-            if me.materials[0].name in ('team_glow', 'visor', 'amber'):
-                for c in col.data: c.color = (1, 1, 1, 1)
-                continue
+        bmesh.ops.dissolve_limit(bm, angle_limit=.02, verts=bm.verts, edges=bm.edges)
+        if bevel > .003:  # 더 얇은 깎임은 게임에서 보이지 않는다
+            bmesh.ops.bevel(bm, geom=[e for e in bm.edges if e.is_manifold and e.calc_face_angle(0) > .45 and e.calc_length() > EDGE], offset=bevel, segments=1, profile=.6, affect='EDGES', clamp_overlap=True)
+        idx = NAMES.index(mat)
+        for f in bm.faces: f.material_index = idx; f.smooth = True
+        if panel:  # 넓은 면에 패널 선을 판다
+            for f in [f for f in bm.faces if f.calc_area() > panel]:
+                if not f.is_valid: continue
+                bmesh.ops.inset_individual(bm, faces=[f], thickness=.011 * self.big, use_even_offset=True)
+                ring = bmesh.ops.inset_individual(bm, faces=[f], thickness=.0035 * self.big, depth=-.003 * self.big, use_even_offset=True)['faces']
+                for r in ring: r.material_index = NAMES.index('frame'); r.smooth = False
+        bm.transform(self.m)
+        if self.m.determinant() < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        if self.halves and not self.piece:
+            z, *names = self.halves
+            for k, name in zip((1, -1), names):
+                half = bm.copy(); got = bmesh.ops.bisect_plane(half, geom=[*half.verts, *half.edges, *half.faces], plane_co=(0, 0, z), plane_no=(0, 0, k), clear_inner=True)
+                bmesh.ops.holes_fill(half, edges=[e for e in got['geom_cut'] if isinstance(e, bmesh.types.BMEdge) and e.is_valid])
+                if half.faces: self._add(half, name)
+            bm.free()
+        else: self._add(bm, self.piece)
+    def _add(self, bm, piece):
+        if piece not in self.pieces: self.pieces[piece] = bmesh.new(); self.pivot[piece] = Vector()
+        bm.normal_update(); planes = [(f.normal.copy(), f.normal.dot(f.verts[0].co)) for f in bm.faces]; vs = [v.co.copy() for v in bm.verts]
+        if all(n.dot(v) < d + 1e-4 for n, d in planes for v in vs): self.solids.append((piece, planes))
+        me = bpy.data.meshes.new('t'); bm.to_mesh(me); self.pieces[piece].from_mesh(me); bpy.data.meshes.remove(me); bm.free()
+    def hull(self, pts, mat, s=0, bevel=.004, panel=0):
+        """점을 감싼 각진 덩어리. s=0이면 좌우 대칭, 아니면 그쪽에만"""
+        bm = bmesh.new()
+        for x, y, z in pts:
+            for k in ([s] if s else ([1, -1] if x else [1])): bm.verts.new((x * k, y, z))
+        got = bmesh.ops.convex_hull(bm, input=bm.verts)
+        bmesh.ops.delete(bm, geom=[v for v in {*got['geom_interior'], *got['geom_unused']} if isinstance(v, bmesh.types.BMVert)], context='VERTS')
+        self._put(bm, mat, bevel, panel)
+    def slab(self, axis, pts, w, mat, at=(0, 0, 0), taper=0, bevel=.004, panel=0):
+        """단면을 두께 w로 세운 판. axis x: [z, y], y: [x, z], z: [x, y]. taper만큼 양쪽 면이 좁아진다"""
+        cx, cy = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts); bm = bmesh.new(); rows = []
+        for t, k in ([(-w / 2, 1 - taper), (0, 1), (w / 2, 1 - taper)] if taper else [(-w / 2, 1), (w / 2, 1)]):
+            row = []
+            for a, b in pts:
+                a, b = cx + (a - cx) * k, cy + (b - cy) * k
+                row.append(bm.verts.new({'x': (t, b, a), 'y': (a, t, b), 'z': (a, b, t)}[axis]))
+            rows.append(row)
+        for r1, r2 in zip(rows, rows[1:]):
+            for i in range(len(pts)): j = (i + 1) % len(pts); bm.faces.new((r1[i], r1[j], r2[j], r2[i]))
+        bm.faces.new(rows[0]); bm.faces.new(rows[-1])
+        with self.frame(at): self._put(bm, mat, bevel, panel)
+    def box(self, w, h, d, mat, at, rot=(0, 0, 0), bevel=.003):
+        with self.frame(at, rot): self.slab('x', [(-d / 2, -h / 2), (d / 2, -h / 2), (d / 2, h / 2), (-d / 2, h / 2)], w, mat, bevel=min(bevel, min(w, h, d) * .3))
+    def cyl(self, r1, r2, h, mat, at, axis='y', n=12, tilt=(0, 0, 0)):
+        rot = {'y': (0, 0, 0), 'x': (0, 0, -math.pi / 2), 'z': (math.pi / 2, 0, 0)}[axis]
+        with self.frame(at, tilt), self.frame((0, 0, 0), rot):
+            bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=n, radius1=r1, radius2=max(r2, 1e-4), depth=h, matrix=Matrix.Rotation(-math.pi / 2, 4, 'X'))
+            self._put(bm, mat, 0, 0)
+    def bar(self, a, b, mat='shell', t=.01):
+        a, b = Vector(a), Vector(b); d = b - a; q = Vector((0, 0, 1)).rotation_difference(d).to_matrix().to_4x4(); old = self.m
+        self.m = old @ Matrix.Translation((a + b) / 2) @ q; self.box(t, t, d.length + t * .5, mat, (0, 0, 0), bevel=0); self.m = old
+    def save(self, mats):
+        meshes = {}
+        for name, bm in self.pieces.items():
+            # 볼록한 덩어리 하나에 통째로 파묻힌 면은 보이지 않으니 뺀다
+            solids = [planes for piece, planes in self.solids if piece == name]
+            buried = [f for f in bm.faces if any(all(n.dot(v.co) < d - 2e-4 for n, d in planes for v in f.verts) for planes in solids)]
+            bmesh.ops.delete(bm, geom=buried, context='FACES')
+            bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4]); me = bpy.data.meshes.new(name or self.id); bm.to_mesh(me); meshes[name] = me
+        # 구석의 그늘: 꼭짓점마다 바깥으로 쏘아 막힌 만큼 어둡게 한다
+        verts, polys = [], []
+        for me in meshes.values(): n = len(verts); verts += [v.co.copy() for v in me.vertices]; polys += [[n + i for i in p.vertices] for p in me.polygons]
+        tree = BVHTree.FromPolygons(verts, polys)
+        rays = [Vector((math.sqrt(1 - ((i + .5) / 28) ** 2) * math.cos(i * 2.39996), math.sqrt(1 - ((i + .5) / 28) ** 2) * math.sin(i * 2.39996), (i + .5) / 28)) for i in range(28)]
+        tris, root = 0, bpy.data.objects.new(self.id, None); bpy.context.collection.objects.link(root)
+        for name, me in meshes.items():
+            for m in mats: me.materials.append(m)
+            col = me.color_attributes.new('shade', 'FLOAT_COLOR', 'CORNER'); known = {}
             for p in me.polygons:
-                n = p.normal
+                lit = MATS[NAMES[p.material_index]][3]; tris += len(p.vertices) - 2; q = Vector((0, 0, 1)).rotation_difference(p.normal)
                 for li in p.loop_indices:
-                    vi = me.loops[li].vertex_index; key = (vi, tuple(round(x, 1) for x in n))
-                    if key not in seen:
-                        at = o.matrix_world @ (me.vertices[vi].co.lerp(p.center, 0.12)) + n * 0.002; lost = total = 0
-                        for d in dirs:
-                            d = d if d.dot(n) > 0 else -d; w = d.dot(n); total += w; hit = tree.ray_cast(at, d, far)
-                            if hit[0] is not None: lost += w * (1 - hit[3] / far * 0.7)
-                        seen[key] = 1 - (1 - dark) * min(1, lost / total * 1.35)
-                    v = seen[key]; col.data[li].color = (v, v, v, 1)
+                    v = me.loops[li].vertex_index; key = (v, tuple(round(x, 1) for x in p.normal))
+                    if key not in known:
+                        o = me.vertices[v].co.lerp(p.center, .08) + p.normal * .003; w = hit = 0
+                        for r in rays:
+                            d = tree.ray_cast(o, q @ r, .16 * self.big)[3]; w += r.z; hit += r.z * (1 - d / (.16 * self.big)) if d is not None else 0
+                        known[key] = 1 - .72 * hit / w
+                    k = 1 if lit else known[key]; col.data[li].color = (k, k, k, 1)
+            me.color_attributes.active_color = col
+            me.transform(TO_BLENDER @ Matrix.Translation(-self.pivot[name]))
+            ob = bpy.data.objects.new(name or 'fixed', me); bpy.context.collection.objects.link(ob); ob.parent = root; ob.location = TO_BLENDER @ self.pivot[name]
+            wn = ob.modifiers.new('wn', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; wn.weight = 100
+            me.set_sharp_from_angle(angle=math.radians(50))
+        path = OUT / f'{self.id}.glb'
+        bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_apply=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
+        print(self.id, 'triangles', tris, 'bytes', path.stat().st_size)
 
-    def save(self):
-        self.shade()
-        for o in bpy.context.scene.objects:
-            if o.type == 'MESH':
-                used = {p.material_index for p in o.data.polygons}
-                if 1 not in used: o.data.materials.pop(index=1)
-        blend = os.path.join(ROOT, 'blender', f'{self.name}.blend'); os.makedirs(os.path.dirname(blend), exist_ok=True)
-        bpy.context.preferences.filepaths.save_version = 0
-        bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
-        export(self.name)
+both = (1, -1)
+PARTS = {}
+part = lambda f: PARTS.setdefault(f.__name__, f)
 
-
-def export(name):
-    """열려 있는 장면을 게임 모델로 내보낸다."""
-    out = os.path.join(ROOT, 'src', 'models', f'{name}.glb')
-    bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_apply=True, export_animations=False, export_texcoords=False,
-                              export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_cameras=False, export_lights=False)
-    dep = bpy.context.evaluated_depsgraph_get()
-    tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects if o.type == 'MESH' for p in o.evaluated_get(dep).data.polygons)
-    print(f'{name}: 삼각형 {tris}, {os.path.getsize(out) // 1024}KB')
+# ── 함께 쓰는 조각
+def thruster(p, at, r, tilt=(0, 0, 0)):
+    with p.frame(at, tilt): p.cyl(r * 1.35, r * .8, r * 2.4, 'steel', (0, 0, 0)); p.cyl(r * 1.05, r * 1.05, .006, 'team_glow', (0, -r * 1.2, 0))
+def louvre(p, at, w, h, n=4, rot=(0, 0, 0)):
+    with p.frame(at, rot):
+        p.box(w, h, .012, 'frame', (0, 0, 0), bevel=0)
+        for i in range(n): p.box(w * .9, h / n * .5, .012, 'steel', (0, ((i + .5) / n - .5) * h, .007), (.5, 0, 0), bevel=0)

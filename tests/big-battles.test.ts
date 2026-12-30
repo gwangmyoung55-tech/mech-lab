@@ -3,7 +3,7 @@ import type { Match } from '../src/data/modes.ts'
 import { applyResult, defaultSave, loadSave, writeSave, type Save } from '../src/progress.ts'
 import type { World } from '../src/sim/world.ts'
 
-const team: Match = { mode: 'team', level: 'normal', enemy: 'air', rule: 'rich', map: 'pit', seats: ['air', 'air', 'sniper'] }, ffa: Match = { ...team, mode: 'ffa' }
+const team: Match = { mode: 'team', level: 'normal', rule: 'rich', map: 'pit' }, ffa: Match = { ...team, mode: 'ffa' }
 const end = (winner: World['winner'], place = 0, time = 400) => ({ winner, time, players: Array.from({ length: 4 }, () => ({ place })) }) as unknown as World
 const store = (x?: unknown) => { const m = new Map<string, string>(x ? [['mech-lab', JSON.stringify(x)]] : []); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) } } as unknown as Storage }
 
@@ -15,7 +15,7 @@ test('팀전을 이기면 기지전의 1.5배를 받고, 처음 이긴 난이도
   expect(applyResult(a.save, { ...team, level: 'hard' }, end(0)).earned).toEqual({ pay: 225, first: 100 })
   // 각개전투의 첫 승리는 따로 센다. 기지전의 별은 그대로다.
   expect(applyResult(a.save, ffa, end(0, 1)).earned).toEqual({ pay: 150, first: 100 })
-  expect(a.save.stars).toEqual(defaultSave().stars)
+  expect(a.save.won).toEqual([])
 })
 test('팀전에서 지면 기지전에서 졌을 때와 같다', () => {
   expect(applyResult(defaultSave(), team, end(1)).earned).toEqual({ pay: 20, first: 0 })
@@ -33,7 +33,7 @@ test('이긴 난이도와 고른 맵·자리가 저장되고, 예전 저장도 �
   const { big: _, ...old } = defaultSave(), back = loadSave(store({ ...old, coins: 70 }))
   expect(back.big).toEqual({}); expect(back.coins).toBe(70); expect(back.last).toEqual(defaultSave().last)
   const odd = loadSave(store({ ...old, big: { 'team:pit': ['hard', 'x'], 'team:moon': ['hard'] }, last: { ...team, map: 'moon', seats: ['x', 'swarm'] } }))
-  expect(odd.big).toEqual({ 'team:pit': ['hard'] }); expect(odd.last.map).toBeUndefined(); expect(odd.last.seats).toBeUndefined()
+  expect(odd.big).toEqual({ 'team:pit': ['hard'] }); expect(odd.last.map).toBeUndefined(); expect(odd.last).not.toHaveProperty('seats')
 })
 test('여섯이 싸우는 각개전투는 2등이 절반, 3등이 4분의 1을 받는다', () => {
   const six = { ...ffa, map: 'factory' as const }, over = (place: number) => ({ winner: 5, time: 400, players: Array.from({ length: 6 }, () => ({ place })) }) as unknown as World

@@ -10,8 +10,8 @@ import { BASE_HP, step, unitsUsed } from '../src/sim/world.ts'
 import { matchProblem } from '../src/ui/labels.ts'
 import { deck, put, SCOUT } from './helpers.ts'
 
-const special = (rule: RuleId, enemy: EnemyId = 'swarm', level: Match['level'] = 'normal'): Match => ({ mode: 'special', enemy, level, rule })
-const make = (rule: RuleId, d = deck(SCOUT)) => createMatch(special(rule), d, 1)
+const special = (rule: RuleId, level: Match['level'] = 'normal'): Match => ({ mode: 'special', level, rule })
+const make = (rule: RuleId, d = deck(SCOUT)) => createMatch(special(rule), d, 1, ['swarm'])
 const FLY: Build = { leg: 'dragonfly', body: 'herald', weapon: 'twin' }
 const FLAK: Build = { leg: 'hopper', body: 'herald', weapon: 'flak' }
 
@@ -39,7 +39,7 @@ test('스킬 없음에서는 이유를 알려 주고, 상대도 쓰지 않는다
 })
 describe.each(Object.keys(ENEMIES) as EnemyId[])('공중전: %s', id => {
   test.each(LEVEL_IDS)('%s에서도 상대는 공중 유닛만, 공중을 쏠 수 있는 것으로 싸운다', level => {
-    const { w, others } = createMatch(special('sky', id, level), deck(FLY), 2)
+    const { w, others } = createMatch(special('sky', level), deck(FLY), 2, [id])
     for (const b of w.players[1].deck) if (b) { const r = assemble(b); expect(r.ok && r.stats.air && r.stats.hitsAir).toBe(true) }
     expect(w.players[1].deck.some(b => { const r = b && assemble(b); return r?.ok && r.stats.hitsGround })).toBe(true)
     let n = 0
@@ -61,7 +61,7 @@ test('공중전에서는 지상 유닛을 만들 수 없다', () => {
   expect(w.units).toHaveLength(1)
 })
 test('시작할 수 없는 전투는 이유를 알려 준다', () => {
-  const siege: Match = { mode: 'siege', enemy: 'air', level: 'normal', rule: 'sky' }
+  const siege: Match = { mode: 'siege', level: 'normal', rule: 'sky' }
   expect(matchProblem(deck(SCOUT), siege)).toBeNull()
   expect(matchProblem(deck(FLAK), siege)).toMatch(/지상/)
   expect(matchProblem(deck(FLAK), { ...siege, mode: 'survival' })).toBeNull()
@@ -72,9 +72,9 @@ test('시작할 수 없는 전투는 이유를 알려 준다', () => {
 })
 test('특별 규칙은 규칙별 이긴 표시를 남기고 별은 주지 않는다', () => {
   const a = applyResult(defaultSave(), special('fog'), { winner: 0 })
-  expect(a).toMatchObject({ record: true, earned: { pay: 100, first: 100 }, save: { rules: ['fog'], stars: { swarm: [] } } })
+  expect(a).toMatchObject({ record: true, earned: { pay: 100, first: 100 }, save: { rules: ['fog'], won: [] } })
   expect(applyResult(a.save, special('fog'), { winner: 0 }).record).toBe(false)
-  expect(applyResult(a.save, special('rich', 'air', 'hard'), { winner: 0 })).toMatchObject({ record: true, save: { rules: RULE_IDS.filter(r => r === 'fog' || r === 'rich') } })
+  expect(applyResult(a.save, special('rich', 'hard'), { winner: 0 })).toMatchObject({ record: true, save: { rules: RULE_IDS.filter(r => r === 'fog' || r === 'rich') } })
   const s = loadSave({ getItem: () => JSON.stringify({ ...a.save, rules: ['fog', 'cheat'], last: special('fog') }) } as unknown as Storage)
   expect(s.rules).toEqual(['fog'])
   expect(s.last).toEqual(special('fog'))
