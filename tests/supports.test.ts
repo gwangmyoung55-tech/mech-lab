@@ -111,10 +111,10 @@ test('모든 부품에 SF 모델 파일이 있고, 진영색과 빛나는 부분
     expect(b.length, id).toBeLessThan(80_000)
   }
 })
-test('모든 무기에 고유색과 진영색이 함께 있다', () => {
-  for (const id in WEAPONS) {
+test('모든 무기, 몸통, 다리에 고유색과 진영색이 함께 있다', () => {
+  for (const id in { ...WEAPONS, ...BODIES, ...LEGS }) {
     const b = readFileSync(new URL(`../src/models/${id}.glb`, import.meta.url)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { materials: { name: string }[] }
     expect(j.materials.map(m => m.name), id).toEqual(expect.arrayContaining(['team', 'paint']))
-    expect(b.length, id).toBeLessThan(100_000)
+    if (id in WEAPONS) expect(b.length, id).toBeLessThan(100_000)
   }
 })

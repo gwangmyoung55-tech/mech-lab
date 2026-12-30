@@ -1,23 +1,9 @@
-"""사람형 묶음의 무기와 몸통, 그리고 무기마다 다른 고유색"""
+"""사람형 묶음의 무기와 몸통"""
 import math
-from kit import COLORS, SWAP, both, louvre, part, thruster
+from kit import both, louvre, part, thruster
 from arm import core, forearm
 from shoulder import cradle
 from tower import turret
-for family, ids in {
-    'strike': 'fist drill hammer saw can', 'shadow': 'scythe leech jammer', 'fire': 'flame rockets mortar siege bull', 'frost': 'frost wave beam aegis',
-    'gunner': 'rapid shotgun twin popgun burst raccoon', 'hunter': 'sniper tracker flak lance harpoon',
-}.items(): COLORS.update({id: family for id in ids.split()})
-# 전부터 있던 무기는 흰색과 금색, 진영색 빛만 고유색으로 바꿔 칠한다
-glow = {'team_glow': 'spark', 'amber': 'spark'}
-SWAP.update({id: glow for id in COLORS})
-SWAP.update({id: {**glow, **{k: v for k, v in zip(('shell', 'gold', 'armor'), look.split()) if v != '-'}} for id, look in {
-    'rapid': 'paint paint trim', 'shotgun': 'trim paint trim', 'twin': 'paint paint trim', 'burst': 'paint paint trim', 'flame': 'paint paint -', 'rockets': 'trim paint -',
-    'mortar': 'paint paint -', 'siege': 'paint paint -', 'sniper': 'paint trim -', 'flak': 'paint paint trim', 'lance': 'paint trim -', 'leech': 'paint trim -', 'jammer': 'paint trim -',
-    'beam': 'paint trim -', 'frost': 'paint paint trim', 'aegis': 'paint trim -', 'drill': 'trim paint -', 'hammer': 'paint paint -',
-}.items()})
-SWAP['flame']['steel'] = 'trim'; SWAP['frost']['visor'] = 'spark'; SWAP['flak']['steel'] = 'paint'
-
 @part
 def fist(p):
     p.cyl(.05, .05, .1, 'frame', (.02, .09, -.01), 'x')
