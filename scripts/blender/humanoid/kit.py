@@ -10,8 +10,8 @@ FWD = (PI / 2, 0, 0)   # y로 선 원기둥을 앞으로 눕힌다
 AXLE = (0, 0, PI / 2)  # 옆으로 눕힌다
 # 게임 재질과 같은 이름과 값. 색은 sRGB
 MATERIALS = {
-    'team': (0xd4d4d4, 1, 0.5, 0), 'team_glow': (0xffffff, 0, 1, 0xffffff), 'armor': (0x505a64, 1, 0.5, 0), 'panel': (0x6a7580, 1, 0.5, 0),
-    'frame': (0x171b20, 1, 0.5, 0), 'steel': (0x3b444d, 1, 0.5, 0), 'visor': (0x9ff4ff, 0, 1, 0x35c8e0), 'amber': (0xffb066, 0, 1, 0xd9641e),
+    'team': (0xd4d4d4, 1, 0.5, 0), 'team_glow': (0xffffff, 0, 1, 0xffffff), 'armor': (0x465e22, 1, 0.5, 0), 'panel': (0x6a7580, 1, 0.5, 0),
+    'paint': (0x8ad010, 1, 0.5, 0), 'frame': (0x20281a, 1, 0.5, 0), 'steel': (0x3b444d, 1, 0.5, 0), 'visor': (0x9ff4ff, 0, 1, 0x35c8e0), 'amber': (0xffb066, 0, 1, 0xd9641e),
 }
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
