@@ -1,3 +1,4 @@
+import type { BaseBuild } from '../data/baseParts.ts'
 import { fieldOf, LEVELS, MODES, RULES, type Match } from '../data/modes.ts'
 import { TRAITS, WEAPONS } from '../data/parts.ts'
 import { BattleScene } from '../render/battleScene.ts'
@@ -11,7 +12,7 @@ import { costProblem, SKILLS, skillProblem } from '../sim/skills.ts'
 import { commanded } from '../sim/bodies.ts'
 import { isVisible, spotted, visibleEnemies } from '../sim/vision.ts'
 import {
-  baseId, foeBases, hasBase, SP_LIMIT, step, WATT_MAX,
+  baseId, foeBases, hasBase, SP_LIMIT, step, unitCap, wattMax,
   type Command, type Order, type SkillId, type Unit, type Vec, type Who, type World, unitsUsed } from '../sim/world.ts'
 import { HOLD_TIME, PLANT_BOOST } from '../sim/power.ts'
 import { hear, type Sound } from '../sound.ts'
@@ -33,12 +34,12 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(
 
 export type BattleOptions = { speed: number; foeHp?: number }
 
-export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Match, sound: Sound, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1 }): () => void {
+export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: BaseBuild, match: Match, sound: Sound, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1 }): () => void {
   const level = LEVELS[match.level]
-  const { w, others } = createMatch(match, deck.map(b => b && { ...b }), (Math.random() * 2 ** 31) | 0)
+  const { w, others } = createMatch(match, deck.map(b => b && { ...b }), (Math.random() * 2 ** 31) | 0, undefined, { ...base })
   const rule = match.mode === 'special' ? RULES[match.rule] : null
   const usable = (b: Build | null): b is Build => { const r = b && assemble(b); return !!r && r.ok && (!w.rules.airOnly || r.stats.air) }
-  const decks = w.players.map(p => p.deck), cap = w.rules.unitCap
+  const decks = w.players.map(p => p.deck), cap = unitCap(w, ME)
   if (opt.foeHp) for (const p of w.players) if (p.side !== ME) p.baseHp = opt.foeHp
   const full = w.players.map(p => p.baseHp), myFull = full[ME]
   const field = fieldOf(match), names = callNames(match), ffa = w.rules.ffa, paints = paintsOf(w.players.map(p => p.side)), crew = w.players.map((_, i) => i)
@@ -319,22 +320,22 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], match: Ma
       b.querySelector<HTMLElement>('.bar i')!.style.width = pct(c.out ? 0 : c.baseHp / full[i])
     } else {
       $('.myhp').style.width = pct(p.baseHp / myFull)
-      $('.myhpn').textContent = String(Math.max(0, Math.ceil(p.baseHp)))
+      $('.myhpn').textContent = `${Math.max(0, Math.ceil(p.baseHp))}${p.barrier > 0 ? ` +${Math.ceil(p.barrier)}` : ''}`
     }
     for (const b of el.querySelectorAll<HTMLElement>('[data-plant]')) { const { side } = w.plants[Number(b.dataset.plant)]; b.style.setProperty('--c', side === null ? '#8d99a3' : scene.sideTone(side)) }
     for (const b of el.querySelectorAll<HTMLElement>('.signal[data-signal]')) b.classList.toggle('no', signalProblem(w, ME) !== null)
     const move = $('.signal.move'), wait = Math.ceil(p.flyReady - w.time)
     move.classList.toggle('no', flyProblem(w, ME) !== null)
-    move.querySelector('b')!.textContent = p.out ? '기지 이동' : p.flight ? { rise: '이륙 중', fly: '비행 중', land: '착륙 중' }[p.flight.phase] : wait > 0 ? `기지 이동 · ${wait}초` : '기지 이동'
+    move.querySelector('b')!.textContent = p.out ? '기지 이동' : !p.kit.fly ? '이동 불가' : p.flight ? { rise: '이륙 중', fly: '비행 중', land: '착륙 중' }[p.flight.phase] : wait > 0 ? `기지 이동 · ${wait}초` : '기지 이동'
     if (field) { /* 위에서 그렸다 */ } else if (w.survival) {
       const { wave, cleared, next, nextAt } = w.survival
       $('.waves b').textContent = `${cleared}번 막음${wave > cleared ? ` · ${wave}번째 공격 중` : ''}`
       $('.waves span').textContent = `다음 ${Math.max(0, Math.ceil(nextAt - w.time))}초 뒤: ${next.from}, ${next.name}${next.boss ? ' + 큰 유닛' : ''}`
     } else { $('.foehpi').style.width = pct(q.baseHp / full[FOE]); $('.foehpn').textContent = String(Math.max(0, Math.ceil(q.baseHp))) }
     $('.clock').textContent = clock(w.time)
-    $('.watt .bar i').style.width = pct(p.watt / WATT_MAX)
+    $('.watt .bar i').style.width = pct(p.watt / wattMax(w, ME))
     const rest = p.wattPausedUntil - w.time
-    $('.watt span').textContent = rest > 0 ? `${Math.floor(p.watt)} · 충전 멈춤 ${Math.ceil(rest)}초` : `${Math.floor(p.watt)} / ${WATT_MAX}`
+    $('.watt span').textContent = rest > 0 ? `${Math.floor(p.watt)} · 충전 멈춤 ${Math.ceil(rest)}초` : `${Math.floor(p.watt)} / ${wattMax(w, ME)}`
     const count = used()
     for (const b of el.querySelectorAll<HTMLElement>('.make[data-slot]')) {
       const c = costs[Number(b.dataset.slot)]

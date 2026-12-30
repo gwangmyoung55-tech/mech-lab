@@ -19,12 +19,14 @@ export type Level = Brain & {
   income: number
   /** 버티기의 공격 규모(배) */
   siege: number
+  /** 상대 기지에서 기본이 아닌 부품을 다는 칸의 수 */
+  baseParts: number
 }
 export const LEVELS: Record<LevelId, Level> = {
-  easy: { name: '쉬움', desc: '상대 와트가 25% 느리게 차고, 늦게 출발하고, 스킬을 쓰지 않아요.', income: 0.75, siege: 0.75, skills: false, regroup: false, smart: false, marchFrom: 90 },
-  normal: { name: '보통', desc: '조건은 나와 똑같고, 불리하면 물러나 다시 모여요.', income: 1, siege: 1, skills: true, regroup: true, smart: false, marchFrom: 0 },
-  hard: { name: '어려움', desc: '조건은 같지만, 내 유닛에 맞춰 생산하고 두 갈래 공격과 빈 기지 습격도 해요. 크레딧을 더 많이 받아요.', income: 1, siege: 1.25, skills: true, regroup: true, smart: true, marchFrom: 0 },
-  nightmare: { name: '악몽', desc: '어려움처럼 싸우면서 상대 와트가 30% 빨리 차요. 크레딧을 두 배로 받아요.', income: 1.3, siege: 1.6, skills: true, regroup: true, smart: true, marchFrom: 0 },
+  easy: { name: '쉬움', desc: '상대 와트가 25% 느리게 차고, 늦게 출발하고, 스킬을 쓰지 않아요.', income: 0.75, siege: 0.75, baseParts: 0, skills: false, regroup: false, smart: false, marchFrom: 90 },
+  normal: { name: '보통', desc: '조건은 나와 똑같고, 불리하면 물러나 다시 모여요.', income: 1, siege: 1, baseParts: 2, skills: true, regroup: true, smart: false, marchFrom: 0 },
+  hard: { name: '어려움', desc: '조건은 같지만, 내 유닛에 맞춰 생산하고 두 갈래 공격과 빈 기지 습격도 해요. 크레딧을 더 많이 받아요.', income: 1, siege: 1.25, baseParts: 3, skills: true, regroup: true, smart: true, marchFrom: 0 },
+  nightmare: { name: '악몽', desc: '어려움처럼 싸우면서 상대 와트가 30% 빨리 차요. 크레딧을 두 배로 받아요.', income: 1.3, siege: 1.6, baseParts: 4, skills: true, regroup: true, smart: true, marchFrom: 0 },
 }
 export const LEVEL_IDS = Object.keys(LEVELS) as LevelId[]
 

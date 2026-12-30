@@ -4,7 +4,7 @@ import type { Hit } from './combat.ts'
 import { free, settle } from './legs.ts'
 import { clampToMap } from './path.ts'
 import { veiled } from './vision.ts'
-import { spawnUnit, TICK, WATT_MAX, type Side, type SimEvent, type Unit, type Vec, type World } from './world.ts'
+import { BASE_RADIUS, spawnUnit, TICK, wattMax, type Side, type SimEvent, type Unit, type Vec, type World } from './world.ts'
 
 type BodyAct = Extract<SimEvent, { t: 'body' }>['act']
 const gap = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -123,7 +123,8 @@ export function change(w: World): void {
 const FALLS = new Set(['mortar', 'siege'])
 /** 가까이에서 직접 쏜 적에게 돌려줄 피해를 적어 둔다. 다음 틱에 들어간다. */
 export function thorns(w: World, h: Hit, dealt: number): void {
-  const t = h.target
+  const t = h.target, spiky = h.target ? 0 : w.players[h.base!].kit.thorn, near = h.target ? 0 : gap(h.origin, w.map.bases[h.base!]) - BASE_RADIUS
+  if (spiky && dealt > 0 && h.by && !h.burn && !FALLS.has(h.weapon) && near <= TRAITS.thornReach + 1e-9) w.thorns.push({ id: h.by, from: h.base!, slot: null, air: false, origin: { x: w.map.bases[h.base!].x, y: w.map.bases[h.base!].y }, amount: dealt * spiky })
   if (!t || t.body !== 'urchin' || dealt <= 0 || h.by === undefined || h.burn || FALLS.has(h.weapon) || gap(h.origin, t.pos) > TRAITS.thornReach + 1e-9) return
   w.thorns.push({ id: h.by, from: t.owner, slot: t.slot, air: t.stats.air, origin: { ...t.pos }, amount: dealt * TRAITS.thorn })
   if (w.time - t.thornAt < 0.25 - 1e-9) return // 쉬지 않고 닿는 무기에 가시가 떨리지 않게 한다
@@ -176,7 +177,7 @@ export function scrap(w: World, dead: Unit): void {
   let best: Unit | null = null, near: number = TRAITS.scrapReach + 1e-9
   for (const u of w.units) if (u.body === 'junker' && u.side !== dead.side && u.hp > 0 && gap(u.pos, dead.pos) <= near) { best = u; near = gap(u.pos, dead.pos) }
   if (!best) return
-  const p = w.players[best.owner], amount = Math.min(TRAITS.scrapMost, dead.stats.watt * TRAITS.scrap, WATT_MAX - p.watt)
+  const p = w.players[best.owner], amount = Math.min(TRAITS.scrapMost, dead.stats.watt * TRAITS.scrap, wattMax(w, best.owner) - p.watt)
   if (amount < 0.5 || p.out) return
   p.watt += amount
   w.events.push({ t: 'scrap', id: best.id, who: best.owner, side: best.side, pos: { ...best.pos }, from: { ...dead.pos }, amount })

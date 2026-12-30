@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { basePart } from '../data/baseParts.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { LEGS, partName, WEAPONS } from '../data/parts.ts'
 
@@ -43,7 +44,7 @@ function moved(out: THREE.BufferGeometry, to: THREE.Matrix4): THREE.BufferGeomet
 /** 모델을 등록한다. 유닛이 많아도 가볍도록 재질이 같은 조각끼리 합친다. */
 export function setPartModel(id: string, root: THREE.Object3D): void {
   const found = new Map<string, { source: THREE.MeshStandardMaterial; team: boolean; piece: string; parts: THREE.BufferGeometry[] }>(), axes = new Map<string, THREE.Vector3>()
-  const moves = id in LEGS ? PIECE : id in WEAPONS ? GUN : id === 'base' ? BASE : null
+  const moves = id in LEGS ? PIECE : id in WEAPONS ? GUN : id === 'base' || basePart(id) ? BASE : null
   const walk = (o: THREE.Object3D, inTeam: boolean, piece: string): void => {
     inTeam ||= TEAM.test(o.name)
     if (!piece && moves?.test(o.name)) { piece = o.name; axes.set(piece, new THREE.Vector3().setFromMatrixPosition(o.matrixWorld)) }
@@ -142,7 +143,7 @@ export async function loadPartModels(files: Record<string, string>): Promise<str
   const results = await Promise.all(list.map(async ([path, url]) => {
     const id = path.split('/').pop()!.replace(/\.glb$/i, '')
     try {
-      if (id !== 'base' && partName(id) === id) throw new Error('이런 부품 id가 없어요. src/data/parts.ts를 확인하세요')
+      if (id !== 'base' && !basePart(id) && partName(id) === id) throw new Error('이런 부품 id가 없어요. src/data/parts.ts를 확인하세요')
       const res = await fetch(url)
       if (!res.ok) throw new Error(`파일을 받지 못했어요 (${res.status})`)
       setPartModel(id, (await new GLTFLoader().parseAsync(await res.arrayBuffer(), '')).scene)

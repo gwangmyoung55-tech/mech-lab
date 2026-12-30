@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { MAP } from '../src/data/map.ts'
 import { BASE_RADIUS } from '../src/sim/world.ts'
-import { clearPartModels, loadPartModels } from '../src/render/models.ts'
+import { clearPartModels, loadPartModels, modelPieces } from '../src/render/models.ts'
 import { BaseMotion, cuesBetween, wreckLevel, FLY_HEIGHT } from '../src/render/baseMotion.ts'
 import { PAINTS } from '../src/render/paint.ts'
+import { baseKindOf, BASE_KINDS, BASE_PARTS, DEFAULT_BASE } from '../src/data/baseParts.ts'
 import { baseModel, blocks, hangar } from '../src/render/scenery.ts'
 
 const size = (o: THREE.Object3D) => { o.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(o) }
@@ -100,5 +101,24 @@ test('출격 요새 모델도 막힌 자리 안에 서고 움직일 조각이 �
     // 뜰 때는 조각이 차례로 물리고, 내릴 때는 땅을 한 번만 친다
     expect(cuesBetween(0, 1).map(c => c.kind)).toEqual(['lock', 'blast', 'lock', 'lock', 'lock', 'lock', 'lock'])
     expect(cuesBetween(1, 0).filter(c => c.kind === 'slam')).toHaveLength(1)
+  } finally { clearPartModels() }
+})
+test('기지 부품 모델은 기지 조각의 제자리에 붙고, 터를 벗어나지 않고, 적게 그린다', async () => {
+  const ids = BASE_KINDS.flatMap(([k]) => Object.keys(BASE_PARTS[k]).filter(id => BASE_PARTS[k][id].price > 0)), files = Object.fromEntries(['base', ...ids].map(id => [`./models/${id}.glb`, `data:model/gltf-binary;base64,${readFileSync(`src/models/${id}.glb`).toString('base64')}`]))
+  try {
+    expect(await loadPartModels(files)).toEqual([])
+    const axes = new Map(modelPieces('base'))
+    for (const id of ids) {
+      expect(modelPieces(id).length, id).toBeGreaterThan(0)
+      for (const [piece, at] of modelPieces(id)) expect(axes.get(piece)?.distanceTo(at) ?? NaN, `${id} ${piece}`).toBeLessThan(0.001)
+      const kit = { ...DEFAULT_BASE, [baseKindOf(id)]: id }, b = baseModel(0, kit), m = new BaseMotion(b, 0x3388ff)
+      m.pose(0, 0); b.updateMatrixWorld(true)
+      let drawn = 0
+      const box = new THREE.Box3()
+      b.traverseVisible(o => { if (o instanceof THREE.Mesh) { drawn++; box.expandByObject(o) } })
+      expect(Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z), id).toBeLessThan(BASE_RADIUS + 0.45)
+      expect(box.min.y, id).toBeGreaterThan(-0.15); expect(drawn, id).toBeLessThanOrEqual(11)
+      expect(m.fire(new THREE.Vector3(8, 0, 0), 1).length, id).toBeGreaterThan(0)
+    }
   } finally { clearPartModels() }
 })

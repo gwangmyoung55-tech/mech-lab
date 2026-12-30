@@ -2,7 +2,7 @@ import { commanded } from './bodies.ts'
 import { settle } from './legs.ts'
 import { unbound } from './status.ts'
 import { spotted } from './vision.ts'
-import { rallyPoint, sideOf, SP_LIMIT, WATT_MAX, wattRate, type Command, type SkillId, type Vec, type Who, type World } from './world.ts'
+import { rallyPoint, sideOf, SP_LIMIT, WATT_MAX, wattMax, wattRate, type Command, type SkillId, type Vec, type Who, type World } from './world.ts'
 
 export const SKILLS: Record<SkillId, { name: string; watt: number; sp: number; radius: number; desc: string }> = {
   charge: { name: '즉시 충전', watt: 0, sp: 20, radius: 0, desc: '와트를 가득 채우지만, 채운 만큼 한동안 와트가 차지 않아요.' },
@@ -30,7 +30,7 @@ export function skillProblem(w: World, who: Who, cmd: SkillCommand): string | nu
   if (cost) return cost
   if (cmd.skill === 'charge') {
     if (w.time < p.wattPausedUntil) return '충전이 멈춘 동안에는 다시 쓸 수 없어요.' // 이어 쓰면 와트가 무한해진다
-    return WATT_MAX - p.watt < 1 ? '와트가 이미 가득해요.' : null
+    return WATT_MAX - p.watt < 1 ? (p.kit.store ? `즉시 충전은 ${WATT_MAX}와트까지만 채워요.` : '와트가 이미 가득해요.') : null
   }
   if (cmd.skill === 'refund') return w.units.some(u => u.owner === who && commanded(u) && cmd.units?.includes(u.id)) ? null : '환급할 유닛을 먼저 선택하세요.'
   if (cmd.skill === 'recall' && p.flight) return '기지가 날고 있어서 불러올 수 없어요.'
@@ -45,13 +45,13 @@ export function useSkill(w: World, who: Who, cmd: SkillCommand): boolean {
   let at = cmd.at ?? w.map.bases[who]
 
   if (cmd.skill === 'charge') {
-    const filled = WATT_MAX - p.watt
+    const filled = WATT_MAX - p.watt // 더 큰 통도 여기까지만 채운다
     p.watt = WATT_MAX
     p.wattPausedUntil = w.time + (filled / wattRate(w, who)) * 1.3
   } else if (cmd.skill === 'refund') {
     const mine = w.units.filter(u => u.owner === who && commanded(u) && cmd.units?.includes(u.id))
     at = { ...mine[0].pos }
-    p.watt = Math.min(WATT_MAX, p.watt + mine.reduce((n, u) => n + u.stats.watt, 0) * 0.6)
+    p.watt = Math.min(wattMax(w, who), p.watt + mine.reduce((n, u) => n + u.stats.watt, 0) * 0.6)
     w.units = w.units.filter(u => !mine.includes(u))
   } else if (cmd.skill === 'recall') {
     const mine = w.units.filter(u => u.owner === who && commanded(u) && near(u.pos, at, s.radius))

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { DEFAULT_BASE, type BaseBuild } from '../data/baseParts.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { GameMap, MapId } from '../data/map.ts'
 import { attachModels, hasModel, modelPieces } from './models.ts'
@@ -139,15 +140,23 @@ export function blocks(cells: [number, number][], map: GameMap): THREE.Group {
   return group
 }
 
-/** 진영의 기지. 가운데가 원점, 문은 +x를 본다. 문짝·포탑·동력로는 이름 붙은 그룹이다. */
-export function baseModel(paint: number): THREE.Group {
+/** 그 부품을 달면 기본 기지에서 빠지는 조각 */
+const TURRETS = ['turretA', 'turretB']
+const SWAPS: Record<string, string[]> = {
+  bastion: ['tower'], carrier: ['tower'], howitzer: TURRETS, flakpod: TURRETS, longgun: TURRETS, torch: TURRETS, tesla: TURRETS, scanner: ['radar'],
+  anchor: ['jetAA', 'jetAB', 'jetBA', 'jetBB', 'bladeA1', 'bladeA2', 'bladeA3', 'bladeB1', 'bladeB2', 'bladeB3'],
+}
+/** 진영의 기지. 가운데가 원점, 문은 +x를 본다. 문짝·포탑·동력로는 이름 붙은 그룹이고, 단 부품은 같은 이름의 조각에 붙는다. */
+export function baseModel(paint: number, kit: BaseBuild = DEFAULT_BASE): THREE.Group {
   if (!hasModel('base')) return plainBase(paint)
   const group = new THREE.Group(), body = new THREE.Group(), color = PAINTS[paint].main
+  group.userData.gun = kit.gun
   body.rotation.y = Math.PI / 2 // 모델은 앞(+z)을 본다
   attachModels(body, [{ id: 'base', at: [0, 0, 0] }], color)
+  const worn = Object.values(kit).filter(hasModel), gone = new Set(worn.flatMap(id => SWAPS[id] ?? []))
   for (const [piece, axis] of modelPieces('base')) {
     const o = new THREE.Group(); o.name = piece; o.position.copy(axis)
-    attachModels(o, [{ id: 'base', at: [0, 0, 0], piece }], color)
+    attachModels(o, [...(gone.has(piece) ? [] : ['base']), ...worn].map(id => ({ id, at: [0, 0, 0], piece })), color)
     body.add(o)
   }
   body.traverse(o => { if (o instanceof THREE.Mesh) o.receiveShadow = o.castShadow })

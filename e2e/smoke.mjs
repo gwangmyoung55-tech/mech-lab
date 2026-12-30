@@ -130,6 +130,25 @@ const flows = {
     await page.click('[data-act=back]'); await page.waitForSelector('.home')
     assert.deepEqual(errors, [])
   },
+  async '기지 조립하고 싸우기'(open) {
+    const { page, errors } = await open('', () => { if (!localStorage.getItem('mech-lab')) localStorage.setItem('mech-lab', JSON.stringify({ v: 1, owned: [], coins: 330, deck: [{ leg: 'biped', body: 'porter', weapon: 'twin' }] })) })
+    await page.click('[data-act=lab]'); await page.click('[data-tab=base]')
+    assert.match(await page.textContent('h1'), /내 기지/); assert.match(await page.textContent('[data-part=fort]'), /장착 중/)
+    await page.click('[data-part=bastion]'); assert.match(await page.textContent('.stats'), /지금 · 요새.*4500.*바꾸면 · 방패 성채.*5625/)
+    await page.screenshot({ path: 'shots/base-lab.png' })
+    await page.click('[data-act=buy]'); await page.click('[data-act=no]'); assert.match(await page.textContent('.coins'), /330/)
+    await page.click('[data-act=buy]'); await page.click('[data-act=yes]'); assert.match(await page.textContent('.coins'), /150/); await page.click('[data-act=wear]')
+    await page.click('[data-kind=gear]'); await page.click('[data-part=barrier]'); assert.equal(await page.isDisabled('[data-act=buy]'), true); assert.match(await page.textContent('.act'), /모자라요/)
+    await page.click('[data-kind=engine]'); await page.click('[data-part=anchor]'); assert.equal(await page.isDisabled('[data-act=fly]'), true)
+    await page.click('[data-act=buy]'); await page.click('[data-act=yes]'); await page.click('[data-act=wear]')
+    await page.click('[data-act=fire]'); assert.match(await page.textContent('.stats'), /쏘고 있어요/)
+    await page.click('[data-tab=unit]'); assert.match(await page.textContent('h1'), /1번 칸/); await page.click('[data-act=home]')
+    await page.reload(); await page.waitForSelector('.home'); await page.click('[data-act=shop]'); await page.click('[data-act=base]')
+    assert.match(await page.textContent('[data-part=bastion]'), /장착 중/); await page.click('[data-act=home]')
+    await page.click('.home .start .go'); await page.waitForSelector('.battle')
+    assert.match(await page.textContent('.myhpn'), /^646\d/); assert.match(await page.textContent('.signal.move'), /이동 불가/)
+    assert.deepEqual(errors, [])
+  },
   async '능력치 비교와 시험 사격 멈춤'(open) {
     const { page, errors } = await open()
     await page.click('[data-slot="1"]'); await page.click('[data-part=crab]')

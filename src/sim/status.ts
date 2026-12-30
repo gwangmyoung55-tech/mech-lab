@@ -39,7 +39,7 @@ export function afflict(w: World, h: Hit): void {
   if (!t) return
   if (h.weapon === 'hammer') { for (const u of w.units) if (u.side !== sideOf(w, h.from) && Math.hypot(u.pos.x - t.pos.x, u.pos.y - t.pos.y) <= TRAITS.stunRadius) stun(w, u) }
   else if (h.weapon === 'jammer') t.jammedUntil = w.time + TRAITS.jamTime
-  else if (h.weapon === 'frost') { if (!t.boss && !unbound(t)) t.chilledUntil = w.time + TRAITS.chillTime }
+  else if (h.weapon === 'frost' || h.weapon === 'tesla') { if (!t.boss && !unbound(t)) t.chilledUntil = w.time + TRAITS.chillTime }
   else if (h.weapon === 'flame' && h.slot !== null) t.scorch = { until: w.time + TRAITS.scorchTime, from: h.from, slot: h.slot }
 }
 

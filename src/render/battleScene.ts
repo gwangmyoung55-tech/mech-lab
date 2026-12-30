@@ -8,7 +8,7 @@ import { explodes, steady, heatOf } from '../sim/combat.ts'
 import { reach } from '../sim/legs.ts'
 import { HOLD_TIME, PLANT_RADIUS } from '../sim/power.ts'
 import { isVisible, secret, spotted } from '../sim/vision.ts'
-import { BASE_RADIUS, BASE_RANGE, baseOwner, baseSight, hasBase, sideOf, type Aim, type Side, type SimEvent, type Unit, type Vec, type Who, type World } from '../sim/world.ts'
+import { BASE_RADIUS, baseOwner, baseSight, hasBase, sideOf, type Aim, type Side, type SimEvent, type Unit, type Vec, type Who, type World } from '../sim/world.ts'
 import { Effects } from './effects.ts'
 import { PAINTS, paintsOf } from './paint.ts'
 import { baseModel, blocks, hollow, paintGround, plantModel, shaft } from './scenery.ts'
@@ -48,6 +48,8 @@ export class BattleScene {
   /** 기지마다 변신 모습, 화면에 그린 자리, 변신 정도 0–1, 나아가는 세기, 땅을 친 시각, 내릴 자리 표시 */
   private flights: { motion: BaseMotion; at: THREE.Vector2; k: number; push: number; slam: number; pad: THREE.Mesh }[] = []
   /** 기지에서 떨어져 구르는 장갑판 */
+  /** 방어막을 단 기지를 감싸는 빛 */
+  private domes: (THREE.Mesh | null)[] = []
   private plates: { o: THREE.Object3D; v: THREE.Vector3; spin: THREE.Vector3; born: number; lift: number }[] = []
   private lookAt = 0
   private baseHitAt: number[]
@@ -130,9 +132,12 @@ export class BattleScene {
       root.position.set(p.at.x, 0, p.at.y); this.scene.add(root); this.plants.push({ glow, edge, fill })
     }
     for (const { b, who } of homes) {
-      const base = baseModel(this.paints[who]); base.rotation.y = Math.atan2(-b.face.y, b.face.x); base.position.set(b.x, 0, b.y)
+      const base = baseModel(this.paints[who], this.w.players[who].base); base.rotation.y = Math.atan2(-b.face.y, b.face.x); base.position.set(b.x, 0, b.y)
       this.scene.add(base); this.bases.push(base)
       const pad = this.square(PAINTS[this.paints[who]].main)
+      const dome = this.w.players[who].kit.barrier ? new THREE.Mesh(new THREE.IcosahedronGeometry(3.3, 2).scale(1, 0.95, 1), new THREE.MeshBasicMaterial({ color: PAINTS[this.paints[who]].main, transparent: true, depthWrite: false })) : null
+      if (dome) this.scene.add(dome)
+      this.domes.push(dome)
       this.flights.push({ motion: new BaseMotion(base, PAINTS[this.paints[who]].main), at: new THREE.Vector2(b.x, b.y), k: 0, push: 0, slam: -Infinity, pad })
     }
   }
@@ -309,7 +314,7 @@ export class BattleScene {
     v?.unit.fire(aim, this.clock, e.weapon === 'twin' && e.aims[1] ? toward(e.aims[1].to) : aim)
     const from = e.side === this.side || this.seeUnit(e.by, e.from), shown = e.aims.map(a => from || e.side !== this.side || this.seeUnit(a.target, a.to))
     if (!shown.includes(true)) return
-    const who = e.weapon === 'base' ? this.w.map.bases.findIndex(b => b.x === e.from.x && b.y === e.from.y) : -1
+    const who = e.by === null ? this.w.map.bases.findIndex(b => b.x === e.from.x && b.y === e.from.y) : -1
     const guns = this.flights[who]?.motion.fire(new THREE.Vector3(e.to.x, 0, e.to.y), this.clock) ?? []
     const points = v ? v.unit.muzzles() : guns.length ? guns : [new THREE.Vector3(e.from.x + Math.sin(aim) * 1.2, 2.2, e.from.y + Math.cos(aim) * 1.2)]
     if (from) {
@@ -379,11 +384,18 @@ export class BattleScene {
       this.lookAt = this.clock + 0.15
       this.flights.forEach((v, i) => {
         const p = this.w.players[i], b = this.w.map.bases[i]
-        let best: Unit | null = null, bd = p.out || p.flight ? 0 : BASE_RANGE + BASE_RADIUS + 3
+        let best: Unit | null = null, bd = p.out || p.flight ? 0 : p.kit.gun.range + BASE_RADIUS + 3
         for (const u of this.w.units) if (u.side !== p.side && gap2(u.pos, b) < bd && isVisible(this.w, p.side, u.pos) && (u.side === this.side || this.see(u.pos))) { best = u; bd = gap2(u.pos, b) }
         v.motion.aim(best && new THREE.Vector3(best.pos.x, 0, best.pos.y))
       })
     }
+    this.domes.forEach((o, i) => {
+      if (!o) return
+      const p = this.w.players[i], left = p.barrier / p.kit.barrier, since = this.clock - this.baseHitAt[i], m = o.material as THREE.MeshBasicMaterial
+      o.visible = left > 0 && !p.out && (p.side === this.side || this.all || this.see(this.w.map.bases[i]))
+      o.position.set(this.flights[i].at.x, this.baseLift(i), this.flights[i].at.y)
+      m.opacity = 0.05 + 0.09 * left + (since < 0.25 ? (1 - since / 0.25) * 0.3 : 0)
+    })
     this.bases.forEach((g, i) => {
       this.shed(i)
       this.flyBase(i, dt)
@@ -460,7 +472,7 @@ export class BattleScene {
       g.fillStyle = f; g.beginPath(); g.arc(p.x * k, p.y * k, r * k, 0, 7); g.fill()
     }
     if (this.all) return void (this.fogTexture.needsUpdate = true, g.globalCompositeOperation = 'source-over', g.clearRect(0, 0, W, H))
-    this.w.players.forEach((p, i) => { if (p.side === this.side && (!p.out || this.w.winner !== null)) hole(this.w.map.bases[i], baseSight(this.w)) })
+    this.w.players.forEach((p, i) => { if (p.side === this.side && (!p.out || this.w.winner !== null)) hole(this.w.map.bases[i], baseSight(this.w, i)) })
     for (const u of this.w.units) if (u.side === this.side) hole(u.pos, u.stats.sight)
     this.fogTexture.needsUpdate = true
   }

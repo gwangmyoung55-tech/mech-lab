@@ -4,6 +4,7 @@ import { createPreview } from '../render/preview.ts'
 import type { Build } from '../sim/assembly.ts'
 import type { Sound } from '../sound.ts'
 import { problem, swap, withRo } from './compare.ts'
+import { tabs } from './baseLab.ts'
 import { mountFullscreen } from './fullscreen.ts'
 import { buildName, NOT_SAVED, roleOf } from './labels.ts'
 import { card, coins, facts, firedText, loadChip, notes, priceTag, rail, statLines, versus } from './partInfo.ts'
@@ -13,11 +14,11 @@ import { mountVolume } from './volume.ts'
 export type LabAt = { slot: number; kind: PartKind; draft: Partial<Build> }
 
 /** 조립 화면. 부품을 누르면 바꾼 모습과 차이를 보여 주고, 장착을 눌러야 달린다. */
-export function mountLab(root: HTMLElement, save: Save, wasSaved: boolean, sound: Sound, onChange: (s: Save) => boolean, onHome: () => void, onShop: (at: LabAt, id?: string) => void, at: LabAt): () => void {
+export function mountLab(root: HTMLElement, save: Save, wasSaved: boolean, sound: Sound, onChange: (s: Save) => boolean, onHome: () => void, onShop: (at: LabAt, id?: string) => void, onBase: () => void, at: LabAt): () => void {
   let { slot, kind } = at, draft: Partial<Build> = { ...at.draft }, look = '', fired = '', saved = wasSaved
   root.innerHTML = `<div class="screen lab"><div class="stage"></div>
     <header><button class="back" data-act="home">격납고</button><h1></h1><span class="intro"></span><span class="chip num load"></span>${coins(save.coins)}<div class="vol"></div></header>
-    <div class="side"><div class="rail" role="tablist" aria-label="부품 종류"></div><button data-act="fire">시험 사격</button><button data-act="clear">칸 비우기</button></div>
+    <div class="side">${tabs('unit')}<div class="rail" role="tablist" aria-label="부품 종류"></div><button data-act="fire">시험 사격</button><button data-act="clear">칸 비우기</button></div>
     <section class="view"><button class="turn" data-act="prev" aria-label="앞 칸">‹</button><button class="turn" data-act="next" aria-label="다음 칸">›</button></section>
     <section class="stats num" aria-label="능력치"></section>
     <section class="parts" aria-label="부품"><div class="plist"></div><div class="act"></div></section></div>`
@@ -72,6 +73,7 @@ export function mountLab(root: HTMLElement, save: Save, wasSaved: boolean, sound
     if (!focus) return
     if (d.act !== 'wear' && d.act !== 'fire') sound.play('select')
     if (d.act === 'home') return onHome()
+    if (d.tab) return d.tab === 'base' ? onBase() : undefined
     if (d.act === 'shop') return onShop({ slot, kind, draft }, look)
     if (d.kind) { kind = d.kind as PartKind; look = ''; calm(); $('.plist').scrollTop = 0 }
     else if (d.part) { look = d.part; calm() }

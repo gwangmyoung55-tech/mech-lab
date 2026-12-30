@@ -61,6 +61,10 @@ const SKINS = [['skinB', 'skinD'], ['skinA', 'skinC']]
 /** 남은 체력(0–1)에 맞는 부서진 정도: 0 멀쩡함, 1 장갑 일부가 떨어짐, 2 크게 부서져 동력로가 붉게 깜박임 */
 export const wreckLevel = (hp: number): number => (hp > 2 / 3 ? 0 : hp > 1 / 3 ? 1 : 2)
 const ALARM = [0xff3a1c, 0x4a0d08].map(c => new THREE.MeshStandardMaterial({ color: c, emissive: c, roughness: 1 }))
+/** 포마다 불을 뿜는 자리. 없으면 쌍포의 두 총구 */
+const MUZZLES: Record<string, V3[]> = {
+  howitzer: [[0, 0.9, 0.66]], flakpod: [[0.27, 0.62, 0.36], [-0.27, 0.62, 0.36]], longgun: [[0, 0.24, 1.85]], torch: [[0.14, 0.22, 0.85], [-0.14, 0.22, 0.85]], tesla: [[0, 1.12, 0]],
+}
 /** 문이 열리고, 열려 있고, 닫히는 시간(초) */
 const DOOR = [0.25, 1.1, 0.5], LANES = 5
 /** 포탑이 도는 속도(라디안/초) */
@@ -131,7 +135,7 @@ export class BaseMotion {
     if (!o) return []
     g.firedAt = time; g.want = at; g.yaw = this.toward(o, at); o.rotation.set(0, g.yaw, 0)
     o.updateWorldMatrix(true, false)
-    return [0.12, -0.12].map(x => o.localToWorld(new THREE.Vector3(x, 0.11, 0.95)))
+    return (MUZZLES[this.root.userData.gun as string] ?? [[0.12, 0.11, 0.95], [-0.12, 0.11, 0.95]]).map(p => o.localToWorld(new THREE.Vector3(...p)))
   }
   private toward(o: THREE.Object3D, at: THREE.Vector3): number {
     o.parent!.updateWorldMatrix(true, false)

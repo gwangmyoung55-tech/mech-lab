@@ -14,13 +14,13 @@ import { mountVolume } from './volume.ts'
 const forSale = (kind: PartKind): string[] => Object.keys(PARTS[kind]).filter(id => UNLOCK_ORDER.includes(id))
 
 /** 상점. at은 조립하던 자리, first는 처음 보여 줄 부품. fromHome이면 격납고에서 왔다. */
-export function mountShop(root: HTMLElement, start: Save, wasSaved: boolean, sound: Sound, at: LabAt, first: string | undefined, fromHome: boolean, onBack: (at: LabAt) => void, onLab: (at: LabAt) => void, onChange: (s: Save) => boolean): () => void {
+export function mountShop(root: HTMLElement, start: Save, wasSaved: boolean, sound: Sound, at: LabAt, first: string | undefined, fromHome: boolean, onBack: (at: LabAt) => void, onLab: (at: LabAt) => void, onChange: (s: Save) => boolean, onBase: () => void): () => void {
   let save = start, saved = wasSaved, id = first ?? '', kind: PartKind = first ? kindOf(first) : at.kind, sure = false, fired = '', bought = ''
   const open = (k: PartKind): void => { kind = k; const all = forSale(k); id = all.find(x => !save.owned.includes(x)) ?? all[0] }
   if (!id) open(kind)
   root.innerHTML = `<div class="screen shop"><div class="stage"></div>
     <header><button class="back" data-act="back">${fromHome ? '격납고' : '조립'}</button><h1>상점</h1><span class="intro"></span><span class="purse"></span><div class="vol"></div></header>
-    <div class="side"><div class="rail" role="tablist" aria-label="부품 종류"></div></div>
+    <div class="side"><div class="rail" role="tablist" aria-label="부품 종류"></div><button data-act="base">기지 부품</button></div>
     <section class="parts" aria-label="파는 부품"><div class="plist"></div></section>
     <section class="detail" aria-label="고른 부품"><div class="view"><div class="title"></div></div><div class="stats num"></div><div class="act"></div></section></div>`
   const $ = (q: string) => root.querySelector<HTMLElement>(q)!
@@ -68,6 +68,7 @@ export function mountShop(root: HTMLElement, start: Save, wasSaved: boolean, sou
     if (d.kind) { sound.play('select'); open(d.kind as PartKind); choose() }
     else if (d.part) { sound.play('equip'); id = d.part; choose() }
     else if (d.act === 'back') return onBack({ ...at })
+    else if (d.act === 'base') return onBase()
     else if (d.act === 'wear') return onLab({ ...at, kind })
     else if (d.act === 'buy') { sure = true; focus = ['act', 'yes'] }
     else if (d.act === 'no') { sure = false; focus = ['act', 'buy'] }

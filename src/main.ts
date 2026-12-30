@@ -6,6 +6,7 @@ import { loadPartModels } from './render/models.ts'
 import { mountBattle, type BattleOptions } from './ui/battle.ts'
 import { mountHome } from './ui/home.ts'
 import { mountShop } from './ui/shop.ts'
+import { mountBaseLab } from './ui/baseLab.ts'
 import { mountLab, type LabAt } from './ui/lab.ts'
 import { mountResult } from './ui/result.ts'
 
@@ -27,9 +28,10 @@ function show(next: () => () => void): void { close(); close = next() }
 /** 처음 고를 칸: 채운 첫 칸 */
 const start = (slot = Math.max(0, save.deck.findIndex(b => b !== null))): LabAt => ({ slot, kind: 'leg', draft: { ...save.deck[slot] } })
 const home = (): void => show(() => mountHome(app, save, saved, sound, battle, keep, slot => lab(start(slot)), () => shop(start(), home)))
-const lab = (at: LabAt): void => show(() => mountLab(app, save, saved, sound, keep, home, (at, id) => shop(at, lab, id), at))
-const shop = (at: LabAt, back: (at: LabAt) => void, id?: string): void => show(() => mountShop(app, save, saved, sound, at, id, back === home, back, lab, keep))
-const battle = (m: Match): void => show(() => mountBattle(app, save.deck, m, sound, w => {
+const lab = (at: LabAt): void => show(() => mountLab(app, save, saved, sound, keep, home, (at, id) => shop(at, lab, id), baseLab, at))
+const baseLab = (): void => show(() => mountBaseLab(app, save, saved, sound, keep, home, () => lab(start())))
+const shop = (at: LabAt, back: (at: LabAt) => void, id?: string): void => show(() => mountShop(app, save, saved, sound, at, id, back === home, back, lab, keep, baseLab))
+const battle = (m: Match): void => show(() => mountBattle(app, save.deck, save.base, m, sound, w => {
   const r = applyResult(save, m, w)
   keep(r.save)
   sound.play(w.winner === 0 || r.record ? 'win' : 'lose')

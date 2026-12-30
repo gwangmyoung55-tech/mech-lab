@@ -3,7 +3,7 @@ import { BASE_RADIUS, baseSight, foeBases, hasBase, type Side, type Unit, type V
 
 export function isVisible(w: World, side: Side, pos: Vec, radius = 0): boolean {
   const near = (o: Vec, sight: number) => (o.x - pos.x) ** 2 + (o.y - pos.y) ** 2 <= (sight + radius) ** 2
-  return w.players.some((p, i) => p.side === side && hasBase(w, i) && near(w.map.bases[i], baseSight(w))) || w.units.some(u => u.side === side && near(u.pos, u.stats.sight))
+  return w.players.some((p, i) => p.side === side && hasBase(w, i) && near(w.map.bases[i], baseSight(w, i))) || w.units.some(u => u.side === side && near(u.pos, u.stats.sight))
 }
 /** 상대에게 숨어 있는 도깨비인지. 적 유닛이나 기지가 가까이 있거나, 쏘거나 맞은 직후거나, 표식이 붙으면 드러난다. */
 export function veiled(w: World, u: Unit): boolean {

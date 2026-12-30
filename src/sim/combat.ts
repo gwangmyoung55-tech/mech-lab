@@ -1,7 +1,7 @@
 import { partName, TRAITS, WEAPONS } from '../data/parts.ts'
 import type { UnitStats } from './assembly.ts'
 import { becomeTurret, crack, expose, guardOf, isShut, mark, rage, scrap, thorns } from './bodies.ts'
-import { settleBases } from './bases.ts'
+import { baseHurt, settleBases } from './bases.ts'
 import { damage } from './damage.ts'
 import { reach, shove, startSway, tryDash } from './legs.ts'
 import { goTo, pinned } from './movement.ts'
@@ -9,7 +9,7 @@ import { clampToMap } from './path.ts'
 import { afflict, soak, tempo, unbound } from './status.ts'
 import { isVisible, spotted, veiled, visibleEnemies } from './vision.ts'
 import {
-  BASE_ARMOR, BASE_ATTACK, BASE_INTERVAL, BASE_RADIUS, BASE_RANGE, baseId, baseOwner, foeBases, hasBase, sideOf, TICK,
+  BASE_ARMOR, BASE_RADIUS, baseId, baseOwner, foeBases, hasBase, sideOf, TICK,
   type Aim, type Shell, type Side, type Unit, type Vec, type Who, type World,
 } from './world.ts'
 
@@ -170,7 +170,7 @@ export function landShells(w: World, hits: Hit[]): void {
     else if (s.target >= 0) s.target = 0 // 잃은 표적은 다시 쫓지 않는다. 유닛 번호는 1부터다.
     if (w.time < s.at - 1e-9) return true
     strike(w, s, s.pos, s.target < 0 ? (hasBase(w, baseOwner(s.target)) ? baseOwner(s.target) : null) : tracked, hits)
-    if (s.weapon === 'mortar' && s.target >= 0) {
+    if (s.weapon === 'mortar' && s.slot !== null && s.target >= 0) {
       w.fires.push({ until: w.time + TRAITS.fireTime, from: s.from, slot: s.slot, pos: { ...s.pos } })
       w.events.push({ t: 'fire', side: sideOf(w, s.from), pos: { ...s.pos }, radius: TRAITS.fireRadius, time: TRAITS.fireTime })
     }
@@ -265,16 +265,29 @@ function buzz(w: World, u: Unit, seen: Target[], hits: Hit[]): boolean {
   return false
 }
 
+/** 기지의 포가 가장 가까운 적을 쏜다. 대공 미사일은 공중을 먼저 고른다. */
 export function baseFire(w: World, who: Who, seen: Target[], hits: Hit[]): void {
-  const p = w.players[who], base = w.map.bases[who], { side } = p, from = { x: base.x, y: base.y }
+  const p = w.players[who], base = w.map.bases[who], { side } = p, { gun } = p.kit, from = { x: base.x, y: base.y }
   p.baseCooldown = Math.max(0, p.baseCooldown - TICK)
   if (p.baseCooldown > 1e-9) return
-  let best: Unit | null = null, bd = BASE_RANGE + BASE_RADIUS
-  for (const t of seen) if (t.unit && between(t.pos, base) <= bd) { best = t.unit; bd = between(t.pos, base) }
-  if (!best) return
-  p.baseCooldown = BASE_INTERVAL
-  hits.push({ from: who, slot: null, weapon: 'base', air: false, target: best, direct: true, amount: damage(BASE_ATTACK, 0, best.stats.armor), origin: from, bounced: damage(BASE_ATTACK, 0, best.stats.armor) <= BASE_ATTACK * BOUNCE })
-  w.events.push({ t: 'shot', by: null, side, weapon: 'base', from, to: { ...best.pos }, fromAir: false, toAir: best.stats.air, splash: 0, target: best.id, flight: 0, aims: [{ target: best.id, to: { ...best.pos }, air: best.stats.air, flight: 0, shell: 0 }] })
+  const far = (u: Unit): number => between(u.pos, base) - BASE_RADIUS
+  const near = seen.flatMap(t => (t.unit && (t.unit.stats.air ? gun.air : gun.ground) && far(t.unit) <= gun.range && far(t.unit) >= gun.minRange ? [t.unit] : []))
+  if (!near.length) return
+  const first = (u: Unit): number => far(u) - (gun.airAttack && u.stats.air ? 100 : 0), best = near.reduce((a, b) => (first(b) <= first(a) ? b : a))
+  p.baseCooldown = gun.interval
+  const power = (u: Unit): number => (u.stats.air ? gun.airAttack ?? gun.attack : gun.attack), weapon = gun.slow ? 'tesla' : gun.look
+  const targets = gun.all ? [best, ...near.filter(u => u !== best)] : [best], shell = gun.flight ? w.nextId++ : 0
+  if (gun.flight) {
+    const stats = { attack: power(best), pierce: gun.pierce, splash: gun.splash, range: gun.range, air: false, hitsAir: gun.air, hitsGround: gun.ground } as UnitStats
+    w.shells.push({ id: shell, at: w.time + gun.flight, from: who, slot: null, weapon, stats, origin: from, by: 0, mark: false, target: best.id, pos: { ...best.pos }, fixed: false })
+  } else for (const u of targets) {
+    const amount = damage(power(u), gun.pierce, u.stats.armor)
+    hits.push({ from: who, slot: null, weapon, air: false, target: u, direct: !gun.all, amount, origin: from, bounced: amount <= power(u) * BOUNCE })
+  }
+  w.events.push({
+    t: 'shot', by: null, side, weapon: gun.look, from, to: { ...best.pos }, fromAir: false, toAir: best.stats.air, splash: gun.splash, target: best.id, flight: gun.flight,
+    aims: targets.map(u => ({ target: u.id, to: { ...u.pos }, air: u.stats.air, flight: gun.flight, shell })),
+  })
 }
 
 /** 한 틱의 피해를 한꺼번에 적용해 처리 순서에 따른 유불리를 없앤다. */
@@ -286,6 +299,7 @@ export function resolveHits(w: World, hits: Hit[]): void {
     all.push({ ...h, amount: h.amount * (1 - TRAITS.guardPart) }, { ...h, target: guard, amount: h.amount * TRAITS.guardPart, mark: false })
   }
   for (const h of all) if (h.target && isShut(w, h.target)) h.amount *= TRAITS.shutPart
+  for (const h of all) if (!h.target) h.amount = baseHurt(w, h.base!, h.amount)
   const drained = new Map<number, number>()
   for (const h of all) {
     const who = h.target ? h.target.owner : h.base!, foe = w.players[who]
@@ -297,7 +311,8 @@ export function resolveHits(w: World, hits: Hit[]): void {
     else { foe.baseHp -= h.amount; foe.hitBy[h.from] += dealt; foe.struckAt[h.from] = w.time }
     foe.hurtAt[h.from] = w.time
     if (h.slot !== null) w.players[h.from].tally.dealtBySlot[h.slot] += dealt
-    foe.tally.takenFromWeapon[h.weapon] = (foe.tally.takenFromWeapon[h.weapon] ?? 0) + dealt
+    const source = h.slot === null ? 'base' : h.weapon
+    foe.tally.takenFromWeapon[source] = (foe.tally.takenFromWeapon[source] ?? 0) + dealt
     if (h.air) foe.tally.lostToAir += dealt
     thorns(w, h, dealt)
     if (h.burn) continue

@@ -5,7 +5,8 @@ import { assemble, type Build, type UnitStats } from './assembly.ts'
 import { change, expire, heal, cloak, commanded, isTurret, muster, prick, swarm } from './bodies.ts'
 import { act, baseFire, burn, canOrderAttack, landShells, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
-import { melt } from './bases.ts'
+import { melt, tend } from './bases.ts'
+import { baseStats, DEFAULT_BASE, type BaseBuild, type BaseStats } from '../data/baseParts.ts'
 import { flyBases, freeSpot, takeOff, type Flight } from './flight.ts'
 import { power, wattBoost, type Plant } from './power.ts'
 import { sendSignal, type Reply, type Signal, type SignalKind } from './signals.ts'
@@ -108,6 +109,8 @@ export type Player = {
   hitBy: number[]; struckAt: number[]; hurtAt: number[]
   /** 옮겨 가는 중인 기지. 그동안은 만들지도 쏘지도 못한다. flyReady는 다시 날 수 있는 시각 */
   flight: Flight | null; flyReady: number
+  /** 기지에 단 부품과 그 성능, 남은 방어막과 다시 찰 시각 */
+  base: BaseBuild; kit: BaseStats; barrier: number; barrierAt: number
   deck: (Build | null)[]; watt: number; wattPausedUntil: number; sp: number; baseHp: number; baseCooldown: number; tally: Tally
 }
 export type SkillId = 'charge' | 'refund' | 'recall' | 'root'
@@ -149,7 +152,7 @@ export type SimEvent =
   | { t: 'signal'; who: Who; side: Side; kind: SignalKind; at: Vec }
   | { t: 'reply'; who: Who; side: Side; say: Reply }
 /** 날아가는 중인 탄. 표적이 살아 있는 동안 pos가 표적을 따라간다. */
-export type Shell = { id: number; at: number; /** 쏜 지휘관 */ from: Who; slot: number; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean }
+export type Shell = { id: number; at: number; /** 쏜 지휘관 */ from: Who; /** 기지가 쏘면 null */ slot: number | null; weapon: string; stats: UnitStats; origin: Vec; /** 쏜 유닛 */ by: number; /** 전령이 쏨 */ mark: boolean; target: number; pos: Vec; /** 표적을 쫓지 않고 쏜 자리에 떨어짐 */ fixed: boolean }
 export type Fire = { until: number; from: Who; slot: number; pos: Vec }
 /** 떨어지는 중인 풍뎅이 */
 /** 나방이 떨어뜨려 땅에 닿기 전인 폭탄 */
@@ -162,7 +165,7 @@ export type World = {
   /** 팀에 보낸 신호. 새것이 뒤에 있다. */
   signals: Signal[]
   plants: Plant[]
-  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; bombs: Bomb[]; trails: Trail[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Who; slot: number; air: boolean; origin: Vec; amount: number }[]; rules: Rules
+  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; bombs: Bomb[]; trails: Trail[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Who; slot: number | null; air: boolean; origin: Vec; amount: number }[]; rules: Rules
   /** 버티기 진행 상황. 다른 모드에서는 null */
   survival: Survival | null
   rng: () => number; nextId: number
@@ -178,12 +181,13 @@ export const BASE_HP = 4500
 export const BASE_ARMOR = 10
 export const BASE_SIGHT = 12
 export const BASE_RADIUS = 2
-export const BASE_ATTACK = 20
-export const BASE_INTERVAL = 0.5
-export const BASE_RANGE = 7
 
-export const wattRate = (w: World, who: Who): number => WATT_RATE * (w.rules.income[who] ?? 1) * (1 + wattBoost(w, who))
-export const baseSight = (w: World): number => BASE_SIGHT * w.rules.sight
+export const wattRate = (w: World, who: Who): number => WATT_RATE * w.players[who].kit.watt * (w.rules.income[who] ?? 1) * (1 + wattBoost(w, who))
+export const baseSight = (w: World, who: Who): number => BASE_SIGHT * w.rules.sight * w.players[who].kit.sight
+export const maxBaseHp = (w: World, who: Who): number => BASE_HP * w.rules.baseHp * w.players[who].kit.hp
+export const wattMax = (w: World, who: Who): number => WATT_MAX + w.players[who].kit.store
+/** 거느릴 수 있는 유닛 수 */
+export const unitCap = (w: World, who: Who): number => w.rules.unitCap + w.players[who].kit.cap
 /** 서 있는 기지가 있는지. 버티기의 상대에게는 처음부터 없다. */
 export const hasBase = (w: World, who: Who): boolean => !w.players[who].out && (who === 0 || w.rules.foeBase)
 export const sideOf = (w: World, who: Who): Side => w.players[who].side
@@ -211,10 +215,12 @@ export function mulberry32(seed: number): () => number {
 }
 
 /** field가 없으면 협곡에서 하나 대 하나로 싸운다. */
-export function createWorld(decks: (Build | null)[][], seed: number, rules: Rules = DEFAULT_RULES, field: { map: GameMap; sides: Side[] } = { map: MAP, sides: [0, 1] }): World {
+export function createWorld(decks: (Build | null)[][], seed: number, rules: Rules = DEFAULT_RULES, field: { map: GameMap; sides: Side[] } = { map: MAP, sides: [0, 1] }, bases: BaseBuild[] = []): World {
+  const kits = decks.map((_, i) => baseStats(bases[i] ?? DEFAULT_BASE))
   const player = (deck: (Build | null)[], who: Who): Player => ({
     side: field.sides[who], out: false, place: null, hitBy: decks.map(() => 0), struckAt: decks.map(() => -Infinity), hurtAt: decks.map(() => -Infinity),
-    flight: null, flyReady: 0, deck, watt: WATT_START, wattPausedUntil: 0, sp: 0, baseHp: BASE_HP * rules.baseHp, baseCooldown: 0,
+    flight: null, flyReady: 0, deck, watt: WATT_START, wattPausedUntil: 0, sp: 0, baseHp: BASE_HP * rules.baseHp * kits[who].hp, baseCooldown: 0,
+    base: { ...(bases[who] ?? DEFAULT_BASE) }, kit: kits[who], barrier: kits[who].barrier, barrierAt: 0,
     tally: { dealtBySlot: new Array<number>(Math.max(DECK_SIZE, deck.length)).fill(0), takenFromWeapon: {}, lostToAir: 0 },
   })
   // 기지가 옮겨 다니므로 맵은 판마다 베껴 쓴다
@@ -262,7 +268,7 @@ function produce(w: World, who: Who, slot: number): void {
   if (!build || p.out || p.flight) return
   const r = assemble(build)
   if (!r.ok || p.watt < r.stats.watt || (w.rules.airOnly && !r.stats.air)) return
-  if (unitsUsed(w, who) > w.rules.unitCap - 1) return
+  if (unitsUsed(w, who) > unitCap(w, who) - 1) return
   p.watt -= r.stats.watt
   spawnBuild(w, who, slot, build, rallyPoint(w, who))
 }
@@ -305,9 +311,10 @@ export function step(w: World, cmds: Command[][]): void {
   if (w.winner !== null) return
   w.events = []
   w.time += TICK
-  w.players.forEach((p, who) => { if (!p.out && w.time >= p.wattPausedUntil) p.watt = Math.min(WATT_MAX, p.watt + wattRate(w, who) * TICK) })
+  w.players.forEach((p, who) => { if (!p.out && w.time >= p.wattPausedUntil) p.watt = Math.min(wattMax(w, who), p.watt + wattRate(w, who) * TICK) })
   cmds.forEach((list, who) => { for (const c of list) apply(w, who, c) })
   flyBases(w)
+  tend(w)
   const seen = Array.from({ length: Math.max(...w.players.map(p => p.side)) + 1 }, (_, side) => seenTargets(w, side)), hits: Hit[] = []
   muster(w)
   tread(w)

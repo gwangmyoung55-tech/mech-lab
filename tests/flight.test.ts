@@ -3,7 +3,7 @@ import { MAP } from '../src/data/map.ts'
 import { LEVELS } from '../src/data/modes.ts'
 import { ENEMIES } from '../src/data/enemies.ts'
 import { createController } from '../src/sim/ai.ts'
-import { FLY_REST, FLY_SPEED, LAND_TIME, landProblem, RISE_TIME } from '../src/sim/flight.ts'
+import { FLY_SPEED, LAND_TIME, landProblem, RISE_TIME } from '../src/sim/flight.ts'
 import { findPath, isBlocked } from '../src/sim/path.ts'
 import { baseId, BASE_HP, createWorld, step, TICK, type Command, type World } from '../src/sim/world.ts'
 import { deck, dist, put, run, world } from './helpers.ts'
@@ -25,7 +25,7 @@ test('기지는 떠올라 느리게 날아가 새 자리에 내리고, 45초를 
   expect(took).toBeCloseTo(Math.hypot(8, 2) / FLY_SPEED + LAND_TIME, 0)
   run(w, 1, fly(4, 16))
   expect(w.players[0].flight).toBeNull()
-  run(w, secs(FLY_REST))
+  run(w, secs(45))
   run(w, 1, fly(4, 16))
   expect(w.players[0].flight).not.toBeNull()
 })

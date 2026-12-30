@@ -6,8 +6,6 @@ import { BASE_RADIUS, nearestFoeBase, sideOf, TICK, type Vec, type Who, type Wor
 
 /** 기지가 떠서 변신하는 시간, 내려앉는 시간(초). 이동 속도(칸/초)는 가장 느린 달팽이와 같다. */
 export const RISE_TIME = 3, LAND_TIME = 2, FLY_SPEED = 1.5
-/** 내린 뒤 다시 날 수 있을 때까지(초) */
-export const FLY_REST = 45
 /** 다른 기지에서 떨어져야 하는 거리. 적 기지는 기지 포탑끼리 닿지 않을 만큼 멀어야 한다. */
 const FOE_GAP = 10, ALLY_GAP = 6, MIN_TRIP = 4
 
@@ -38,6 +36,7 @@ function regions({ width: W, height: H }: GameMap, blocked: boolean[]): number {
 export function flyProblem(w: World, who: Who): string | null {
   const p = w.players[who]
   if (p.out) return '기지가 부서졌어요.'
+  if (!p.kit.fly) return '고정 닻을 단 기지는 움직일 수 없어요.'
   if (p.flight) return '기지가 이미 이동하고 있어요.'
   return w.time < p.flyReady ? `${Math.ceil(p.flyReady - w.time)}초 뒤에 다시 날 수 있어요.` : null
 }
@@ -119,7 +118,7 @@ export function flyBases(w: World): void {
       base.face = { x: (f.to.x - base.x) / d, y: (f.to.y - base.y) / d }
       next('fly')
     } else if (f.phase === 'fly') {
-      const d = gap(base, f.to), step = FLY_SPEED * TICK
+      const d = gap(base, f.to), step = FLY_SPEED * p.kit.speed * TICK
       if (d > step) { base.x += ((f.to.x - base.x) / d) * step; base.y += ((f.to.y - base.y) / d) * step; return }
       base.x = f.to.x; base.y = f.to.y
       mark(w.map, base, true); base.face = outlook(w, who, base); clearGround(w, base, true)
@@ -128,7 +127,7 @@ export function flyBases(w: World): void {
     } else {
       clearGround(w, base, false) // 뛰어넘던 메뚜기가 밑에 내릴 수 있다
       if (took < LAND_TIME) return
-      p.flight = null; p.flyReady = w.time + FLY_REST
+      p.flight = null; p.flyReady = w.time + p.kit.rest
       w.events.push({ t: 'base', act: 'land', who, side: p.side, at: { x: base.x, y: base.y } })
     }
   })

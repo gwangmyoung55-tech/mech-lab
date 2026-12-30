@@ -1,3 +1,4 @@
+import { BASE_KINDS, BASE_PARTS, BASE_SHOP, BASE_STARTING, DEFAULT_BASE, type BaseBuild } from './data/baseParts.ts'
 import { FIELDS, fieldOf, keyOf, LEVEL_IDS, MODE_IDS, RULE_IDS, type FieldKey, type LevelId, type Match, type RuleId } from './data/modes.ts'
 import { STARTING_PARTS, UNLOCK_ORDER } from './data/parts.ts'
 import { PAY } from './shop.ts'
@@ -6,6 +7,8 @@ import { DECK_SIZE, type World } from './sim/world.ts'
 
 export type Save = {
   v: 1; owned: string[]; deck: (Build | null)[]
+  /** 가진 기지 부품과 지금 단 것 */
+  baseOwned: string[]; base: BaseBuild
   /** 상점에서 쓰는 크레딧 */
   coins: number
   /** 기지전에서 이긴 난이도 */
@@ -24,7 +27,7 @@ const OLD_FOES = ['air', 'sniper', 'swarm']
 const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
-  v: 1, owned: [...STARTING_PARTS], coins: 0, won: [], best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [], big: {},
+  v: 1, owned: [...STARTING_PARTS], baseOwned: [...BASE_STARTING], base: { ...DEFAULT_BASE }, coins: 0, won: [], best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [], big: {},
   last: { mode: 'siege', level: 'normal', rule: 'rich' },
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
@@ -46,6 +49,13 @@ function cleanBuild(x: unknown, owned: string[]): Build | null {
 
 const pick = <T extends string>(all: readonly T[], x: unknown): T[] => (Array.isArray(x) ? all.filter(id => x.includes(id)) : [])
 const field = (x: unknown, key: string): unknown => (typeof x === 'object' && x !== null && Object.hasOwn(x, key) ? (x as Record<string, unknown>)[key] : undefined)
+
+/** 기지 조립이 없던 때의 저장은 기본 기지로 시작한다. */
+function cleanBase(x: unknown, owned: string[]): BaseBuild {
+  const out = { ...DEFAULT_BASE }
+  for (const [k] of BASE_KINDS) { const id = field(x, k); if (typeof id === 'string' && Object.hasOwn(BASE_PARTS[k], id) && owned.includes(id)) out[k] = id }
+  return out
+}
 
 function cleanLast(x: unknown): Match {
   const base = defaultSave().last
@@ -69,8 +79,8 @@ export function loadSave(s: Storage): Save {
     })) as Save['best']
     const big: Save['big'] = {}
     for (const k of FIELDS.map(keyOf)) { const won = pick(LEVEL_IDS, field(field(x, 'big'), k)); if (won.length) big[k] = won }
-    const coins = field(x, 'coins')
-    return { v: 1, owned, coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), won, best, rules: pick(RULE_IDS, field(x, 'rules')), big, last: cleanLast(field(x, 'last')) }
+    const coins = field(x, 'coins'), baseOwned = [...BASE_STARTING, ...pick(BASE_SHOP, field(x, 'baseOwned'))]
+    return { v: 1, owned, baseOwned, base: cleanBase(field(x, 'base'), baseOwned), coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), won, best, rules: pick(RULE_IDS, field(x, 'rules')), big, last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }

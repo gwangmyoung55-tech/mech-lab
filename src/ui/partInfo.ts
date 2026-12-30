@@ -1,5 +1,5 @@
-import { BODIES, LEGS, PARTS, TRAITS, UNLOCK_ORDER, WEAPONS, type PartKind } from '../data/parts.ts'
-import { gradeOf, priceOf } from '../shop.ts'
+import { BODIES, LEGS, PARTS, TRAITS, WEAPONS, type PartKind } from '../data/parts.ts'
+import { forSale, gradeOf, priceOf } from '../shop.ts'
 import { assemble, type Build, type UnitStats } from '../sim/assembly.ts'
 import { testFire, type Fired } from '../sim/testfire.ts'
 import { bodyNote, compare, targetChange, weightOf } from './compare.ts'
@@ -27,7 +27,7 @@ export const rail = (kind: PartKind, pic: (k: PartKind) => string): string =>
 /** 부품 그림 카드. foot은 아래 띠에 적을 말 */
 export const card = (id: string, name: string, pic: string, on: boolean, cls: string, foot: string): string =>
   `<button class="part g${gradeOf(id)}${cls}" data-part="${id}" aria-pressed="${on}"><b>${name}</b><span class="pic">${pic}</span><span class="foot">${foot}</span></button>`
-export const priceTag = (id: string): string => (UNLOCK_ORDER.includes(id) ? `<span class="price num">${COIN}<span class="sr">크레딧 </span>${priceOf(id)}</span>` : '')
+export const priceTag = (id: string): string => (forSale(id) ? `<span class="price num">${COIN}<span class="sr">크레딧 </span>${priceOf(id)}</span>` : '')
 
 /** 화면 위쪽에 늘 보이는 하중과 와트 */
 export function loadChip(d: Draft): string {

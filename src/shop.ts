@@ -1,3 +1,4 @@
+import { BASE_SHOP, basePart } from './data/baseParts.ts'
 import type { LevelId } from './data/modes.ts'
 import { BODIES, LEGS, PARTS, STARTING_PARTS, UNLOCK_ORDER, WEAPONS, type PartKind } from './data/parts.ts'
 import type { Save } from './progress.ts'
@@ -21,24 +22,29 @@ export const kindOf = (id: string): PartKind => (LEGS[id] ? 'leg' : BODIES[id] ?
 
 /** 부품의 값. 전투에서 비싼(와트) 부품일수록 비싸다. */
 export function priceOf(id: string): number {
+  const forBase = basePart(id)
+  if (forBase) return forBase.price
   const kind = kindOf(id), { watt } = PARTS[kind][id]
   const raw = kind === 'support' ? 120 + watt : 100 + ((watt - 80) / 240) * 150
   return Math.min(250, Math.max(100, Math.round(raw / 10) * 10))
 }
 
+export const forSale = (id: string): boolean => UNLOCK_ORDER.includes(id) || BASE_SHOP.includes(id)
+/** 가진 부품인지. 유닛 부품과 기지 부품을 모두 본다 */
+export const has = (s: Save, id: string): boolean => s.owned.includes(id) || s.baseOwned.includes(id)
 /** 값으로 나눈 등급. 카드의 색에만 쓴다. */
 export const GRADES = ['기본', '일반', '고급', '특급']
-export const gradeOf = (id: string): number => (!UNLOCK_ORDER.includes(id) ? 0 : priceOf(id) <= 130 ? 1 : priceOf(id) < 180 ? 2 : 3)
+export const gradeOf = (id: string): number => (!forSale(id) ? 0 : priceOf(id) <= 130 ? 1 : priceOf(id) < 180 ? 2 : 3)
 
 /** 사려는 부품의 문제. 살 수 있으면 null */
 export function buyProblem(s: Save, id: string): string | null {
-  if (!UNLOCK_ORDER.includes(id)) return '팔지 않는 부품이에요.'
-  if (s.owned.includes(id)) return '이미 가지고 있어요.'
+  if (!forSale(id)) return '팔지 않는 부품이에요.'
+  if (has(s, id)) return '이미 가지고 있어요.'
   const short = priceOf(id) - s.coins
   return short > 0 ? `크레딧이 ${short} 모자라요.` : null
 }
 /** 부품을 산 뒤의 저장. 살 수 없으면 null */
-export const buy = (s: Save, id: string): Save | null => (buyProblem(s, id) ? null : { ...s, coins: s.coins - priceOf(id), owned: [...s.owned, id] })
+export const buy = (s: Save, id: string): Save | null => (buyProblem(s, id) ? null : { ...s, coins: s.coins - priceOf(id), ...(basePart(id) ? { baseOwned: [...s.baseOwned, id] } : { owned: [...s.owned, id] }) })
 
 /** 사기 전에 그 부품을 달아 볼 조합. 지금 조합에 맞으면 하나만 바꾸고, 아니면 나머지를 맞는 것으로 고른다. */
 export function trial(now: Partial<Build>, id: string, owned: string[]): Build {
