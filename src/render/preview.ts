@@ -9,7 +9,7 @@ import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
 import { buildMech, TWIN } from './mech.ts'
 import { poseMech, REST } from './motion.ts'
-import { BaseMotion } from './baseMotion.ts'
+import { BaseMotion, hopPose } from './baseMotion.ts'
 import { PAINTS } from './paint.ts'
 import { baseModel, hangar, platform, skyline } from './scenery.ts'
 import { AIR_Y, releaseUnits, UnitView } from './unitView.ts'
@@ -196,8 +196,19 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
   const playFort = (f: NonNullable<typeof fort>, dt: number) => {
     if (!dragging && !still && f.act !== 'fire') angle += dt * 0.35
     f.t += dt
-    let k = 0, push = 0, landing = false
-    if (f.act === 'fly') {
+    let k = 0, push = 0, landing = false, hop: { y: number; out: number } | undefined, trip = 0, roll = 0
+    const { way, rise: up0, land: down0 } = baseStats(f.kit), moves = way === 'leap' ? 2 * (up0 + 0.9 + down0 + 0.5) : way === 'roll' ? 6 : SHOW[0] + SHOW[1] + SHOW[2]
+    f.root.position.set(0, 0, 0)
+    if (f.act === 'fly' && way === 'roll') { // 앞뒤로 굴러 보인다
+      const t = f.t / moves; trip = Math.sin(t * Math.PI * 2) * 1.6; roll = Math.sin(Math.min(1, t) * Math.PI)
+      f.root.position.set(Math.cos(angle - 1) * trip, 0, -Math.sin(angle - 1) * trip)
+      if (Math.random() < dt * 10) f.fx.dust(new THREE.Vector3(f.root.position.x + (Math.random() - 0.5) * 3, 0.1, f.root.position.z + (Math.random() - 0.5) * 3))
+    } else if (f.act === 'fly' && way === 'leap') { // 제자리에서 두 번 뛴다
+      const t = f.t % (moves / 2)
+      hop = t < up0 ? hopPose('rise', t, up0, down0, 0) : t < up0 + 0.9 ? hopPose('fly', 0, up0, down0, (t - up0) / 0.9) : hopPose('land', t - up0 - 0.9, up0, down0, 1)
+      if (hop.y > 0) hop.y *= 0.55 // 화면 밖으로 나가지 않게
+      if (t >= up0 + 0.9 + down0 && t - dt < up0 + 0.9 + down0) { const at = new THREE.Vector3(0, 0.1, 0); f.fx.pulse(at, 4.5, 0xffd9a0, 0.5); for (let i = 0; i < 40; i++) f.fx.downwash(at, 2); sound.play('base-slam') }
+    } else if (f.act === 'fly') {
       const [rise, hold, land] = SHOW
       k = f.t < rise ? f.t / rise : f.t < rise + hold ? 1 : Math.max(0, 1 - (f.t - rise - hold) / land)
       push = THREE.MathUtils.smoothstep(f.t, rise * 0.8, rise + 0.6) * k; landing = f.t > rise + hold
@@ -215,9 +226,9 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
         else { for (const p of points) f.fx.tracer(p, end, gun.look); if (gun.look !== 'flame') f.fx.impact(end, aim, gun.look) }
       }
     }
-    f.motion.pose(k, still ? 0 : clock, { push, landing, dt, clock })
+    f.motion.pose(k, still ? 0 : clock, { hop, trip, roll, push, landing, dt, clock })
     f.fx.update(dt)
-    if (f.act && f.t > (f.act === 'fly' ? SHOW[0] + SHOW[1] + SHOW[2] : SHOOT + 0.8)) endAct()
+    if (f.act && f.t > (f.act === 'fly' ? moves : SHOOT + 0.8)) endAct()
   }
   const endAct = () => {
     if (!fort?.act) return
@@ -340,7 +351,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
       aimCamera()
     },
     snapBase(id) {
-      const kind = baseKindOf(id), kit: BaseBuild = { ...DEFAULT_BASE, [kind]: id }, flies = kind === 'engine' && baseStats(kit).fly
+      const kind = baseKindOf(id), kit: BaseBuild = { ...DEFAULT_BASE, [kind]: id }, flies = kind === 'engine' && baseStats(kit).fly && baseStats(kit).way === 'fly'
       if (kind === 'gear' && !BASE_PARTS.gear[id].price) return ''
       return photo(`base/${id}`, () => {
         const root = baseModel(0, kit)

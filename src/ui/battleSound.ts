@@ -23,7 +23,8 @@ export function playEvents(sound: Sound, w: World, me: Side, focus: Vec, distanc
     else if (e.t === 'ward') at('shot-aegis', e.pos, e.side === me)
     else if (e.t === 'fire') at('burn', e.pos, false)
     else if (e.t === 'fall') at('blast-big', e.at, true)
-    else if (e.t === 'base') { if (e.act !== 'land') at(`base-${e.act}`, e.at, true) }
+    else if (e.t === 'base') { const name = { rise: w.players[e.who].kit.way === 'leap' ? 'base-leap' : 'base-rise', down: w.players[e.who].kit.way === 'leap' ? '' : 'base-down', land: '', roll: 'base-roll', park: 'shut', slam: 'base-slam' }[e.act]; if (name) at(name, e.at, true) }
+    else if (e.t === 'mine') { if (e.act === 'boom') at('blast-small', e.pos, e.side === me); else if (e.side === me) at('perch', e.pos, false) }
     else if (e.t === 'signal') { if (e.side === me) sound.play('signal') }
     else if (e.t === 'plant') { if (e.side === me) sound.play('capture'); else if (e.was === me) sound.play('lost') }
     else if (e.t === 'reply') continue

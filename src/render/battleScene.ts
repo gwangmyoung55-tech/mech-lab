@@ -1,6 +1,8 @@
 import * as THREE from 'three'
-import { LAND_TIME, RISE_TIME } from '../sim/flight.ts'
-import { BaseMotion, wreckLevel, cuesBetween, FLY_HEIGHT, TOUCH } from './baseMotion.ts'
+import { aloft } from '../sim/flight.ts'
+import { CHEER_REACH, SLAM_REACH } from '../data/baseParts.ts'
+import { attachModels } from './models.ts'
+import { BaseMotion, hopPose, wreckLevel, cuesBetween, FLY_HEIGHT, TOUCH } from './baseMotion.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { TRAITS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
@@ -15,7 +17,7 @@ import { baseModel, blocks, hollow, paintGround, plantModel, shaft } from './sce
 import { Trails } from './trails.ts'
 import { AIR_Y, isShared, releaseUnits, UnitView } from './unitView.ts'
 
-type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number; mark: THREE.Mesh; beam: THREE.Mesh | null; /** 북소리를 받는 유닛의 발밑 */ drum: THREE.Mesh | null }
+type View = { unit: UnitView; ring: THREE.Mesh; dustAt: number; mark: THREE.Mesh; beam: THREE.Mesh | null; /** 지휘 안테나의 도움을 받는 표시 */ cheer?: THREE.Mesh; /** 북소리를 받는 유닛의 발밑 */ drum: THREE.Mesh | null }
 /** 이보다 비싼 유닛이 부서지면 화면이 흔들린다. */
 const HEAVY = 400
 export type ScreenPoint = { x: number; y: number; behind: boolean }
@@ -30,6 +32,9 @@ const ringGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2)
 const drumGeo = mergeGeometries([0, 1, 2, 3].map(i => new THREE.RingGeometry(0.62, 0.72, 5, 1, (i * Math.PI) / 2, 0.85).rotateX(-Math.PI / 2)))
 const drumMat = new THREE.MeshBasicMaterial({ color: 0xffc65c, transparent: true, opacity: 0.8, depthWrite: false })
 const markGeo = new THREE.ConeGeometry(0.16, 0.3, 4).rotateX(Math.PI), beamGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 6, 1, true).rotateX(Math.PI / 2)
+/** 바깥을 가리키는 작은 화살 넷 */
+const cheerGeo = mergeGeometries([0, 1, 2, 3].map(i => new THREE.CircleGeometry(0.13, 3).rotateX(-Math.PI / 2).translate(0.62, 0, 0).rotateY((i * Math.PI) / 2 + Math.PI / 4)))
+const cheerMat = new THREE.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.85, depthWrite: false })
 const markMat = new THREE.MeshBasicMaterial({ color: 0xffc62e }), beamMat = new THREE.MeshBasicMaterial({ color: 0x57e07a, transparent: true, opacity: 0.6, depthWrite: false })
 
 const gap2 = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -46,9 +51,12 @@ export class BattleScene {
   private fx: Effects
   private bases: THREE.Group[] = []
   /** 기지마다 변신 모습, 화면에 그린 자리, 변신 정도 0–1, 나아가는 세기, 땅을 친 시각, 내릴 자리 표시 */
-  private flights: { motion: BaseMotion; at: THREE.Vector2; k: number; push: number; slam: number; pad: THREE.Mesh }[] = []
+  private flights: { motion: BaseMotion; at: THREE.Vector2; k: number; push: number; slam: number; pad: THREE.Mesh; /** 굴러간 거리와 세기, 뛰는 길의 길이 */ trip: number; roll: number; leap: number }[] = []
   /** 기지에서 떨어져 구르는 장갑판 */
   /** 방어막을 단 기지를 감싸는 빛 */
+  /** 땅에 놓인 지뢰와 놓인 시각 */
+  private mines = new Map<number, { o: THREE.Group; at: number }>()
+  private cheerAt = 0
   private domes: (THREE.Mesh | null)[] = []
   private plates: { o: THREE.Object3D; v: THREE.Vector3; spin: THREE.Vector3; born: number; lift: number }[] = []
   private lookAt = 0
@@ -138,7 +146,7 @@ export class BattleScene {
       const dome = this.w.players[who].kit.barrier ? new THREE.Mesh(new THREE.IcosahedronGeometry(3.3, 2).scale(1, 0.95, 1), new THREE.MeshBasicMaterial({ color: PAINTS[this.paints[who]].main, transparent: true, depthWrite: false })) : null
       if (dome) this.scene.add(dome)
       this.domes.push(dome)
-      this.flights.push({ motion: new BaseMotion(base, PAINTS[this.paints[who]].main), at: new THREE.Vector2(b.x, b.y), k: 0, push: 0, slam: -Infinity, pad })
+      this.flights.push({ motion: new BaseMotion(base, PAINTS[this.paints[who]].main), at: new THREE.Vector2(b.x, b.y), k: 0, push: 0, slam: -Infinity, pad, trip: 0, roll: 0, leap: 1 })
     }
   }
 
@@ -170,7 +178,7 @@ export class BattleScene {
     this.views.set(u.id, { unit, ring, dustAt: 0, mark, beam: null, drum: null })
     // 막 만든 유닛은 기지 문에서 나온다. 보이지 않는 적 기지의 문은 움직이지 않는다.
     const home = this.w.map.bases[u.owner], base = this.flights[u.owner], p = this.w.players[u.owner]
-    if (this.w.time > 0 && u.hive === null && !u.tail && base && !p.out && !p.flight && gap2(u.pos, home) < 9 && (u.side === this.side || this.see(u.pos))) {
+    if (this.w.time > 0 && u.hive === null && !u.tail && base && !p.out && !aloft(p) && gap2(u.pos, home) < 9 && (u.side === this.side || this.see(u.pos))) {
       const via = base.motion.launch(this.clock)
       if (!this.still) unit.leave(via.map(v => ({ x: v.x, y: v.z })), this.clock)
     }
@@ -231,6 +239,8 @@ export class BattleScene {
       const unit = this.views.get(e.id)?.unit
       this.fx.scrap(new THREE.Vector3(e.from.x, 0.5, e.from.y), () => this.bodyOf(e.id, e.pos, !!unit?.air))
     }
+    else if (e.t === 'mine') { if (e.act === 'boom') { this.fx.explode(new THREE.Vector3(e.pos.x, 0.3, e.pos.y), 0.7, 0xffa53a); this.fx.pulse(new THREE.Vector3(e.pos.x, 0.1, e.pos.y), 1.8, 0xffd08a, 0.35); this.shake(new THREE.Vector3(e.pos.x, 0, e.pos.y), 0.3) } }
+    else if (e.t === 'base') { if (e.act === 'slam') this.stomp(e.who) }
     else if (e.t === 'fall') this.fallen.push({ who: e.who, at: this.clock, bursts: 0 })
     else if (e.t === 'plant') { if (e.side !== null) this.fx.pulse(new THREE.Vector3(e.at.x, 0.12, e.at.y), PLANT_RADIUS, new THREE.Color(this.sideTone(e.side)).getHex(), 1) }
     else if (e.t === 'signal') { if (e.side === this.side) this.fx.pulse(new THREE.Vector3(e.at.x, 0.12, e.at.y), 4, e.kind === 'attack' ? 0xff8a5c : 0x7fd8ff, 1.4) }
@@ -280,6 +290,8 @@ export class BattleScene {
     if (v.unit.raging && v.unit.root.visible && Math.random() < dt * 5) this.steam(u.id, u.pos, u.stats.air, 1)
     if (u.drummed && !v.drum) { v.drum = new THREE.Mesh(drumGeo, drumMat); v.drum.name = 'model'; v.drum.position.y = 0.06; v.drum.renderOrder = 2; v.unit.root.add(v.drum) }
     if (v.drum) { v.drum.visible = u.drummed; v.drum.rotation.y = this.clock * 0.8; v.drum.scale.setScalar(v.unit.size * (1 + Math.max(0, Math.sin(this.clock * Math.PI * 2)) * 0.1)) }
+    if (u.cheered && !v.cheer) { v.cheer = new THREE.Mesh(cheerGeo, cheerMat); v.cheer.name = 'model'; v.cheer.position.y = 0.05; v.cheer.renderOrder = 2; v.unit.root.add(v.cheer) }
+    if (v.cheer) { v.cheer.visible = u.cheered > 0; v.cheer.scale.setScalar(v.unit.size) }
     v.mark.visible = v.unit.marked // 내 유닛에 붙었으면 상대가 보고 있다는 뜻이다
     if (v.mark.visible) { v.mark.position.y = AIR_Y * v.unit.level(u.stats.air) + 1.65 * v.unit.size + Math.sin(this.clock * 5) * 0.06; v.mark.rotation.y = this.clock * 3 }
     const t = u.healing === null ? undefined : this.views.get(u.healing)
@@ -372,23 +384,62 @@ export class BattleScene {
     const v = this.flights[i], p = this.w.players[i], b = this.w.map.bases[i], f = p.flight, g = this.bases[i]
     if (!v || dt <= 0) return
     const ease = 1 - Math.exp(-dt * 16), took = f ? this.w.time - f.since : 0
+    const wasX = v.at.x, wasY = v.at.y, { way } = p.kit, gone = way === 'leap' && !!f && !p.out
     v.at.x += (b.x - v.at.x) * ease; v.at.y += (b.y - v.at.y) * ease
+    if (way === 'roll') { const d = Math.hypot(v.at.x - wasX, v.at.y - wasY); v.trip += d; v.roll += ((f && !p.out ? 1 : 0) - v.roll) * ease; if (f && d > 0 && Math.random() < dt * 14 && (p.side === this.side || this.all || this.see(b))) this.fx.dust(new THREE.Vector3(v.at.x - b.face.x * 1.9 + (Math.random() - 0.5) * 3.4 * Math.abs(b.face.y), 0.12, v.at.y - b.face.y * 1.9 + (Math.random() - 0.5) * 3.4 * Math.abs(b.face.x))) }
+    if (gone && f.phase === 'rise') v.leap = Math.max(0.1, gap2(b, f.to))
     if (!p.out) {
-      const goal = !f ? 0 : f.phase === 'rise' ? Math.min(1, took / RISE_TIME) : f.phase === 'fly' ? 1 : Math.max(0, 1 - took / LAND_TIME)
+      const goal = !f || way !== 'fly' ? 0 : f.phase === 'rise' ? Math.min(1, took / p.kit.rise) : f.phase === 'fly' ? 1 : Math.max(0, 1 - took / p.kit.land)
       const before = v.k
       v.k = Math.abs(goal - v.k) < 0.002 ? goal : v.k + (goal - v.k) * ease
       v.push += ((f?.phase === 'fly' && gap2(b, f.to) > 1.5 ? 1 : 0) - v.push) * (1 - Math.exp(-dt * 2.5))
       const turn = Math.atan2(Math.sin(Math.atan2(-b.face.y, b.face.x) - g.rotation.y), Math.cos(Math.atan2(-b.face.y, b.face.x) - g.rotation.y))
-      if (v.k > 0) g.rotation.y += Math.max(-dt * 1.7, Math.min(dt * 1.7, turn))
+      const most = dt * (way === 'roll' ? 1 : way === 'leap' ? 3 : 1.7)
+      if (v.k > 0 || way !== 'fly') g.rotation.y += Math.max(-most, Math.min(most, turn))
       if (before !== v.k && (p.side === this.side || this.all || this.see(b))) this.baseEffects(i, v.motion, before, v.k, dt)
       if (before > TOUCH && v.k <= TOUCH) v.slam = this.clock
     }
     const hit = this.clock - v.slam
-    v.motion.pose(v.k, this.still ? 0 : this.clock, { dt, clock: this.clock, push: v.push, landing: f?.phase === 'land', jolt: hit < 1 ? Math.exp(-hit * 7) * Math.cos(hit * 16) : 0 })
+    v.motion.pose(v.k, this.still ? 0 : this.clock, { dt, clock: this.clock, push: v.push, trip: v.trip, roll: v.roll, hop: gone && f.phase !== 'roll' ? hopPose(f.phase, took, p.kit.rise, p.kit.land, 1 - gap2(b, f.to) / v.leap) : undefined, landing: f?.phase === 'land', jolt: hit < 1 ? Math.exp(-hit * 7) * Math.cos(hit * 16) : 0 })
     v.pad.visible = !!f && f.phase !== 'land' && (p.side === this.side || this.all)
     if (f) v.pad.position.set(f.to.x, 0.12, f.to.y)
   }
+  /** 뛰어내린 기지가 땅을 치는 순간 */
+  private stomp(who: number): void {
+    const v = this.flights[who], b = this.w.map.bases[who]
+    if (!v) return
+    v.slam = this.clock
+    if (!(this.w.players[who].side === this.side || this.all || this.see(b))) return
+    const at = new THREE.Vector3(b.x, 0.1, b.y)
+    this.fx.pulse(at, SLAM_REACH, 0xffd9a0, 0.5); this.fx.pulse(at, SLAM_REACH * 0.7, 0xfff1c9, 0.3); this.shake(at, 1)
+    for (let i = 0; i < 60; i++) this.fx.downwash(at, 2)
+  }
+  /** 지뢰, 지휘 안테나의 물결, 수리 드론 */
+  private serveBases(dt: number): void {
+    for (const m of this.w.mines) {
+      let v = this.mines.get(m.id)
+      if (!v) {
+        v = { o: new THREE.Group(), at: this.clock }
+        attachModels(v.o, [{ id: 'minelayer', at: [0, 0, 0], piece: 'mine' }], PAINTS[this.paints[m.from]].main)
+        v.o.position.set(m.pos.x, 0, m.pos.y); v.o.rotation.y = m.id; this.scene.add(v.o); this.mines.set(m.id, v)
+      }
+      v.o.visible = this.all || this.w.players[m.from].side === this.side || this.see(m.pos)
+      v.o.position.y = Math.max(0, 1.2 - ((this.clock - v.at) * 3) ** 2)
+    }
+    if (this.mines.size > this.w.mines.length) for (const [id, v] of this.mines) if (!this.w.mines.some(m => m.id === id)) { this.scene.remove(v.o); this.mines.delete(id) }
+    const beat = this.clock > this.cheerAt
+    if (beat) this.cheerAt = this.clock + 3
+    this.w.players.forEach((p, i) => {
+      if (beat && p.kit.cheer && !p.out && !aloft(p) && !this.still && (p.side === this.side || this.all)) this.fx.pulse(new THREE.Vector3(this.flights[i].at.x, 0.1, this.flights[i].at.y), CHEER_REACH, 0x7fd8ff, 1.3, true)
+      for (let n = 0; n < p.kit.drones; n++) {
+        const id = p.out ? undefined : p.mending[n], t = id === undefined ? undefined : this.views.get(id), u = this.w.units.find(x => x.id === id), to = t && u ? this.bodyOf(u.id, u.pos, t.unit.air) : null
+        const at = this.flights[i].motion.drone(n, to && to.clone().add(new THREE.Vector3(n ? 0.7 : -0.7, 1.3, 0.3)), dt, this.clock)
+        if (at && to && at.distanceTo(to) < 2.2 && (p.side === this.side || this.all || this.see({ x: to.x, y: to.z }))) this.fx.mend(to, dt * 1.6)
+      }
+    })
+  }
   private animateBases(dt: number): void {
+    this.serveBases(dt)
     const smoking = this.clock > this.smokeAt
     if (smoking) this.smokeAt = this.clock + 0.16
     // 포탑은 사거리에 들어오려는 가장 가까운 적을 미리 겨눈다
@@ -396,7 +447,7 @@ export class BattleScene {
       this.lookAt = this.clock + 0.15
       this.flights.forEach((v, i) => {
         const p = this.w.players[i], b = this.w.map.bases[i]
-        let best: Unit | null = null, bd = p.out || p.flight ? 0 : p.kit.gun.range + BASE_RADIUS + 3
+        let best: Unit | null = null, bd = p.out || aloft(p) ? 0 : p.kit.gun.range + BASE_RADIUS + 3
         for (const u of this.w.units) if (u.side !== p.side && gap2(u.pos, b) < bd && isVisible(this.w, p.side, u.pos) && (u.side === this.side || this.see(u.pos))) { best = u; bd = gap2(u.pos, b) }
         v.motion.aim(best && new THREE.Vector3(best.pos.x, 0, best.pos.y))
       })
@@ -572,7 +623,7 @@ export class BattleScene {
       const mat = m.material as THREE.MeshLambertMaterial
       mat.map?.dispose(); mat.dispose()
     })
-    releaseUnits(); for (const x of [ringGeo, markGeo, beamGeo, drumGeo, markMat, beamMat, drumMat]) x.dispose()
+    releaseUnits(); for (const x of [ringGeo, markGeo, beamGeo, drumGeo, cheerGeo, cheerMat, markMat, beamMat, drumMat]) x.dispose()
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove()
   }
 }

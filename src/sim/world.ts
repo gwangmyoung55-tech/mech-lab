@@ -5,9 +5,9 @@ import { assemble, type Build, type UnitStats } from './assembly.ts'
 import { change, expire, heal, cloak, commanded, isTurret, muster, prick, rouse, swarm, taunt } from './bodies.ts'
 import { act, baseFire, burn, canOrderAttack, landShells, parry, resolveHits, seenTargets, type Hit } from './combat.ts'
 import type { Survival } from './survival.ts'
-import { melt, tend } from './bases.ts'
-import { baseStats, DEFAULT_BASE, type BaseBuild, type BaseStats } from '../data/baseParts.ts'
-import { flyBases, freeSpot, takeOff, type Flight } from './flight.ts'
+import { melt, serve, tend } from './bases.ts'
+import { baseStats, DEFAULT_BASE, MINE, type BaseBuild, type BaseStats } from '../data/baseParts.ts'
+import { aloft, flyBases, freeSpot, takeOff, type Flight } from './flight.ts'
 import { power, wattBoost, type Plant } from './power.ts'
 import { sendSignal, type Reply, type Signal, type SignalKind } from './signals.ts'
 import { spotted } from './vision.ts'
@@ -83,6 +83,8 @@ export type Unit = Ailments & {
   thornAt: number
   /** 북잡이 덕에 빨리 쏘고 있는지 */
   drummed: boolean
+  /** 지휘 안테나 덕에 더 세게 때리는 비율 */
+  cheered: number
   /** 도깨비: 드러나 있는 시각과, 지난 틱에 숨어 있었는지 */
   shownUntil: number; veil: boolean
   /** 드론: 주인 벌통의 id와 맡은 자리. 보통 유닛은 null */
@@ -121,6 +123,8 @@ export type Player = {
   flight: Flight | null; flyReady: number
   /** 기지에 단 부품과 그 성능, 남은 방어막과 다시 찰 시각 */
   base: BaseBuild; kit: BaseStats; barrier: number; barrierAt: number
+  /** 다음 지뢰를 깔 시각과 지금까지 고른 자리의 수, 수리 드론이 고치고 있는 유닛의 id */
+  mineAt: number; minesLaid: number; mending: number[]
   deck: (Build | null)[]; watt: number; wattPausedUntil: number; sp: number; baseHp: number; baseCooldown: number; tally: Tally
 }
 export type SkillId = 'charge' | 'refund' | 'recall' | 'root'
@@ -157,8 +161,9 @@ export type SimEvent =
   | { t: 'skill'; who: Who; side: Side; skill: SkillId; at: Vec }
   /** 기지가 부서짐. bounty는 가장 많이 때린 지휘관이 받은 와트(각개전투) */
   | { t: 'fall'; who: Who; side: Side; at: Vec; bounty: { who: Who; amount: number } | null }
-  /** 기지가 떠오르기 시작함, 새 자리에 내려오기 시작함, 다 내려앉음 */
-  | { t: 'base'; act: 'rise' | 'down' | 'land'; who: Who; side: Side; at: Vec }
+  | { t: 'mine'; act: 'lay' | 'boom'; side: Side; pos: Vec }
+  /** 기지가 떠오르기 시작함, 새 자리에 내려오기 시작함, 다 내려앉음, 구르기 시작함, 굴러서 자리 잡음, 뛰어내려 찍음 */
+  | { t: 'base'; act: 'rise' | 'down' | 'land' | 'roll' | 'park' | 'slam'; who: Who; side: Side; at: Vec }
   /** 발전소의 주인이 was에서 side로 바뀜. null은 주인 없음 */
   | { t: 'plant'; plant: number; side: Side | null; was: Side | null; at: Vec }
   | { t: 'signal'; who: Who; side: Side; kind: SignalKind; at: Vec }
@@ -170,6 +175,8 @@ export type Fire = { until: number; from: Who; slot: number; pos: Vec }
 /** 떨어지는 중인 풍뎅이 */
 /** 나방이 떨어뜨려 땅에 닿기 전인 폭탄 */
 export type Bomb = { at: number; from: Who; slot: number; by: number; pos: Vec }
+/** 기지가 깔아 둔 지뢰 */
+export type Mine = { id: number; from: Who; pos: Vec }
 export type Wreck = { id: number; at: number; from: Who; slot: number; pos: Vec }
 export type World = {
   time: number; units: Unit[]; players: Player[]; map: GameMap
@@ -178,7 +185,7 @@ export type World = {
   /** 팀에 보낸 신호. 새것이 뒤에 있다. */
   signals: Signal[]
   plants: Plant[]
-  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; bombs: Bomb[]; trails: Trail[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Who; slot: number | null; air: boolean; origin: Vec; amount: number }[]; rules: Rules
+  events: SimEvent[]; shells: Shell[]; fires: Fire[]; wrecks: Wreck[]; bombs: Bomb[]; trails: Trail[]; mines: Mine[]; /** 다음 틱에 들어갈 고슴도치의 되갚기. id는 맞을 적 */ thorns: { id: number; from: Who; slot: number | null; air: boolean; origin: Vec; amount: number }[]; rules: Rules
   /** 버티기 진행 상황. 다른 모드에서는 null */
   survival: Survival | null
   rng: () => number; nextId: number
@@ -233,14 +240,14 @@ export function createWorld(decks: (Build | null)[][], seed: number, rules: Rule
   const player = (deck: (Build | null)[], who: Who): Player => ({
     side: field.sides[who], out: false, place: null, hitBy: decks.map(() => 0), struckAt: decks.map(() => -Infinity), hurtAt: decks.map(() => -Infinity),
     flight: null, flyReady: 0, deck, watt: WATT_START, wattPausedUntil: 0, sp: 0, baseHp: BASE_HP * rules.baseHp * kits[who].hp, baseCooldown: 0,
-    base: { ...(bases[who] ?? DEFAULT_BASE) }, kit: kits[who], barrier: kits[who].barrier, barrierAt: 0,
+    base: { ...(bases[who] ?? DEFAULT_BASE) }, kit: kits[who], barrier: kits[who].barrier, barrierAt: 0, mineAt: MINE.every, minesLaid: 0, mending: [],
     tally: { dealtBySlot: new Array<number>(Math.max(DECK_SIZE, deck.length)).fill(0), takenFromWeapon: {}, lostToAir: 0 },
   })
   // 기지가 옮겨 다니므로 맵은 판마다 베껴 쓴다
   const map: GameMap = { ...field.map, blocked: field.map.blocked.slice(), bases: field.map.bases.map(b => ({ ...b, face: { ...b.face } })) }
   return {
     time: 0, units: [], players: decks.map(player), map, signals: [], plants: field.map.plants.map(at => ({ at: { ...at }, side: null, by: null, held: 0 })), winner: null,
-    events: [], rules, survival: null, shells: [], fires: [], wrecks: [], bombs: [], trails: [], thorns: [], rng: mulberry32(seed), nextId: 1,
+    events: [], rules, survival: null, shells: [], fires: [], wrecks: [], bombs: [], trails: [], mines: [], thorns: [], rng: mulberry32(seed), nextId: 1,
   }
 }
 
@@ -254,7 +261,7 @@ export function spawnUnit(w: World, who: Who, slot: number, build: Build, pos: V
     order: { t: 'idle' }, path: [], cooldown: 0, rootedUntil: 0, heldUntil: 0, heat: 0, firedAt: -Infinity, focus: null,
     quietUntil: 0, leap: null, hop: null, hopReady: 0, pace: 1, dug: false, still: 0, riseAt: 0, dash: null, dashReady: 0, knock: null, sway: null, swayReady: 0, roll: null, orbit: null, spin: id % 2 ? 1 : -1,
     webbed: false, slick: false, trod: null, shed: false, tail: 0, eye: null, lure: null, flewAt: -1, bombReady: 0, perched: false,
-    share: 1 / r.stats.count, stood: 0, hookReady: 0, slashed: [], eager: false, parryReady: 0, spunUntil: 0, waveReady: 0, struck: [], markedUntil: 0, markedBy: -1, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
+    share: 1 / r.stats.count, stood: 0, hookReady: 0, slashed: [], eager: false, parryReady: 0, spunUntil: 0, waveReady: 0, struck: [], markedUntil: 0, markedBy: -1, turretUntil: 0, healing: null, raging: false, shutUntil: 0, jar: r.stats.shield, hurtAt: 0, thornAt: -Infinity, drummed: false, cheered: 0, shownUntil: 0, veil: build.body === 'goblin', hive: null, berth: 0, nest: build.body === 'hive' ? Array<number>(TRAITS.drones).fill(0) : [], aimAt: null, repathAt: 0, boss: false, chasing: null, stall: { at: { ...pos }, since: w.time, seen: w.time },
   }
   w.units.push(u)
   return u
@@ -278,7 +285,7 @@ export function rallyPoint(w: World, who: Who): Vec {
 
 function produce(w: World, who: Who, slot: number): void {
   const p = w.players[who], build = p.deck[slot]
-  if (!build || p.out || p.flight) return
+  if (!build || p.out || aloft(p)) return
   const r = assemble(build)
   if (!r.ok || p.watt < r.stats.watt || (w.rules.airOnly && !r.stats.air)) return
   if (unitsUsed(w, who) > unitCap(w, who) - 1) return
@@ -326,10 +333,12 @@ export function step(w: World, cmds: Command[][]): void {
   w.time += TICK
   w.players.forEach((p, who) => { if (!p.out && w.time >= p.wattPausedUntil) p.watt = Math.min(wattMax(w, who), p.watt + wattRate(w, who) * TICK) })
   cmds.forEach((list, who) => { for (const c of list) apply(w, who, c) })
-  flyBases(w)
+  const hits: Hit[] = []
+  flyBases(w, hits)
   tend(w)
-  const seen = Array.from({ length: Math.max(...w.players.map(p => p.side)) + 1 }, (_, side) => seenTargets(w, side)), hits: Hit[] = []
+  const seen = Array.from({ length: Math.max(...w.players.map(p => p.side)) + 1 }, (_, side) => seenTargets(w, side))
   muster(w)
+  serve(w, hits)
   rouse(w, seen)
   tread(w)
   for (const u of w.units) {
@@ -339,7 +348,7 @@ export function step(w: World, cmds: Command[][]): void {
     stand(w, u, busily || u.pos.x !== x || u.pos.y !== y)
     if (u.chasing === null && (u.order.t === 'move' || u.order.t === 'attackMove') && !u.path.length) u.order = { t: 'idle' }
   }
-  w.players.forEach((p, who) => { if (hasBase(w, who) && !p.flight) baseFire(w, who, seen[p.side], hits) })
+  w.players.forEach((p, who) => { if (hasBase(w, who) && !aloft(p)) baseFire(w, who, seen[p.side], hits) })
   separate(w)
   lay(w)
   parry(w)

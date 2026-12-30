@@ -238,3 +238,84 @@ def scanner(p):
                 p.cyl(.72, .3, .2, 'team', (0, 0, .06), 'z', 14, (math.pi, 0, 0)); p.cyl(.66, .22, .15, 'shell', (0, 0, .1), 'z', 14, (math.pi, 0, 0)); p.cyl(.74, .74, .04, 'dark', (0, 0, .165), 'z', 14)
                 for a in (0, 2.09, 4.19): p.bar((.5 * math.sin(a), .5 * math.cos(a), .16), (0, 0, .6), 'steel', .035)
                 p.cyl(.09, .05, .14, 'team_glow', (0, 0, .62), 'z', 8)
+
+# ── 2차: 무한궤도, 도약 장치, 지뢰 살포기, 지휘 안테나, 수리 드론 ─────────────────
+@part
+def tracks(p):
+    """양옆 앞뒤의 큰 궤도 넷. 도는 발판은 게임이 이 둘레에 그린다"""
+    for z, name in ((.78, 'bow'), (-1.12, 'stern')):
+        with on(p, name):
+            for s in both:
+                x = s * 1.82
+                for d, r in ((.5, .25), (-.5, .25)):  # 큰 바퀴 둘과 작은 바퀴 셋
+                    p.cyl(r, r, .46, 'dark', (x, .36, z + d), 'x', 12); p.cyl(r * .62, r * .62, .5, 'steel', (x, .36, z + d), 'x', 10); p.cyl(r * .28, r * .28, .54, 'gold', (x, .36, z + d), 'x', 8)
+                for d in (-.24, 0, .24): p.cyl(.13, .13, .46, 'steel', (x, .21, z + d), 'x', 10); p.cyl(.05, .05, .5, 'gold', (x, .21, z + d), 'x', 8)
+                q = lambda dx, y, d: (x + dx, y, z + d)
+                p.hull([q(-.26, .72, .72), q(.26, .72, .72), q(-.26, .72, -.72), q(.26, .72, -.72), q(-.24, .98, .42), q(.18, .98, .42), q(-.24, .98, -.42), q(.18, .98, -.42), q(.27, .6, .8), q(-.27, .6, .8), q(.27, .6, -.8), q(-.27, .6, -.8)], 'team', 1, bevel=.02, panel=.25)
+                p.hull([q(s * .2, .42, .34), q(s * .2, .42, -.34), q(s * .2, .72, .44), q(s * .2, .72, -.44), q(s * .29, .46, .26), q(s * .29, .46, -.26), q(s * .29, .7, .36), q(s * .29, .7, -.36)], 'armor', 1, bevel=.015)
+                p.box(.03, .06, .5, 'team_glow', (x + s * .29, .6, z), bevel=0)
+                p.bar((s * 1.2, .5, z), (x, .6, z), 'dark', .22)  # 몸체를 받치는 굵은 축
+                for d in (-.3, .3): p.bar((s * 1.4, 1.0, z + d * .6), (x - s * .05, .9, z + d), 'gold', .07)
+
+@part
+def leaper(p):
+    """네 귀퉁이의 접힌 다리. 뛸 때 조각째 아래로 뻗는다"""
+    for s, k in ((1, 'A'), (-1, 'B')):
+        for z, m in ((.55, 'A'), (-1.25, 'B')):
+            with on(p, 'jet' + k + m):
+                f = 1 if m == 'A' else -1; hip, knee, foot = (s * 1.45, .95, z), (s * 1.98, 1.22, z + f * .3), (s * 1.9, .16, z + f * .12)
+                p.cyl(.24, .24, .4, 'dark', hip, 'x', 10); p.cyl(.15, .15, .46, 'gold', hip, 'x', 8)
+                p.bar(hip, knee, 'team', .34); p.bar((hip[0], hip[1] + .2, hip[2]), (knee[0], knee[1] + .24, knee[2]), 'team', .2); p.cyl(.2, .2, .42, 'dark', knee, 'x', 10); p.cyl(.11, .11, .48, 'team_glow', knee, 'x', 8)
+                p.bar(knee, (foot[0], .3, foot[2]), 'armor', .27); p.bar((knee[0] + s * .1, knee[1] - .12, knee[2]), (foot[0] + s * .1, .46, foot[2]), 'team', .2); p.bar((knee[0], knee[1] - .1, knee[2] - f * .18), (foot[0], .3, foot[2] - f * .15), 'gold', .08)
+                x, y, w = foot
+                p.hull([(x - .24, .02, w - .34), (x + .24, .02, w - .34), (x - .24, .02, w + .34), (x + .24, .02, w + .34), (x - .15, .3, w - .18), (x + .15, .3, w - .18), (x - .15, .3, w + .18), (x + .15, .3, w + .18)], 'dark', 1, bevel=.02)
+                p.hull([(x - .25, .05, w + f * .1), (x + .25, .05, w + f * .1), (x - .2, .05, w + f * .5), (x + .2, .05, w + f * .5), (x - .16, .24, w + f * .12), (x + .16, .24, w + f * .12)], 'team', 1, bevel=.015)
+    with on(p, 'stern'):  # 뛰는 힘을 모으는 압력통
+        for s in both: p.cyl(.17, .17, .8, 'steel', (s * .62, 1.2, -1.78), 'x', 10); p.cyl(.18, .18, .12, 'team', (s * .5, 1.2, -1.78), 'x', 10); p.cyl(.18, .18, .12, 'gold', (s * .85, 1.2, -1.78), 'x', 10)
+
+def mine_shape(p, x, y, z, k=1):
+    with p.frame((x, y, z)):
+        p.cyl(.3 * k, .26 * k, .1 * k, 'dark', (0, .05 * k, 0), n=8); p.cyl(.2 * k, .27 * k, .08 * k, 'team', (0, .13 * k, 0), n=8); p.cyl(.09 * k, .09 * k, .06 * k, 'amber', (0, .19 * k, 0), n=8)
+        for i in range(4):
+            a = i * math.pi / 2 + .4; p.bar((.2 * k * math.sin(a), .08 * k, .2 * k * math.cos(a)), (.4 * k * math.sin(a), .02 * k, .4 * k * math.cos(a)), 'steel', .05 * k)
+
+@part
+def minelayer(p):
+    with on(p, 'stern'):
+        for s in both:  # 지뢰를 쌓은 통과 던지는 팔
+            x, z = s * .8, -1.05
+            p.cyl(.34, .38, .2, 'dark', (x, 1.62, z), n=10)
+            for i in range(4): p.cyl(.27, .27, .1, 'team', (x, 1.8 + i * .16, z), n=10); p.cyl(.28, .28, .03, 'amber', (x, 1.87 + i * .16, z), n=10)
+            for a in (.5, 2.6, 4.7): p.bar((x + .32 * math.sin(a), 1.62, z + .32 * math.cos(a)), (x + .32 * math.sin(a), 2.45, z + .32 * math.cos(a)), 'steel', .06)
+            p.cyl(.36, .3, .1, 'dark', (x, 2.48, z), n=10)
+            p.bar((x, 2.5, z), (s * 1.35, 2.75, z), 'armor', .15); p.cyl(.12, .12, .24, 'gold', (s * 1.35, 2.75, z), 'z', 10); p.bar((s * 1.35, 2.75, z), (s * 1.72, 2.4, z), 'team', .13)
+            mine_shape(p, s * 1.72, 2.18, z, .8)
+    with p.group('mine', (0, 0, 0)): mine_shape(p, 0, 0, 0, 1.15)
+
+@part
+def antenna(p):
+    with on(p, 'radar'):
+        x, y, z = PIVOT['radar']
+        with p.frame((x, y, z)):
+            p.cyl(.13, .2, .3, 'dark', (0, .1, 0), n=8); p.cyl(.05, .09, 1.7, 'steel', (0, 1.0, 0), n=8)
+            for a in range(3):  # 세 방향의 판
+                with p.frame((0, 0, 0), (0, a * 2.094, 0)):
+                    p.hull([(-.26, .5, .2), (.26, .5, .2), (-.32, 1.1, .3), (.32, 1.1, .3), (-.26, .5, .14), (.26, .5, .14), (-.32, 1.1, .24), (.32, 1.1, .24)], 'team', bevel=.012)
+                    p.box(.4, .06, .02, 'team_glow', (0, .7, .245), bevel=0); p.box(.46, .06, .02, 'team_glow', (0, .92, .283), bevel=0); p.bar((0, .8, .02), (0, .8, .22), 'dark', .08)
+                    p.bar((0, 1.45, .02), (0, 1.6, .5), 'steel', .045); p.cyl(.05, .05, .12, 'gold', (0, 1.62, .52), n=8)
+            for h, r in ((1.32, .16), (1.62, .12)): p.cyl(r, r, .06, 'gold', (0, h, 0), n=10)
+            p.cyl(.09, .02, .3, 'team_glow', (0, 1.98, 0), n=8)
+
+@part
+def medics(p):
+    with on(p, 'stern'):  # 드론이 쉬는 받침 둘
+        for s in both:
+            x, z = s * .82, -1.05
+            p.cyl(.2, .28, .45, 'dark', (x, 1.7, z), n=8); p.cyl(.46, .4, .1, 'armor', (x, 1.97, z), n=12); p.cyl(.47, .47, .04, 'lime', (x, 1.96, z), n=12)
+            p.box(.36, .015, .11, 'lime', (x, 2.03, z), bevel=0); p.box(.11, .015, .36, 'lime', (x, 2.03, z), bevel=0)
+    for s, k in ((1, 'A'), (-1, 'B')):
+        with p.group('med' + k, (s * .82, 2.16, -1.05)):
+            p.hull([(-.14, -.06, .3), (.14, -.06, .3), (-.2, -.06, -.24), (.2, -.06, -.24), (-.1, .12, .16), (.1, .12, .16), (-.13, .14, -.2), (.13, .14, -.2)], 'armor', bevel=.015); p.box(.2, .04, .05, 'lime', (0, .02, .29), bevel=0)
+            p.box(.06, .02, .2, 'lime', (0, .15, -.04), bevel=0); p.box(.2, .02, .06, 'lime', (0, .15, -.04), bevel=0)
+            for a in both: p.bar((a * .12, .04, 0), (a * .36, .1, -.02), 'dark', .06); p.cyl(.2, .2, .05, 'team', (a * .42, .1, -.02), n=12); p.cyl(.15, .15, .06, 'dark', (a * .42, .1, -.02), n=12); p.cyl(.06, .06, .09, 'gold', (a * .42, .1, -.02), n=8)
+            p.bar((0, -.04, .08), (0, -.2, .2), 'steel', .05); p.cyl(.03, .05, .08, 'lime', (0, -.22, .21), n=8)

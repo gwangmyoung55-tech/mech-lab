@@ -110,14 +110,14 @@ test('기지 부품 모델은 기지 조각의 제자리에 붙고, 터를 벗�
     const axes = new Map(modelPieces('base'))
     for (const id of ids) {
       expect(modelPieces(id).length, id).toBeGreaterThan(0)
-      for (const [piece, at] of modelPieces(id)) expect(axes.get(piece)?.distanceTo(at) ?? NaN, `${id} ${piece}`).toBeLessThan(0.001)
+      for (const [piece, at] of modelPieces(id).filter(([p]) => !/^(mine|med[AB])$/.test(p))) expect(axes.get(piece)?.distanceTo(at) ?? NaN, `${id} ${piece}`).toBeLessThan(0.001)
       const kit = { ...DEFAULT_BASE, [baseKindOf(id)]: id }, b = baseModel(0, kit), m = new BaseMotion(b, 0x3388ff)
       m.pose(0, 0); b.updateMatrixWorld(true)
       let drawn = 0
       const box = new THREE.Box3()
       b.traverseVisible(o => { if (o instanceof THREE.Mesh) { drawn++; box.expandByObject(o) } })
       expect(Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z), id).toBeLessThan(BASE_RADIUS + 0.45)
-      expect(box.min.y, id).toBeGreaterThan(-0.15); expect(drawn, id).toBeLessThanOrEqual(11)
+      expect(box.min.y, id).toBeGreaterThan(-0.15); expect(drawn, id).toBeLessThanOrEqual(id === 'medics' ? 12 : 11)
       expect(m.fire(new THREE.Vector3(8, 0, 0), 1).length, id).toBeGreaterThan(0)
     }
   } finally { clearPartModels() }

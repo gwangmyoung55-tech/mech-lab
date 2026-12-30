@@ -143,18 +143,20 @@ export function blocks(cells: [number, number][], map: GameMap): THREE.Group {
 /** 그 부품을 달면 기본 기지에서 빠지는 조각 */
 const TURRETS = ['turretA', 'turretB']
 const SWAPS: Record<string, string[]> = {
-  bastion: ['tower'], carrier: ['tower'], howitzer: TURRETS, flakpod: TURRETS, longgun: TURRETS, torch: TURRETS, tesla: TURRETS, scanner: ['radar'],
+  bastion: ['tower'], carrier: ['tower'], howitzer: TURRETS, flakpod: TURRETS, longgun: TURRETS, torch: TURRETS, tesla: TURRETS, scanner: ['radar'], antenna: ['radar'],
+  tracks: ['jetAA', 'jetAB', 'jetBA', 'jetBB'], leaper: ['jetAA', 'jetAB', 'jetBA', 'jetBB'],
   anchor: ['jetAA', 'jetAB', 'jetBA', 'jetBB', 'bladeA1', 'bladeA2', 'bladeA3', 'bladeB1', 'bladeB2', 'bladeB3'],
 }
 /** 진영의 기지. 가운데가 원점, 문은 +x를 본다. 문짝·포탑·동력로는 이름 붙은 그룹이고, 단 부품은 같은 이름의 조각에 붙는다. */
 export function baseModel(paint: number, kit: BaseBuild = DEFAULT_BASE): THREE.Group {
   if (!hasModel('base')) return plainBase(paint)
   const group = new THREE.Group(), body = new THREE.Group(), color = PAINTS[paint].main
-  group.userData.gun = kit.gun
+  group.userData.gun = kit.gun; group.userData.engine = kit.engine
   body.rotation.y = Math.PI / 2 // 모델은 앞(+z)을 본다
   attachModels(body, [{ id: 'base', at: [0, 0, 0] }], color)
   const worn = Object.values(kit).filter(hasModel), gone = new Set(worn.flatMap(id => SWAPS[id] ?? []))
-  for (const [piece, axis] of modelPieces('base')) {
+  const pieces = new Map([...worn.flatMap(modelPieces), ...modelPieces('base')]); pieces.delete('mine') // 지뢰는 전투 화면이 땅에 놓는다
+  for (const [piece, axis] of pieces) {
     const o = new THREE.Group(); o.name = piece; o.position.copy(axis)
     attachModels(o, [...(gone.has(piece) ? [] : ['base']), ...worn].map(id => ({ id, at: [0, 0, 0], piece })), color)
     body.add(o)

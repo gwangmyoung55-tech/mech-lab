@@ -304,6 +304,22 @@ const flows = {
     await page.keyboard.press('Digit1'); await until(page, 'w => w.units.some(u => u.side === 0)'); await page.screenshot({ path: 'shots/fly-land.png' })
     assert.deepEqual(errors, [])
   },
+  async '무한궤도로 구르고 도약하기'(open) {
+    const { page, errors } = await open(), base = { hull: 'fort', gun: 'cannons', gear: 'minelayer' }
+    const start = async engine => {
+      await page.evaluate(b => localStorage.setItem('mech-lab', JSON.stringify({ v: 1, owned: [], baseOwned: ['tracks', 'leaper', 'minelayer'], base: b, coins: 0, deck: [{ leg: 'biped', body: 'porter', weapon: 'twin' }] })), { ...base, engine })
+      await page.reload(); await page.click('.start .go'); await page.click('[data-act=resume]'); await page.keyboard.press('KeyB')
+    }
+    const at = (x, y) => page.evaluate(([x, y]) => { const s = window.__battle.scene.project(x, 0, y); return [s.x, s.y] }, [x, y])
+    await start('tracks'); assert.match(await page.textContent('.toast'), /굴러갈 곳/)
+    await page.mouse.click(...await at(12, 18)); await until(page, 'w => w.players[0].flight?.phase === "roll" && w.map.bases[0].x > 5'); assert.match(await page.textContent('.signal.move'), /굴러가는 중/)
+    await sim(page, 'w => { w.players[0].watt = 1000 }'); await page.keyboard.press('Digit1'); await until(page, 'w => w.players[0].flight && w.units.some(u => u.side === 0)') // 구르는 동안에도 만든다
+    await page.screenshot({ path: 'shots/roll.png' }); await until(page, 'w => !w.players[0].flight && w.map.bases[0].x === 12')
+    await page.keyboard.press('KeyB'); assert.match(await page.textContent('.toast'), /뒤에 다시 굴러갈 수/); await until(page, 'w => w.mines.length > 0')
+    await start('leaper'); assert.match(await page.textContent('.toast'), /9칸까지/)
+    await page.mouse.click(...await at(12, 18)); await until(page, 'w => w.players[0].flight?.phase === "fly"'); await until(page, 'w => !w.players[0].flight && w.map.bases[0].x === 12')
+    assert.deepEqual(errors, [])
+  },
   async '잘못된 조작에 안내'(open) {
     const { page, errors } = await open()
     await page.click('.start .go'); await page.click('[data-act=resume]')

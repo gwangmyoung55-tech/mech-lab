@@ -4,7 +4,7 @@ import { commanded } from './bodies.ts'
 import { assemble, type UnitStats } from './assembly.ts'
 import { damage } from './damage.ts'
 import { costProblem, SKILLS } from './skills.ts'
-import { flyProblem, landProblem } from './flight.ts'
+import { aloft, flyProblem, landProblem } from './flight.ts'
 import { holds, onPlant } from './power.ts'
 import { SIGNALS, type Reply } from './signals.ts'
 import { edge, focus, rate, stepBack } from './tactics.ts'
@@ -141,7 +141,7 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     }
 
     // 생산
-    for (let n = Math.ceil(seats(mine)); n < unitCap(w, who) && !p.flight; n++) {
+    for (let n = Math.ceil(seats(mine)); n < unitCap(w, who) && !aloft(p); n++) {
       if (slot < 0) slot = choose(w)
       const build = p.deck[slot], r = build && assemble(build)
       if (!r || !r.ok || r.stats.watt > watt) break

@@ -22,7 +22,7 @@ function rows(b: BaseBuild): Row[] {
   const row = (name: string, text: string, worth: number | null): Row => ({ name, text, worth })
   return [
     row('체력', String(Math.ceil(BASE_HP * s.hp - 1e-6)), s.hp), row('와트', `${n(WATT_RATE * s.watt)}/초`, s.watt), row('와트 저장', n(WATT_MAX + s.store), s.store), row('유닛 수', s.cap ? `+${s.cap}기` : '기본', s.cap),
-    row('이동', s.fly ? `속도 ${n(1.5 * s.speed)} · ${s.rest}초 쉼` : '못 움직임', s.fly ? s.speed / s.rest : 0), row('시야', `${n(BASE_SIGHT * s.sight)}칸`, s.sight),
+    row('이동', !s.fly ? '못 움직임' : s.way === 'leap' ? `${s.far}칸 도약 · ${s.rest}초 쉼` : `${s.way === 'roll' ? '땅에서 ' : ''}속도 ${n(1.5 * s.speed)} · ${s.rest}초 쉼`, null), row('시야', `${n(BASE_SIGHT * s.sight)}칸`, s.sight),
     row('포 공격', `${hits} · ${gun.interval}초마다`, null), row('포 사거리', `${gun.minRange ? `${gun.minRange}–` : ''}${n(gun.range)}칸 · ${aim}`, null),
   ]
 }
@@ -61,6 +61,7 @@ export function mountBaseLab(root: HTMLElement, start: Save, wasSaved: boolean, 
     $('.act').innerHTML = own ? `${bought === id ? '<p class="up">샀어요! 바로 달 수 있어요.</p>' : ''}<button class="go" data-act="wear" ${worn ? 'disabled' : ''}>${worn ? '장착 중' : '장착'}</button>`
       : sure ? `<p>${p.name}, ${priceOf(id)} 크레딧에 살까요? 되팔 수는 없어요.</p><div class="ask"><button data-act="no">취소</button><button class="go" data-act="yes">구매</button></div>`
       : `${why ? `<p class="down">${why} 전투에서 이기면 벌 수 있어요.</p>` : ''}<button class="go" data-act="buy" ${why ? 'disabled' : ''}>${COIN}<span class="num">${priceOf(id)}</span> 구매</button>`;
+    $('[data-act=fly]').textContent = { fly: '변신 보기', roll: '구르기 보기', leap: '도약 보기' }[baseStats(to).way];
     ($('[data-act=fly]') as HTMLButtonElement).disabled = !preview || !baseStats(to).fly;
     ($('[data-act=fire]') as HTMLButtonElement).disabled = !preview
     preview?.fort(to)
@@ -85,7 +86,7 @@ export function mountBaseLab(root: HTMLElement, start: Save, wasSaved: boolean, 
       if (got) { save = got; saved = onChange(got); bought = look; sound.play('buy') }
       sure = false; focus = ['act', 'wear']
     } else if (d.act === 'fly' || d.act === 'fire') {
-      playing = d.act === 'fly' ? '요새가 날개를 펴고 날아올라요.' : '표적을 쏘고 있어요…'
+      playing = d.act === 'fly' ? { fly: '요새가 날개를 펴고 날아올라요.', roll: '궤도를 돌려 땅을 굴러가요.', leap: '다리를 뻗어 훌쩍 뛰었다가 내리찍어요.' }[baseStats(next()).way] : '표적을 쏘고 있어요…'
       preview?.act(d.act, () => { playing = ''; render() })
     } else return
     render()

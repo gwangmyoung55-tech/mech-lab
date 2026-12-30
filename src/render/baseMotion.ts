@@ -41,6 +41,15 @@ function flame(r: number, color: number): THREE.Group {
 }
 
 type V3 = [number, number, number]
+/** 궤도 넷의 자리(좌우, 앞뒤), 하나를 두른 발판 수, 발판이 도는 길 */
+const PODS = [[1.82, 0.78], [-1.82, 0.78], [1.82, -1.12], [-1.82, -1.12]] as const, CLEATS = 18, BELT = { r: 0.31, half: 0.5, y: 0.36 }
+/** 도약의 자세. phase가 시작되고 took초, 가는 길의 from(0–1)만큼 왔다 */
+export function hopPose(phase: 'rise' | 'fly' | 'land', took: number, rise: number, land: number, from: number): { y: number; out: number } {
+  const t = clamp(took / (phase === 'rise' ? rise : land), 0, 1)
+  if (phase === 'rise') return t < 0.72 ? { y: -0.3 * glide(t, 0, 0.6), out: 0 } : { y: -0.3 + 2.8 * ((t - 0.72) / 0.28) ** 1.5, out: clamp((t - 0.72) / 0.2, 0, 1) }
+  if (phase === 'fly') return { y: 2.5 + 2.2 * Math.sin(Math.PI * clamp(from, 0, 1)), out: 1 - 0.55 * Math.sin(Math.PI * clamp(from, 0, 1)) }
+  return { y: 2.5 * (1 - t * t), out: 1 - glide(t, 0.8, 1) }
+}
 /** 날개 끝으로 나가는 깃: 펴지는 때, 앞뒤 자리, 뒤로 젖힌 각, 길이 */
 const BLADES = [[0.66, 0.42, 0.28, 1.75], [0.76, -0.14, 0.5, 1.62], [0.86, -0.66, 0.74, 1.5]] as const
 /** 벽이 안으로 기운 각. 깃도 그만큼 눕혀야 날개와 한 장으로 이어진다 */
@@ -50,11 +59,13 @@ export type Pose = {
   /** 내리는 중이면 무겁게 떨어진다 */ landing?: boolean
   /** 막 땅을 친 충격 0–1 */ jolt?: number
   /** 지난 그림에서 흐른 시간(초) */ dt?: number
+  /** 도약: 몸이 뜬 높이(웅크리면 음수)와 다리가 뻗은 정도 0–1 */ hop?: { y: number; out: number }
+  /** 무한궤도가 지금까지 굴러간 거리(칸)와 지금 구르는 세기 0–1 */ trip?: number; roll?: number
   /** 문과 포탑의 시계. 움직임 줄이기에서는 time이 0에 멈춰도 이것은 흐른다 */ clock?: number
 }
 
 /** 늘 움직이는 조각, 문을 열거나 적을 겨눌 때만 움직이는 조각, 몸체 속에 묻혀 보이지 않는 조각 */
-const ALIVE = /^(core|radar)$/, BUSY = /^(turret|door)[AB]$/, BURIED = /^(keel|jet[AB][AB]|blade[AB][123])$/
+const ALIVE = /^(core|radar|med[AB])$/, BUSY = /^(turret|door)[AB]$/, BURIED = /^(keel|jet[AB][AB]|blade[AB][123])$/
 
 /** 체력이 3분의 2, 3분의 1 밑으로 내려갈 때 떨어지는 장갑판 */
 const SKINS = [['skinB', 'skinD'], ['skinA', 'skinC']]
@@ -87,6 +98,11 @@ export class BaseMotion {
   private opened = -Infinity
   private lamps: THREE.Mesh[] = []
   private lane = new THREE.Group()
+  /** 무한궤도의 도는 발판들 */
+  private cleats: THREE.InstancedMesh | null = null
+  private trip = NaN
+  /** 다리를 뻗고 있어 조각마다 따로 그려야 하는지 */
+  private stretched = false
   /** 떠오르고 기우는 몸 전체. root의 자리와 방향은 전투 화면의 것이라 건드리지 않는다 */
   readonly body: THREE.Object3D
   constructor(readonly root: THREE.Object3D, color: number) {
@@ -101,6 +117,10 @@ export class BaseMotion {
     if (stern) for (const [x, y, z, r] of [[0.3, 0.72, -1.95, 0.2], [-0.3, 0.72, -1.95, 0.2], [0.72, 1.4, -1.68, 0.2], [-0.72, 1.4, -1.68, 0.2]]) {
       const f = flame(r, color); f.position.set(x, y, z); f.rotation.x = Math.PI / 2; stern.add(f); this.rear.push(f)
     }
+    if (stern && root.userData.engine === 'tracks') {
+      this.cleats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.52, 0.07, 0.17), new THREE.MeshStandardMaterial({ color: 0x343a42, roughness: 0.8 }), PODS.length * CLEATS)
+      this.cleats.name = 'fire'; this.cleats.castShadow = true; this.body.add(this.cleats); this.tread(0)
+    }
     if (stern) { this.whole.calm = this.fuse(false); this.pose(0, 0) }
     this.rest.get('core')?.o.traverse(o => { if (o instanceof THREE.Mesh && (o.material as THREE.MeshStandardMaterial).emissive?.getHex()) this.glow.push([o, o.material as THREE.Material]) })
     // 활주로를 따라 차례로 켜지는 유도등. 활주로 끝에서 땅으로 이어진다
@@ -109,6 +129,34 @@ export class BaseMotion {
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.34), new THREE.MeshBasicMaterial({ color: 0xffb03a, transparent: true, depthWrite: false }))
       m.position.set(s * 0.8, 0.06, 2.3 + i * 0.62); m.visible = false; m.userData.i = i; this.lane.add(m); this.lamps.push(m)
     }
+  }
+  /** 발판을 궤도 둘레를 따라 놓는다. */
+  private tread(trip: number): void {
+    if (!this.cleats || trip === this.trip) return
+    this.trip = trip
+    const m = new THREE.Matrix4(), turn = new THREE.Matrix4(), round = Math.PI * BELT.r, long = 2 * BELT.half, all = 2 * (long + round)
+    PODS.forEach(([x, z], p) => { for (let i = 0; i < CLEATS; i++) {
+      // 아랫면은 뒤로, 윗면은 앞으로 간다
+      let d = (((i / CLEATS) * all + trip) % all + all) % all, y = 0, w = 0, a = 0
+      if (d < long) { y = BELT.r; w = d - BELT.half } else if ((d -= long) < round) { a = d / BELT.r; y = Math.cos(a) * BELT.r; w = BELT.half + Math.sin(a) * BELT.r } else if ((d -= round) < long) { a = Math.PI; y = -BELT.r; w = BELT.half - d } else { a = Math.PI + (d - long) / BELT.r; y = Math.cos(a) * BELT.r; w = -BELT.half + Math.sin(a) * BELT.r }
+      this.cleats!.setMatrixAt(p * CLEATS + i, m.makeTranslation(x, BELT.y + y, z + w).multiply(turn.makeRotationX(a)))
+    } })
+    this.cleats.instanceMatrix.needsUpdate = true
+  }
+  /** 수리 드론 i를 at으로 보낸다. at이 없으면 받침으로 돌아온다. 떠 있으면 드론의 자리를 돌려준다. */
+  drone(i: number, at: THREE.Vector3 | null, dt: number, time: number): THREE.Vector3 | null {
+    const r = this.rest.get(i ? 'medB' : 'medA')
+    if (!r) return null
+    this.body.updateWorldMatrix(true, false)
+    const goal = at ? this.body.worldToLocal(at.clone()) : r.at.clone(), left = goal.distanceTo(r.o.position), out = r.o.position.distanceTo(r.at)
+    if (!at && left > 1) goal.y += 1.2 // 받침 위까지 와서 내려앉는다
+    if (at || left > 0.01) {
+      const go = goal.sub(r.o.position), d = go.length()
+      r.o.position.addScaledVector(go, d < 1e-6 ? 0 : Math.min(1, (dt * Math.min(7, 1.2 + d * 3)) / d))
+      if (d > 0.3) r.o.rotation.y = Math.atan2(go.x, go.z)
+      r.o.rotation.x = Math.min(0.35, d * 0.1); r.o.rotation.z = Math.sin(time * 2 + i) * 0.06
+    } else { r.o.position.copy(r.at); r.o.rotation.set(0, 0, 0) }
+    return out > 0.4 ? r.o.getWorldPosition(new THREE.Vector3()) : null
   }
   /** 부서진 정도를 바꾼다. 새로 떨어진 장갑판을 지금 자리 그대로 복제해 돌려준다. */
   wreck(level: number): THREE.Object3D[] {
@@ -183,7 +231,7 @@ export class BaseMotion {
       mover ||= BUSY.test(o.name)
       if (busy && mover) return
       if (ALIVE.test(o.name) || o.name === 'fire' || !o.visible && this.rest.has(o.name)) return
-      buried ||= BURIED.test(o.name)
+      buried ||= BURIED.test(o.name) && !(this.root.userData.engine === 'leaper' && o.name.startsWith('jet'))
       if (o instanceof THREE.Mesh) {
         if (!busy) this.parts.push({ mesh: o, busy: mover })
         // 이름 붙은 조각에 들지 않은 것은 몸체가 벌어질 때만 보이는 속뼈대다
@@ -212,14 +260,14 @@ export class BaseMotion {
   }
   /** k: 0 요새, 1 비행 */
   pose(k: number, time: number, more: Pose = {}): void {
-    const busy = this.arrange(k, time, more), shown = k > 0 || !this.whole.calm.length ? 'parts' : busy ? 'busy' : 'calm'
+    const busy = this.arrange(k, time, more), shown = k > 0 || this.stretched || !this.whole.calm.length ? 'parts' : busy ? 'busy' : 'calm'
     if (shown === this.shown) return
     if (shown === 'busy' && !this.whole.busy.length) { this.whole.busy = this.fuse(true); this.arrange(k, time, { ...more, dt: 0 }) }
     this.shown = shown
     for (const s of ['calm', 'busy'] as const) for (const m of this.whole[s]) m.visible = shown === s
     for (const p of this.parts) p.mesh.visible = shown === 'parts' || (shown === 'busy' && p.busy)
   }
-  private arrange(k: number, time: number, { push = 0, landing = false, jolt = 0, dt = 0, clock = time }: Pose = {}): boolean {
+  private arrange(k: number, time: number, { push = 0, landing = false, jolt = 0, dt = 0, clock = time, hop, trip = 0, roll = 0 }: Pose = {}): boolean {
     const nose = snap(k, 0, 0.14), engine = snap(k, 0.12, 0.24), split = snap(k, 0.34, 0.5), wing = snap(k, 0.46, 0.64), lean = glide(k, 0.4, 0.75)
     const up = clamp((k - TOUCH) / 0.42, 0, 1), lift = landing ? 1 - (1 - up) ** 2 : up * up * (3 - 2 * up)
     // 몸체가 앞뒤로 벌어져 길어지고, 활주로가 들리며 양쪽 받침이 모여 뾰족한 뱃머리가 된다
@@ -237,6 +285,12 @@ export class BaseMotion {
       this.put('turret' + m, [0, -0.08 * lean, 0])
       for (const e of ['A', 'B']) this.put('jet' + m + e, [0, -0.2 * engine, 0], [0.25 * push * k, 0, 0])
     }
+    this.stretched = !!hop && (hop.out > 0.001 || Math.abs(hop.y) > 0.001)
+    if (this.root.userData.engine === 'leaper') {
+      const out = hop?.out ?? 0, crouch = Math.min(0, hop?.y ?? 0) // 웅크리는 동안 발은 땅에 붙어 있다
+      for (const [s, m] of [[1, 'A'], [-1, 'B']] as const) for (const [f, e] of [[1, 'A'], [-1, 'B']] as const) this.put('jet' + m + e, [s * 0.1 * out, -0.6 * out - crouch, f * 0.12 * out], [-f * 0.35 * out, 0, s * 0.12 * out], [1, 1 + 0.35 * out, 1])
+    }
+    this.tread(trip)
     this.put('tower', [0, -0.24 * lean, 0.1 * lean], [-1.2 * lean, 0, 0])
     this.put('radar', [0, -0.1 * lean, 0], [0, Math.sin(time * 0.8) * 1.1 * clamp(1 - k / 0.4, 0, 1), 0])
     this.put('core', [0, Math.sin(time * 1.7) * 0.03, 0], [0, time * (0.4 + 1.6 * k), 0])
@@ -247,6 +301,8 @@ export class BaseMotion {
     const strain = clamp(engine, 0, 1) * (1 - up) * (k > 0.1 ? 1 : 0)
     this.body.rotation.x = -Math.sin(Math.PI * lift) * 0.07 + 0.045 * push * lift + Math.sin(time * 71) * 0.004 * strain
     this.body.scale.y = 1 - 0.07 * jolt
+    if (hop) this.body.position.y += hop.y
+    if (roll) { this.body.rotation.x += Math.sin(clock * 9) * 0.006 * roll; this.body.position.y += Math.abs(Math.sin(clock * 13)) * 0.025 * roll }
     const beat = 1 + Math.sin(time * 37) * 0.1 + Math.sin(time * 61) * 0.08, power = landing ? 1.5 - 0.5 * up : 1
     for (const f of this.under) { f.visible = engine > 0.02; f.scale.set(1, (0.3 + 1.0 * lift) * engine * beat * power, 1) }
     for (const f of this.rear) { f.visible = lean > 0.02; f.scale.set(1, (0.5 + 1.4 * push) * lean * beat, 1) }

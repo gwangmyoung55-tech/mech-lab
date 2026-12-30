@@ -3,12 +3,13 @@ import { MAP } from '../src/data/map.ts'
 import { LEVELS } from '../src/data/modes.ts'
 import { ENEMIES } from '../src/data/enemies.ts'
 import { createController } from '../src/sim/ai.ts'
-import { FLY_SPEED, LAND_TIME, landProblem, RISE_TIME } from '../src/sim/flight.ts'
+import { FLY_SPEED, landProblem } from '../src/sim/flight.ts'
 import { findPath, isBlocked } from '../src/sim/path.ts'
 import { baseId, BASE_HP, createWorld, step, TICK, type Command, type World } from '../src/sim/world.ts'
 import { deck, dist, put, run, world } from './helpers.ts'
 
 const fly = (x: number, y: number): Command[] => [{ t: 'fly', to: { x, y } }]
+const RISE_TIME = 3, LAND_TIME = 2
 const secs = (s: number): number => Math.round(s / TICK)
 /** 다 내릴 때까지 돌린다 */
 const settle = (w: World): number => { const t = w.time; for (let i = 0; i < 3000 && w.players[0].flight; i++) step(w, [[], []]); return w.time - t }

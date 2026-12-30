@@ -3,6 +3,7 @@ import type { UnitStats } from './assembly.ts'
 import { becomeTurret, crack, eject, expose, guardOf, isShut, mark, rage, scrap, taunts, thorns } from './bodies.ts'
 import { baseHurt, settleBases } from './bases.ts'
 import { damage } from './damage.ts'
+import { aloft } from './flight.ts'
 import { blow, reach, reel, shove, startSway, tryDash } from './legs.ts'
 import { goTo, pinned } from './movement.ts'
 import { clampToMap } from './path.ts'
@@ -23,7 +24,7 @@ export const canHit = (a: UnitStats, targetAir: boolean): boolean => (targetAir 
 /** 그 표적을 맞힐 수 있는지. 날고 있는 기지는 대공 무기로도, 지상 무기로도 맞힌다. */
 const can = (a: UnitStats, t: Target): boolean => (t.both ? a.hitsAir || a.hitsGround : canHit(a, t.air))
 const unitTarget = (u: Unit): Target => ({ id: u.id, pos: u.pos, air: u.stats.air, radius: 0, unit: u })
-const baseTarget = (w: World, who: Who): Target => ({ id: baseId(who), pos: w.map.bases[who], air: false, radius: BASE_RADIUS, unit: null, both: !!w.players[who].flight })
+const baseTarget = (w: World, who: Who): Target => ({ id: baseId(who), pos: w.map.bases[who], air: false, radius: BASE_RADIUS, unit: null, both: aloft(w.players[who]) })
 const gap = (u: Unit, t: Target): number => Math.max(0, between(u.pos, t.pos) - t.radius)
 const inRange = (u: Unit, t: Target): boolean => { const d = gap(u, t); return d >= u.stats.minRange && d <= reach(u) }
 
@@ -129,7 +130,7 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
   const split = u.weapon === 'twin' && targets.length > 1, count = split ? 2 : salvo
   const fresh = u.weapon === 'scythe' && !!t.unit && !u.slashed.includes(t.id)
   if (fresh) u.slashed.push(t.id)
-  const stats = { ...u.stats, attack: u.stats.attack * rage(u) * (fresh ? TRAITS.ambush : 1) * (split ? TRAITS.split : 1) * (u.weapon === 'beam' ? intensity(w, u) : 1), range: reach(u) }
+  const stats = { ...u.stats, attack: u.stats.attack * rage(u) * (1 + u.cheered) * (fresh ? TRAITS.ambush : 1) * (split ? TRAITS.split : 1) * (u.weapon === 'beam' ? intensity(w, u) : 1), range: reach(u) }
   const shot: Shot = { from: u.owner, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos }, mark: u.body === 'herald', by: u.id }
   if (u.weapon === 'flame') { // 표적 쪽 부채꼴 안의 적이 모두 맞는다
     const dx = t.pos.x - u.pos.x, dy = t.pos.y - u.pos.y, d = Math.hypot(dx, dy) || 1, cos = Math.cos((TRAITS.flameArc / 2) * (Math.PI / 180))
