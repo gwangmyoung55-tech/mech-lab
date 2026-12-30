@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
 import { TRAITS, UNLOCK_ORDER, WEAPONS, BODIES } from '../src/data/parts.ts'
+import { ENEMIES } from '../src/data/enemies.ts'
+import { WAVE_POOL } from '../src/sim/survival.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
 import { isBlocked } from '../src/sim/path.ts'
 import { createWorld, step, TICK, type Command, type SimEvent, type Unit, type Vec, type World } from '../src/sim/world.ts'
@@ -104,4 +106,13 @@ test('황소는 5칸 안의 적이 먼저 노리지만, 직접 찍은 표적은 
 test('몸통 설명에 조합의 숫자가 들어간다', () => {
   const note = (leg: string, body: string, weapon: string) => { const r = assemble({ leg, body, weapon }); return r.ok ? bodyNote(body, r.stats) : '' }
   expect(note('hopper', 'can', 'popgun')).toContain('48와트'); expect(note('hopper', 'raccoon', 'scythe')).toContain('140'); expect(note('biped', 'bull', 'saw')).toContain('5칸')
+})
+
+test('컴퓨터는 어려움부터, 버티기는 뒤쪽 공격에서 새 부품을 쓰고 보통까지의 덱에는 없다', () => {
+  const fresh = ['marksman', 'harpoon', ...UNLOCK_ORDER.slice(-9)], uses = (b: Build | null) => !!b && [b.leg, b.body, b.weapon].some(id => fresh.includes(id))
+  for (const e of Object.values(ENEMIES)) {
+    expect(e.deck.some(uses), e.name).toBe(false); expect(e.sky.deck.some(uses), e.name).toBe(false)
+    expect(e.hard.cycle.some(s => uses(e.hard.deck[s])), e.name).toBe(true)
+  }
+  for (const id of fresh) expect(WAVE_POOL.some(b => b.body === id || b.weapon === id), id).toBe(true)
 })

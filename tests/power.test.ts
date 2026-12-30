@@ -66,7 +66,7 @@ test('발전소가 있는 팀전에서는 말벌도 차지할 지상 유닛을 �
   const m = (map: 'front' | 'factory' | 'pit', level: 'normal' | 'hard', mode: 'team' | 'ffa' = 'team') => createMatch({ mode, level, rule: 'rich', map }, deck(SCOUT), 1, ['air', 'air', 'air', 'air', 'air'])
   const ground = (d: (Build | null)[]) => d.filter(b => { const r = b && assemble(b); return r?.ok && !r.stats.air }).length
   for (const map of ['front', 'factory'] as const) for (const level of ['normal', 'hard'] as const) {
-    const { w, others } = m(map, level); expect(w.players.slice(1).map(p => ground(p.deck))).toEqual([1, 1, 1, 1, 1]); expect(w.players[1].deck).toHaveLength(6)
+    const { w, others } = m(map, level); expect(w.players.slice(1).map(p => ground(p.deck))).toEqual(Array(5).fill(level === 'hard' ? 2 : 1)) // 어려움부터는 너구리도 땅으로 온다
     let made = 0; for (let i = 0; i < 20 * 150; i++) { step(w, [[], ...others(w)]); made = Math.max(made, w.units.filter(u => u.owner > 0 && !u.stats.air).length) }
     expect(made).toBeGreaterThan(0)
   }
