@@ -40,7 +40,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
   const rule = match.mode === 'special' ? RULES[match.rule] : null
   const usable = (b: Build | null): b is Build => { const r = b && assemble(b); return !!r && r.ok && (!w.rules.airOnly || r.stats.air) }
   const decks = w.players.map(p => p.deck), cap = unitCap(w, ME)
-  if (opt.foeHp) for (const p of w.players) if (p.side !== ME) p.baseHp = opt.foeHp
+  if (opt.foeHp) for (const p of w.players) if (p.side !== ME) { p.baseHp = opt.foeHp; p.barrier = 0; p.kit = { ...p.kit, barrier: 0, repair: 0 } }
   const full = w.players.map(p => p.baseHp), myFull = full[ME]
   const field = fieldOf(match), names = callNames(match), ffa = w.rules.ffa, paints = paintsOf(w.players.map(p => p.side)), crew = w.players.map((_, i) => i)
   const mates = crew.filter(i => i !== ME && w.players[i].side === ME)

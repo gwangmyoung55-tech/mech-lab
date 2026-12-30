@@ -73,7 +73,7 @@ const flows = {
     assert.match(await page.textContent('.veil'), /어려움/)
     await page.waitForSelector('.veil'); await page.screenshot({ path: 'shots/start.png' })
     await page.click('[data-act=resume]')
-    await sim(page, 'w => { w.players[0].baseHp = 1e6 }') // 느린 컴퓨터에서 조작이 늦어도 지지 않게
+    await sim(page, 'w => { w.players[0].baseHp = 1e6; w.players[1].flyReady = Infinity }') // 상대 기지는 도망가지 않고, 느린 컴퓨터에서 조작이 늦어도 지지 않게
     await page.keyboard.press('Digit1'); await page.keyboard.press('KeyQ')
     await until(page, 'w => w.players[0].sp === 20')
     for (const d of [2, 2, 1]) await page.keyboard.press(`Digit${d}`)

@@ -30,8 +30,8 @@ export const REPAIR_AFTER = 10
 export const BASE_PARTS: Record<BaseKind, Record<string, BasePart>> = {
   hull: {
     fort: { name: '요새', trait: '고른 기지', desc: '모자란 곳이 없는 기본 본체예요.', price: 0, stats: {} },
-    bastion: { name: '방패 성채', trait: '체력 +25%', desc: '두꺼운 장갑으로 오래 버텨요. 와트는 3% 느리게 차요.', price: 180, stats: { hp: 1.25, watt: 0.97 } },
-    factory: { name: '공장', trait: '와트 +4%', desc: '유닛을 더 빨리 뽑아요. 체력은 30% 낮아요.', price: 200, stats: { watt: 1.04, hp: 0.7 } },
+    bastion: { name: '방패 성채', trait: '체력 +25%', desc: '두꺼운 장갑으로 오래 버텨요. 와트는 2% 느리게 차요.', price: 180, stats: { hp: 1.25, watt: 0.98 } },
+    factory: { name: '공장', trait: '와트 +3%', desc: '유닛을 더 빨리 뽑아요. 체력은 25% 낮아요.', price: 200, stats: { watt: 1.03, hp: 0.75 } },
     carrier: { name: '격납 모함', trait: '유닛 +3기', desc: '유닛을 3기 더 거느려요. 체력은 15% 낮아요.', price: 170, stats: { cap: 3, hp: 0.85 } },
     battery: { name: '축전 요새', trait: '와트 1500까지', desc: '와트를 500 더 모아 두었다가 한꺼번에 쏟아내요. 체력은 8% 낮아요.', price: 130, stats: { store: 500, hp: 0.92 } },
     spikes: { name: '가시 요새', trait: '피해 되돌리기', desc: '가까이에서 때린 적에게 피해의 40%를 돌려줘요. 와트는 2% 느리게 차요.', price: 150, stats: { thorn: 0.4, watt: 0.98 } },
@@ -44,10 +44,10 @@ export const BASE_PARTS: Record<BaseKind, Record<string, BasePart>> = {
   },
   gun: {
     cannons: { name: '쌍포', trait: '고른 포', desc: '지상과 공중을 가리지 않고 가장 가까운 적을 쏴요.', price: 0, stats: {} },
-    howitzer: { name: '박격포', trait: '멀리 여럿', desc: '멀리 있는 지상 적을 한꺼번에 맞혀요. 공중은 못 쏴요.', price: 160, stats: { gun: { ...GUN, attack: 36, interval: 2, range: 10.5, minRange: 2, splash: 2, air: false, flight: 0.6, look: 'mortar' } } },
+    howitzer: { name: '박격포', trait: '멀리 여럿', desc: '멀리 있는 지상 적을 한꺼번에 맞혀요. 공중은 못 쏴요.', price: 160, stats: { gun: { ...GUN, attack: 34, interval: 2, range: 10.5, minRange: 2, splash: 2, air: false, flight: 0.6, look: 'mortar' } } },
     flakpod: { name: '대공 미사일', trait: '공중에 강함', desc: '공중 적을 먼저, 멀리서 세게 쏴요. 지상 적에게는 약해요.', price: 140, stats: { gun: { ...GUN, attack: 22, airAttack: 62, interval: 1, range: 9, flight: 0.4, look: 'flak' } } },
     longgun: { name: '저격포', trait: '아주 멀리', desc: '아주 멀리 한 발씩 세게 쏴요. 기지 시야보다 머니 앞을 비춰 줄 유닛이나 레이더가 좋아요.', price: 180, stats: { gun: { ...GUN, attack: 68, pierce: 10, interval: 3, range: 12, look: 'sniper' } } },
-    torch: { name: '화염포', trait: '모두 태움', desc: '가까운 지상 적을 한꺼번에 태워요. 사거리가 짧고 공중은 못 쏴요.', price: 150, stats: { gun: { ...GUN, attack: 22, pierce: 8, range: 5.5, air: false, all: true, look: 'flame' } } },
+    torch: { name: '화염포', trait: '모두 태움', desc: '가까운 지상 적을 한꺼번에 태워요. 사거리가 짧고 공중은 못 쏴요.', price: 150, stats: { gun: { ...GUN, attack: 24, pierce: 8, range: 5.5, air: false, all: true, look: 'flame' } } },
     tesla: { name: '전격포', trait: '느리게 만듦', desc: '맞은 적이 잠깐 느려져요. 피해는 작아요.', price: 130, stats: { gun: { ...GUN, attack: 18, pierce: 2, slow: true, look: 'jammer' } } },
   },
   gear: {

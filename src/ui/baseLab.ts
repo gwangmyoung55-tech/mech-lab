@@ -21,7 +21,7 @@ function rows(b: BaseBuild): Row[] {
   const hits = gun.airAttack ? `지상 ${gun.attack} · 공중 ${gun.airAttack}` : n(gun.attack)
   const row = (name: string, text: string, worth: number | null): Row => ({ name, text, worth })
   return [
-    row('체력', n(BASE_HP * s.hp), s.hp), row('와트', `${n(WATT_RATE * s.watt)}/초`, s.watt), row('와트 저장', n(WATT_MAX + s.store), s.store), row('유닛 수', s.cap ? `+${s.cap}기` : '기본', s.cap),
+    row('체력', String(Math.ceil(BASE_HP * s.hp - 1e-6)), s.hp), row('와트', `${n(WATT_RATE * s.watt)}/초`, s.watt), row('와트 저장', n(WATT_MAX + s.store), s.store), row('유닛 수', s.cap ? `+${s.cap}기` : '기본', s.cap),
     row('이동', s.fly ? `속도 ${n(1.5 * s.speed)} · ${s.rest}초 쉼` : '못 움직임', s.fly ? s.speed / s.rest : 0), row('시야', `${n(BASE_SIGHT * s.sight)}칸`, s.sight),
     row('포 공격', `${hits} · ${gun.interval}초마다`, null), row('포 사거리', `${gun.minRange ? `${gun.minRange}–` : ''}${n(gun.range)}칸 · ${aim}`, null),
   ]

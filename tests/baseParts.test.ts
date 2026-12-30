@@ -31,7 +31,7 @@ test('기본 부품만 단 기지는 원래 기지와 같고, 부품 이름은 �
 
 test('본체와 이동 장치가 체력, 와트, 유닛 수를 바꾸고 서로 겹쳐진다', () => {
   expect(maxBaseHp(world({ hull: 'bastion', engine: 'anchor' }), 0)).toBeCloseTo(4500 * 1.25 * 1.15)
-  expect(wattRate(world({ hull: 'factory' }), 0)).toBeCloseTo(20.8)
+  expect(wattRate(world({ hull: 'factory' }), 0)).toBeCloseTo(20.6)
   expect(unitCap(world({ hull: 'carrier' }), 0)).toBe(unitCap(world(), 0) + 3)
   const w = world({ hull: 'battery' })
   run(w, 70)

@@ -18,7 +18,7 @@ export function tend(w: World): void {
     if (p.out) return
     if (p.kit.barrier && w.time >= p.barrierAt + BARRIER_TIME) { p.barrier = p.kit.barrier; p.barrierAt = w.time }
     const most = maxBaseHp(w, who)
-    if (p.kit.repair && p.baseHp < most && w.time - Math.max(...p.struckAt) >= REPAIR_AFTER) p.baseHp = Math.min(most, p.baseHp + p.kit.repair * TICK)
+    if (p.kit.repair && p.baseHp > 0 && p.baseHp < most && w.time - Math.max(...p.struckAt) >= REPAIR_AFTER) p.baseHp = Math.min(most, p.baseHp + p.kit.repair * TICK)
   })
 }
 /** 기지가 실제로 입는 피해. 장갑 엔진이 줄이고 방어막이 먼저 막는다. */
