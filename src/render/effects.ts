@@ -20,6 +20,8 @@ type Ring = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; radius: number; ag
 const HOT = 0xfff1c9, FIRE = 0xff9a3c, SMOKE = 0x6d756c, DUST = 0x98a2aa, STEEL = 0x3a4541, BRASS = 0xe0a32e, MINT = 0x57e07a, ICE = 0x9fe6ff, VIOLET = 0xa884ff
 const SCORCH = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2)
 const RING = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), /** 북소리처럼 넓게 퍼지는 가는 고리 */ THIN = new THREE.RingGeometry(0.97, 1, 56).rotateX(-Math.PI / 2)
+/** 앞쪽으로만 퍼지는 충격파의 물마루. +z를 바라본다 */
+const QUAKE = new THREE.RingGeometry(0.88, 1, 24, 1, -Math.PI / 2 - (TRAITS.quakeArc * Math.PI) / 360, (TRAITS.quakeArc * Math.PI) / 180).rotateX(-Math.PI / 2)
 const FORWARD = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0)
 const rand = (a: number, b: number): number => a + Math.random() * (b - a)
 /** 무기별 총구 불꽃의 크기 */
@@ -84,7 +86,8 @@ export class Effects {
   }
   /** heat는 광선포가 뜨거워진 정도 0–1 */
   tracer(a: THREE.Vector3, b: THREE.Vector3, weapon: string, heat = 0): void {
-    if (weapon === 'drill' || weapon === 'hammer' || weapon === 'fist') return
+    if (weapon === 'drill' || weapon === 'fist') return
+    if (weapon === 'hammer') return this.quake(a, b)
     if (weapon === 'scythe') return this.slash(a, b)
     if (weapon === 'saw') return this.blades(a)
     if (weapon === 'wave') return this.ripple(a, b)
@@ -104,6 +107,30 @@ export class Effects {
     else { // 짧은 빛줄기가 실제로 날아간다
       const life = 0.1, streak = Math.min(1.3, len * 0.5)
       this.add(a.clone().addScaledVector(d, streak / 2 / len), d.multiplyScalar((1 - streak / len) / life), 0xffe08a, life, weapon === 'lance' ? 0.13 : weapon === 'twin' ? 0.085 : 0.05, { length: streak })
+    }
+  }
+  /** 망치가 땅을 때린 자리에서 충격파가 부채꼴로 달려 나가고 땅이 갈라진다. b는 충격파가 닿는 끝 */
+  private quake(a: THREE.Vector3, b: THREE.Vector3): void {
+    const aim = Math.atan2(b.x - a.x, b.z - a.z), far = Math.max(1, Math.hypot(b.x - a.x, b.z - a.z)), half = (TRAITS.quakeArc * Math.PI) / 360, at = a.clone().setY(0.1), life = 0.36
+    this.flash(at.clone().setY(0.15), 0.32, 0xffe9b0, 0.08); this.sparks(at, aim, 6, HOT, 6, 1.3, 0.04)
+    if (this.rings.length < 80) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, depthWrite: false }), mesh = new THREE.Mesh(QUAKE, mat)
+      mesh.position.copy(at); mesh.rotation.y = aim; mesh.renderOrder = 3; mesh.scale.setScalar(0.2)
+      this.scene.add(mesh); this.rings.push({ mesh, mat, radius: far, age: 0, life })
+    }
+    for (let i = 0; i < 3; i++) { // 꺾이며 뻗는 금
+      let turn = aim + (i / 2 - 0.5) * half * 1.6
+      const p = at.clone().setY(0.07), n = 4
+      for (let j = 0; j < n; j++) {
+        const len = (far * (i % 2 ? 0.8 : 1)) / n, w = turn + (j % 2 ? -0.28 : 0.28), dir = new THREE.Vector3(Math.sin(w), 0, Math.cos(w))
+        this.add(p.clone().addScaledVector(dir, len / 2), dir.clone().multiplyScalar(1e-4), j < 2 ? 0xffc040 : 0xff8a10, 0.75 - j * 0.08, 0.05 - j * 0.009, { length: len * 1.06 })
+        p.addScaledVector(dir, len)
+      }
+    }
+    for (let i = 0; i < 10; i++) { // 앞으로 튀는 돌과 먼지
+      const w = aim + rand(-half, half), v = (far / life) * rand(0.5, 0.95), dir = new THREE.Vector3(Math.sin(w), 0, Math.cos(w))
+      if (i % 2) this.add(at.clone(), dir.multiplyScalar(v).setY(rand(1.5, 3)), 0x6d655a, 0.55, rand(0.06, 0.12), { gravity: 9, spin: 10, floor: true })
+      else this.add(at.clone(), dir.multiplyScalar(v).setY(0.4), DUST, 0.5, rand(0.2, 0.3), { ball: true, grow: 0.8, drag: 2 })
     }
   }
   /** 표적 앞을 가로지르는 낫의 궤적 */
@@ -195,7 +222,7 @@ export class Effects {
   }
   impact(at: THREE.Vector3, aim: number, weapon: string): void {
     if (weapon === 'flame') return // 불길이 이미 덮고 있다
-    if (weapon === 'hammer') { this.slam(at, aim); this.pulse(at.clone().setY(0.1), TRAITS.stunRadius, 0xffd83d, 0.45); return }
+    if (weapon === 'hammer') { this.sparks(at, aim, 7, FIRE, 5, 1.2, 0.045); this.puff(at.clone().setY(0.1), 5); return }
     if (weapon === 'beam') { this.sparks(at, aim + Math.PI, 3, 0xff8aa6, 3.5, 1.2, 0.035); this.flash(at, 0.2, 0xffd0d8, 0.12); return }
     if (weapon === 'saw' || weapon === 'scythe') { this.sparks(at, aim, 6, weapon === 'saw' ? FIRE : 0xe6dcff, 5, 1.2, 0.045); return }
     if (weapon === 'wave') { if (Math.random() < 0.4) this.pulse(at, 0.5, 0x7fe0ff, 0.25); return }

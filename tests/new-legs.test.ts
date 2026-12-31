@@ -63,7 +63,7 @@ test('지네는 붙잡기, 봉쇄, 얼리기, 기절, 밀치기에 걸리지 않
     put(w, 1, { leg: 'crab', body, weapon }, { x: 21.5 + min, y: 12.5 }); run(w, 12)
     return { a, w }
   }
-  for (const [weapon, body, key] of [['drill', 'sentry', 'heldUntil'], ['hammer', 'sentry', 'stunnedUntil'], ['frost', 'granary', 'chilledUntil']] as const) {
+  for (const [weapon, body, key] of [['drill', 'sentry', 'heldUntil'], ['frost', 'granary', 'chilledUntil']] as const) {
     expect(hit(weapon, body, 'biped').a[key]).toBeGreaterThan(0)
     const { a } = hit(weapon, body, 'centipede'); expect(a[key]).toBe(0); expect(a.hp).toBeLessThan(1e5)
   }

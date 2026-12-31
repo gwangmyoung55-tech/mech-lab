@@ -49,21 +49,19 @@ test('파편포는 공중과 지상의 적을 한꺼번에 터뜨린다', () => 
 })
 
 const go = (u: Unit, x: number, y = 12.5) => [{ t: 'order' as const, units: [u.id], order: { t: 'move' as const, to: { x, y } } }]
-test('충격망치는 둘레의 적 지상 유닛을 멈추고, 풀린 뒤 3초 동안은 다시 멈추지 않는다', () => {
-  const w = field(), a = shooter(w, 'hammer'), b = foe(w, { x: 18.5, y: 12.5 }), near = foe(w, { x: 19.3, y: 12.5 }), far = foe(w, { x: 20.5, y: 12.5 }), fly = foe(w, { x: 18.5, y: 13 }, FLY)
-  const big = foe(w, { x: 18.5, y: 11.6 }); big.boss = true
-  b.cooldown = 0; run(w, 1) // 맞는 틱에는 함께 쏜다
-  expect(lost(b)).toBeGreaterThan(0); expect(lost(near)).toBe(0)
-  for (const u of [b, near]) expect(u.stunnedUntil).toBeCloseTo(w.time + TRAITS.stun)
-  for (const u of [far, fly, big]) expect(u.stunnedUntil).toBe(0)
-  b.cooldown = 0; near.cooldown = 0; a.cooldown = 1e6
-  const x = near.pos.x
-  step(w, [[], go(near, 28)]); expect(w.events.filter(e => e.t === 'shot')).toHaveLength(0)
-  run(w, 9); expect(near.pos.x).toBeCloseTo(x)
-  run(w, 10); expect(near.pos.x).toBeGreaterThan(x + 0.3)
-  near.order = { t: 'idle' }; near.path = []; b.pos = { x: 18.5, y: 12.5 }; a.cooldown = 0
-  const until = b.stunnedUntil; run(w, 1)
-  expect(b.stunnedUntil).toBe(until)
+test('충격망치의 충격파는 앞쪽 부채꼴의 지상 적을 모두 때리고, 멀수록 약해진다', () => {
+  const w = field(), a = shooter(w, 'hammer'), { x, y } = a.pos
+  const near = foe(w, { x: x + 1, y }), back = foe(w, { x: x + 2.8, y }), side = foe(w, { x: x + 1.5, y: y + 1 })
+  const out = foe(w, { x: x + 0.4, y: y + 2 }), far = foe(w, { x: x + 3.5, y }), behind = foe(w, { x: x - 1.5, y }), fly = foe(w, { x: x + 1.5, y: y - 0.5 }, FLY)
+  run(w, 1)
+  expect(lost(near)).toBeGreaterThan(lost(side)); expect(lost(side)).toBeGreaterThan(lost(back)); expect(lost(back)).toBeGreaterThan(0)
+  for (const u of [out, far, behind, fly]) expect(lost(u)).toBe(0)
+  for (const u of [near, side, back]) expect(u.stunnedUntil).toBe(0)
+})
+test('사거리 부품을 달면 충격파도 멀리 간다', () => {
+  const w = field(), a = shooter(w, 'hammer'), { x, y } = a.pos, near = foe(w, { x: x + 1, y }), far = foe(w, { x: x + 3.7, y })
+  a.stats = { ...a.stats, range: a.stats.range + 1 }; run(w, 1)
+  expect(lost(near)).toBeGreaterThan(0); expect(lost(far)).toBeGreaterThan(0)
 })
 test('교란포에 맞으면 다음 공격이 늦어지고, 겹쳐 맞아도 더 늦어지지 않는다', () => {
   const w = field(), a = shooter(w, 'jammer'), a2 = shooter(w, 'jammer'), b = foe(w, { x: 22, y: 12.5 }); a2.pos.y = 14

@@ -36,11 +36,11 @@ export type Motion = {
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
 /** 공격 동작의 길이(초). 무기의 공격 간격보다 짧아야 한다. */
-export const RECOIL: Record<string, number> = { drill: 0.55, drone: 0.2, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8, shotgun: 0.6, lance: 0.6, leech: 0.4, burst: 0.4, flame: 0.14, hammer: 1, jammer: 0.45, frost: 0.8, beam: 0.14, rockets: 0.9, siege: 2.2, aegis: 1.2, harpoon: 0.7, scythe: 0.5, popgun: 0.25, saw: 0.45, fist: 0.8, tracker: 0.8, wave: 0.2 }
+export const RECOIL: Record<string, number> = { drill: 0.55, drone: 0.2, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8, shotgun: 0.6, lance: 0.6, leech: 0.4, burst: 0.4, flame: 0.14, hammer: 1.97, jammer: 0.45, frost: 0.8, beam: 0.14, rockets: 0.9, siege: 2.2, aegis: 1.2, harpoon: 0.7, scythe: 0.5, popgun: 0.25, saw: 0.45, fist: 0.8, tracker: 0.8, wave: 0.2 }
 /** 쏠 때 몸 전체가 뒤로 밀리는 거리(칸). 음수는 앞으로 내지르기 */
 export const PUSH: Record<string, number> = { drill: -0.32, drone: 0.06, sniper: 0.2, twin: 0.04, mortar: 0.03, shotgun: 0.12, lance: 0.05, burst: 0.04, hammer: -0.24, frost: 0.05, rockets: 0.05, siege: 0.24, harpoon: 0.06, scythe: -0.2, fist: 0.1, tracker: 0.06 }
 /** 쏠 때 포신이 물러나는 거리와 상체가 젖혀지는 각도. 음수는 앞으로 내지르기 */
-const SLIDE: Record<string, [number, number]> = { shotgun: [0.15, 0.12], lance: [-0.24, -0.05], leech: [0.08, 0.04], burst: [0.12, 0.05], flame: [0.012, 0], hammer: [-0.34, -0.14], jammer: [0.05, 0.03], frost: [0.14, 0.07], beam: [0.01, 0], rockets: [0.1, 0.12], siege: [0.34, 0.2], harpoon: [0.1, 0.05], popgun: [0.08, 0.04], fist: [0.16, 0.1], tracker: [0.14, 0.08], wave: [0.02, 0] }
+const SLIDE: Record<string, [number, number]> = { shotgun: [0.15, 0.12], lance: [-0.24, -0.05], leech: [0.08, 0.04], burst: [0.12, 0.05], flame: [0.012, 0], jammer: [0.05, 0.03], frost: [0.14, 0.07], beam: [0.01, 0], rockets: [0.1, 0.12], siege: [0.34, 0.2], harpoon: [0.1, 0.05], popgun: [0.08, 0.04], fist: [0.16, 0.1], tracker: [0.14, 0.08], wave: [0.02, 0] }
 
 /** 순식간에 밀렸다가 천천히 돌아온다. */
 export const kick = (since: number, length: number): number => {
@@ -53,6 +53,13 @@ const GRIP = 1.2
 export const drive = (weapon: string, since: number): number => {
   const k = kick(since, RECOIL[weapon])
   return weapon === 'drill' && since > 0.05 && since < GRIP ? Math.max(k, Math.min(0.7, (GRIP - since) * 3)) : k
+}
+
+/** 충격망치가 앞으로 넘어간 정도. 1이면 땅을 때린 자리, 음수면 머리 위로 치켜든 자리. 싸우는 동안에는 다음 타격 앞에 미리 치켜든다. */
+export const smash = (since: number): number => {
+  const ease = (a: number, b: number): number => { const k = Math.min(1, Math.max(0, (since - a) / (b - a))); return k * k * (3 - 2 * k) }
+  if (since < 0 || since >= RECOIL.hammer) return 0
+  return since < 0.09 ? (since / 0.09) ** 2 : 1 - ease(0.38, 0.95) - 0.45 * ease(1.2, 1.65) + 0.45 * ease(1.84, RECOIL.hammer)
 }
 
 const { sin, cos, abs, max, PI } = Math
@@ -176,7 +183,7 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
   }
   if (upper) change(upper, m, time)
   if (!upper || !weapon) return
-  const k = drive(weapon, m.sinceShot), yaw = m.yaw ?? [0, 0]
+  const k = weapon === 'hammer' ? smash(m.sinceShot) : drive(weapon, m.sinceShot), yaw = m.yaw ?? [0, 0]
   if (k === 0 && !yaw[0] && !yaw[1]) return
   const a = upper.children.find(c => c.name === 'gunA'), b = upper.children.find(c => c.name === 'gunB')
   if (weapon === 'drill') {
@@ -200,6 +207,10 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
     if (a) a.position.y -= k * 0.17
     upper.position.y -= k * 0.1
     if (lower) lower.scale.y = 1 - k * 0.16
+  } else if (weapon === 'hammer') { // 두 망치를 치켜들었다가 온몸으로 땅을 내려친다
+    const k = smash(m.sinceShot), down = max(0, k)
+    for (const g of [a, b]) if (g) { g.rotation.x = k * 1.95; g.position.y -= down * 0.1; g.position.z += down * 0.08 }
+    upper.rotation.x += k * 0.42; upper.position.y -= down * 0.1
   } else if (weapon === 'scythe') { // 어깨 위에서 앞으로 내려 벤다
     if (a) a.rotation.x = k * 1.5
     upper.rotation.x += k * 0.14

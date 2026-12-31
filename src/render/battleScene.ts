@@ -341,12 +341,13 @@ export class BattleScene {
       if (e.weapon === 'twin' && e.aims[1]) e.aims.forEach((a, i) => this.fx.muzzle([points[i % points.length]], toward(a.to), e.weapon))
       else this.fx.muzzle(points, aim, e.weapon)
       if (v && v.unit.heat > 0.8) this.fx.steam(points[0])
+      if (e.weapon === 'hammer') this.shake(points[0], 0.12)
     }
     e.aims.forEach((a, i) => {
       if (!shown[i]) return
       const end = this.bodyOf(a.target, a.to, a.air)
       if (a.flight) return this.showShell(e, a, points[i % points.length], end, e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
-      if (e.weapon === 'sniper' && a.target >= 0 && v) { // 빛줄기는 표적을 지나 최대 사거리까지 뻗는다
+      if (e.weapon === 'hammer' || (e.weapon === 'sniper' && a.target >= 0)) { // 빛줄기와 충격파는 표적을 지나 최대 사거리까지 뻗는다
         const by = this.w.units.find(u => u.id === e.by), range = by ? reach(by) : 0, d = Math.hypot(a.to.x - e.from.x, a.to.y - e.from.y)
         if (range > d) end.add(new THREE.Vector3(Math.sin(aim), 0, Math.cos(aim)).multiplyScalar(range - d))
       }

@@ -68,7 +68,7 @@ export const WEAPONS: Record<string, Weapon> = {
   shotgun: { name: '산탄포', mount: 'arm', weight: 20, attack: 62, interval: 1.4, minRange: 0, range: 5, splash: 0, hitsGround: true, hitsAir: false, pierce: 0, watt: 130, trait: '가까울수록 아파요', desc: '바짝 붙어 쏘는 근접 무기' },
   lance: { name: '철갑포', mount: 'arm', weight: 18, attack: 28, interval: 1.2, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 40, watt: 130, trait: '단단할수록 잘 뚫어요', desc: '방어가 높은 적을 잡는 무기' },
   flame: { name: '화염방사기', mount: 'arm', weight: 18, attack: 13, interval: 0.25, minRange: 0, range: 3.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 5, watt: 120, trait: '앞을 부채꼴로 태워요', desc: '뭉친 적을 가까이서 태우는 무기' },
-  hammer: { name: '충격망치', mount: 'arm', weight: 25, attack: 80, interval: 2, minRange: 0, range: 2, splash: 0, hitsGround: true, hitsAir: false, pierce: 10, watt: 150, trait: '둘레의 적을 멈춰요', desc: '적진 한가운데를 내려치는 무기' },
+  hammer: { name: '충격망치', mount: 'arm', weight: 25, attack: 80, interval: 2, minRange: 0, range: 3, splash: 0, hitsGround: true, hitsAir: false, pierce: 10, watt: 150, trait: '충격파로 앞의 적을 휩쓸어요', desc: '땅을 내려쳐 뭉친 적을 한꺼번에 때리는 무기' },
   leech: { name: '흡수포', mount: 'shoulder', weight: 18, attack: 36, interval: 1.1, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 130, trait: '준 피해만큼 회복해요', desc: '오래 버티며 싸우는 무기' },
   jammer: { name: '교란포', mount: 'shoulder', weight: 12, attack: 36, interval: 1.2, minRange: 0, range: 8, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 100, trait: '적의 공격을 늦춰요', desc: '강한 적 하나를 묶어 두는 무기' },
   beam: { name: '광선포', mount: 'shoulder', weight: 20, attack: 12, interval: 0.25, minRange: 0, range: 8, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 160, trait: '계속 쏠수록 뜨거워져요', desc: '큰 적 하나를 오래 녹이는 무기' },
@@ -105,8 +105,10 @@ export const TRAITS = {
   crack: 0.5,
   /** 흡수포가 준 피해 가운데 회복하는 비율 */
   leech: 0.4,
-  /** 충격망치가 멈추는 시간(초), 다시 걸리기까지 쉬는 시간, 표적 둘레의 반경 */
-  stun: 0.6, stunRest: 3, stunRadius: 1.2,
+  /** 기절에 다시 걸리기까지 쉬는 시간(초) */
+  stunRest: 3,
+  /** 충격망치의 충격파가 퍼지는 각도, 사거리 끝에서 남는 피해(배) */
+  quakeArc: 80, quakeFar: 0.6,
   /** 교란포에 맞은 유닛의 공격 간격이 늘어나는 비율과 이어지는 시간 */
   jam: 0.4, jamTime: 2.5,
   /** 냉각포에 맞은 유닛이 느려지는 비율과 이어지는 시간 */

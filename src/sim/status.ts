@@ -1,6 +1,6 @@
 import { TRAITS } from '../data/parts.ts'
 import type { Hit } from './combat.ts'
-import { sideOf, TICK, type Unit, type World } from './world.ts'
+import { TICK, type Unit, type World } from './world.ts'
 
 /** 무기에 맞아 걸린 상태. 화면은 이 값을 보고 유닛 위에 표시한다. */
 export type Ailments = {
@@ -26,7 +26,7 @@ export const tempo = (w: World, u: Unit): number => Math.min(w.time < u.chilledU
 /** 다음 공격을 준비하는 빠르기(배) */
 export const reload = (w: World, u: Unit): number => (w.time < u.jammedUntil - 1e-9 ? 1 / (1 + TRAITS.jam) : 1) * (u.drummed ? 1 + TRAITS.drum : 1)
 
-export const stun = (w: World, u: Unit, time: number = TRAITS.stun): void => {
+export const stun = (w: World, u: Unit, time: number): void => {
   if (u.boss || unbound(u) || u.stats.air || u.hop || w.time < u.stunReady - 1e-9) return
   u.stunnedUntil = w.time + time
   u.stunReady = u.stunnedUntil + TRAITS.stunRest
@@ -37,8 +37,7 @@ export const stun = (w: World, u: Unit, time: number = TRAITS.stun): void => {
 export function afflict(w: World, h: Hit): void {
   const t = h.target
   if (!t) return
-  if (h.weapon === 'hammer') { for (const u of w.units) if (u.side !== sideOf(w, h.from) && Math.hypot(u.pos.x - t.pos.x, u.pos.y - t.pos.y) <= TRAITS.stunRadius) stun(w, u) }
-  else if (h.weapon === 'jammer') t.jammedUntil = w.time + TRAITS.jamTime
+  if (h.weapon === 'jammer') t.jammedUntil = w.time + TRAITS.jamTime
   else if (h.weapon === 'frost' || h.weapon === 'tesla') { if (!t.boss && !unbound(t)) t.chilledUntil = w.time + TRAITS.chillTime }
   else if (h.weapon === 'flame' && h.slot !== null) t.scorch = { until: w.time + TRAITS.scorchTime, from: h.from, slot: h.slot }
 }

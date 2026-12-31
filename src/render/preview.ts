@@ -4,7 +4,7 @@ import type { Build } from '../sim/assembly.ts'
 import { createRange, FIRE_SECONDS, RANGE_TARGET, type Firing } from '../sim/testfire.ts'
 import { explodes, FIXED, steady, heatOf } from '../sim/combat.ts'
 import { spawnUnit, step, TICK, type Unit } from '../sim/world.ts'
-import { TRAITS } from '../data/parts.ts'
+import { TRAITS, WEAPONS } from '../data/parts.ts'
 import type { Sound } from '../sound.ts'
 import { Effects } from './effects.ts'
 import { buildMech, TWIN } from './mech.ts'
@@ -161,6 +161,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
           if (e.weapon === 'fist') { const s = r.w.shells.find(s => s.id === a.shell); if (s) r.fx.fist(p, () => (r.w.shells.includes(s) ? new THREE.Vector3(s.pos.x, p.y, s.pos.y) : null)); return }
           if (a.flight) return r.fx.shell(p, FIXED.has(e.weapon) ? () => new THREE.Vector3(a.to.x, 0.15, a.to.y) : () => at(a.target), e.weapon, a.flight, e.splash, () => sound.play(e.weapon === 'frost' ? 'freeze' : e.weapon === 'siege' ? 'blast-big' : 'blast-small', { gain: 0.7, pan: 0.3 }), e.aims.length > 1 ? (i - 1.5) * 0.9 : 0)
           if (e.weapon === 'sniper') end.x += 3
+          if (e.weapon === 'hammer') end.x = Math.max(end.x, p.x + WEAPONS.hammer.range)
           for (const q of e.aims.length > 1 ? [p] : points) r.fx.tracer(q, end, e.weapon, r.as[0].heat)
         })
       } else if (e.t === 'hit') {

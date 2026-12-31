@@ -84,7 +84,7 @@ const PASSES_SHIELD = new Set(['mortar', 'drill', 'hammer', 'flame', 'frost', 'r
 const closeness = (d: number): number => 1 - (1 - TRAITS.shotLeast) * Math.min(1, Math.max(0, (d - TRAITS.shotNear) / (TRAITS.shotFar - TRAITS.shotNear)))
 
 /** target은 맞은 유닛, 또는 맞은 기지의 주인 번호 */
-function strike(w: World, s: Shot, pos: Vec, target: Unit | number | null, hits: Hit[], blockable = true): void {
+function strike(w: World, s: Shot, pos: Vec, target: Unit | number | null, hits: Hit[], blockable = true, part = 1): void {
   const side = sideOf(w, s.from), unitHit = typeof target === 'number' ? null : target
   const { pierce, splash, air } = s.stats
   const assist = s.weapon === 'tracker' && !!unitHit?.struck.some(x => x.side === side && x.by !== s.by && w.time - x.at <= TRAITS.assistTime + 1e-9), attack = s.stats.attack * (assist ? 1 + TRAITS.assist : 1)
@@ -96,7 +96,7 @@ function strike(w: World, s: Shot, pos: Vec, target: Unit | number | null, hits:
       amount: damage(attack, pierce, armor, falloff) + extra * falloff, bounced: damage(attack, pierce, armor) <= attack * BOUNCE,
     })
   }
-  if (target !== null) hit(unitHit, s.weapon === 'shotgun' ? closeness(between(s.origin, pos) - (unitHit ? 0 : BASE_RADIUS)) : 1, direct)
+  if (target !== null) hit(unitHit, s.weapon === 'shotgun' ? closeness(between(s.origin, pos) - (unitHit ? 0 : BASE_RADIUS)) : part, direct)
   if (s.weapon === 'sniper' && unitHit) {
     // 표적 뒤로 최대 사거리까지, 같은 층의 적을 한 줄로 꿰뚫는다
     const dx = pos.x - s.origin.x, dy = pos.y - s.origin.y, d = Math.hypot(dx, dy) || 1
@@ -132,11 +132,14 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
   if (fresh) u.slashed.push(t.id)
   const stats = { ...u.stats, attack: u.stats.attack * rage(u) * (1 + u.cheered) * (fresh ? TRAITS.ambush : 1) * (split ? TRAITS.split : 1) * (u.weapon === 'beam' ? intensity(w, u) : 1), range: reach(u) }
   const shot: Shot = { from: u.owner, slot: u.slot, weapon: u.weapon, stats, origin: { ...u.pos }, mark: u.body === 'herald', by: u.id }
-  if (u.weapon === 'flame') { // 표적 쪽 부채꼴 안의 적이 모두 맞는다
-    const dx = t.pos.x - u.pos.x, dy = t.pos.y - u.pos.y, d = Math.hypot(dx, dy) || 1, cos = Math.cos((TRAITS.flameArc / 2) * (Math.PI / 180))
+  // 충격파는 멀리 갈수록 약해진다
+  const wane = (x: Target): number => u.weapon === 'hammer' ? 1 - (1 - TRAITS.quakeFar) * Math.min(1, gap(u, x) / stats.range) : 1
+  const arc = u.weapon === 'flame' ? TRAITS.flameArc : u.weapon === 'hammer' ? TRAITS.quakeArc : 0
+  if (arc) { // 표적 쪽 부채꼴 안의 적이 모두 맞는다
+    const dx = t.pos.x - u.pos.x, dy = t.pos.y - u.pos.y, d = Math.hypot(dx, dy) || 1, cos = Math.cos((arc / 2) * (Math.PI / 180))
     for (const x of seen) {
       const far = between(u.pos, x.pos)
-      if (x.id !== t.id && can(u.stats, x) && inRange(u, x) && ((x.pos.x - u.pos.x) * dx + (x.pos.y - u.pos.y) * dy) / (d * (far || 1)) >= cos) strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits)
+      if (x.id !== t.id && can(u.stats, x) && inRange(u, x) && ((x.pos.x - u.pos.x) * dx + (x.pos.y - u.pos.y) * dy) / (d * (far || 1)) >= cos) strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits, true, wane(x))
     }
   }
   if (u.weapon === 'saw') for (const x of seen) if (x.id !== t.id && can(u.stats, x) && inRange(u, x)) strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits) // 둘레의 적을 모두 벤다
@@ -147,7 +150,7 @@ function fire(w: World, u: Unit, t: Target, seen: Target[], hits: Hit[]): void {
     if (u.weapon === 'siege') w.events.push({ t: 'warn', side: u.side, pos: to, radius: u.stats.splash, time: flight })
     if (u.weapon === 'fist') w.shells.push({ ...shot, id: shell, at: w.time + flight, target: x.id, pos: { ...u.pos }, fixed: false, fist: { since: w.time, turn: { ...to }, back: false, hit: [] } })
     else if (flight) w.shells.push({ ...shot, id: shell, at: w.time + flight, target: x.id, pos: { ...to }, fixed })
-    else strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits)
+    else strike(w, shot, x.pos, x.unit ?? baseOwner(x.id), hits, true, wane(x))
     return { target: x.id, to, air: x.air, flight, shell }
   })
   w.events.push({
