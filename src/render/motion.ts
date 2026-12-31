@@ -1,4 +1,4 @@
-import type * as THREE from 'three'
+import * as THREE from 'three'
 
 export type Motion = {
   /** 지금까지 걸은 거리. 발놀림을 여기에 맞춰 미끄러져 보이지 않게 한다. */
@@ -36,7 +36,7 @@ export type Motion = {
 export const REST: Motion = { walk: 0, stride: 0, lean: 0, sinceShot: Infinity, shots: 0 }
 
 /** 공격 동작의 길이(초). 무기의 공격 간격보다 짧아야 한다. */
-export const RECOIL: Record<string, number> = { drill: 0.55, drone: 0.2, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8, shotgun: 0.6, lance: 0.6, leech: 0.4, burst: 0.4, flame: 0.14, hammer: 1.97, jammer: 0.45, frost: 0.8, beam: 0.14, rockets: 0.9, siege: 2.2, aegis: 1.2, harpoon: 0.7, scythe: 0.5, popgun: 0.25, saw: 0.45, fist: 0.8, tracker: 0.8, wave: 0.2 }
+export const RECOIL: Record<string, number> = { drill: 0.55, drone: 0.2, rapid: 0.2, twin: 0.4, flak: 0.5, sniper: 1, mortar: 0.8, shotgun: 0.6, lance: 0.6, leech: 0.4, burst: 0.4, flame: 0.14, hammer: 1, jammer: 0.45, frost: 0.8, beam: 0.14, rockets: 0.9, siege: 2.2, aegis: 1.2, harpoon: 0.7, scythe: 0.5, popgun: 0.25, saw: 0.45, fist: 0.8, tracker: 0.8, wave: 0.2 }
 /** 쏠 때 몸 전체가 뒤로 밀리는 거리(칸). 음수는 앞으로 내지르기 */
 export const PUSH: Record<string, number> = { drill: -0.32, drone: 0.06, sniper: 0.2, twin: 0.04, mortar: 0.03, shotgun: 0.12, lance: 0.05, burst: 0.04, hammer: -0.24, frost: 0.05, rockets: 0.05, siege: 0.24, harpoon: 0.06, scythe: -0.2, fist: 0.1, tracker: 0.06 }
 /** 쏠 때 포신이 물러나는 거리와 상체가 젖혀지는 각도. 음수는 앞으로 내지르기 */
@@ -53,13 +53,6 @@ const GRIP = 1.2
 export const drive = (weapon: string, since: number): number => {
   const k = kick(since, RECOIL[weapon])
   return weapon === 'drill' && since > 0.05 && since < GRIP ? Math.max(k, Math.min(0.7, (GRIP - since) * 3)) : k
-}
-
-/** 충격망치가 앞으로 넘어간 정도. 1이면 땅을 때린 자리, 음수면 머리 위로 치켜든 자리. 싸우는 동안에는 다음 타격 앞에 미리 치켜든다. */
-export const smash = (since: number): number => {
-  const ease = (a: number, b: number): number => { const k = Math.min(1, Math.max(0, (since - a) / (b - a))); return k * k * (3 - 2 * k) }
-  if (since < 0 || since >= RECOIL.hammer) return 0
-  return since < 0.09 ? (since / 0.09) ** 2 : 1 - ease(0.38, 0.95) - 0.45 * ease(1.2, 1.65) + 0.45 * ease(1.84, RECOIL.hammer)
 }
 
 const { sin, cos, abs, max, PI } = Math
@@ -168,6 +161,37 @@ function change(upper: THREE.Object3D, m: Motion, time: number): void {
   }
 }
 
+/** 두 손으로 쥔 망치의 자세: 두 손 가운데의 자리(몸통 높이 기준), 자루가 앞으로 넘어간 각도, 옆으로 기운 각도, 자루를 축으로 돈 각도 */
+type Hold = [y: number, z: number, pitch: number, roll: number, turn: number]
+const CARRY: Hold = [0.27, 0.42, 0.2, -0.75, 1.2], RAISED: Hold = [0.8, 0.24, -0.7, 0, 0], STRUCK: Hold = [0.16, 0.52, 1.95, 0, 0]
+const ease = (t: number, a: number, b: number): number => { const k = Math.min(1, max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
+/** 몸이 앞으로 숙은 정도. 1이면 땅을 때린 자세, 음수면 치켜들며 젖힌 자세 */
+export const smash = (since: number): number => (since < 0 || since > 9 ? 0 : since < 0.07 ? (since / 0.07) ** 1.6 * 1.35 - 0.35 : 1 - ease(since, 0.4, 1) - 0.35 * (ease(since, 1.2, 1.7) - ease(since, 2.4, 3)))
+const UPPER = 0.195, FORE = 0.255, _s = new THREE.Vector3(), _t = new THREE.Vector3(), _u = new THREE.Vector3(), _n = new THREE.Vector3(), _e = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), AHEAD = new THREE.Vector3(0, 0, 1)
+/** 망치를 휘두르는 자리에 놓고, 두 손이 자루를 쥐도록 두 팔을 굽힌다. 싸우는 동안에는 다음 타격 앞에 미리 치켜든다. */
+export function grip(upper: THREE.Object3D, since: number): void {
+  const get = (n: string) => upper.children.find(c => c.name === n), g = get('gunA')
+  if (!g) return
+  const fight = since >= 0 && since < 3, down = !fight ? 0 : since < 0.07 ? (since / 0.07) ** 1.6 : 1, [from, to, k] = !fight ? [CARRY, CARRY, 0] : since < 0.4 ? [RAISED, STRUCK, down] : since < 1.1 ? [STRUCK, CARRY, ease(since, 0.4, 1)] : since < 2.4 ? [CARRY, RAISED, ease(since, 1.2, 1.7)] : [RAISED, CARRY, ease(since, 2.4, 3)]
+  const [y, z, pitch, roll, turn] = from.map((v, i) => v + (to[i] - v) * k), arc = from === CARRY || to === CARRY ? 0 : sin(k * PI) * 0.2
+  // 다리가 낮으면 덜 내리고 높으면 더 내려 땅에 맞춘다
+  const low = to === STRUCK ? k : from === STRUCK ? 1 - k : 0, tall = upper.userData.y as number | undefined ?? GROUND
+  g.position.set(0, y - low * max(-0.3, Math.min(0.25, tall - GROUND)), z + arc); g.rotation.set(pitch, turn, roll, 'XZY')
+  for (const [side, s, hold] of [['A', 1, 0.1], ['B', -1, -0.1]] as const) {
+    const arm = get('arm' + side), fore = get('fore' + side)
+    if (!arm || !fore) continue
+    _s.fromArray(arm.userData.at as number[]); _t.set(0, hold, 0).applyEuler(g.rotation).add(g.position)
+    _u.copy(_t).sub(_s)
+    const d = _u.length(), long = max(1, d / ((UPPER + FORE) * 0.985)), a = UPPER * long, b = FORE * long, along = (a * a - b * b + d * d) / (2 * d)
+    _u.divideScalar(d); _n.set(s * 0.8, -0.7, -0.2); _n.addScaledVector(_u, -_n.dot(_u)).normalize()
+    _e.copy(_s).addScaledVector(_u, along).addScaledVector(_n, Math.sqrt(max(0, a * a - along * along)))
+    arm.quaternion.setFromUnitVectors(DOWN, _n.copy(_e).sub(_s).normalize()); arm.scale.set(1, long, 1)
+    fore.position.copy(_e); fore.quaternion.setFromUnitVectors(AHEAD, _n.copy(_t).sub(_e).normalize()); fore.scale.set(1, 1, long)
+  }
+}
+/** 두 발 다리의 몸통 높이 */
+const GROUND = 0.76
+
 /** 로봇의 조각을 지금 동작에 맞춰 놓는다. 바라보는 방향(rotation.y)은 건드리지 않는다. */
 export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: string | undefined, m: Motion, time: number): void {
   const lower = mech.getObjectByName('lower'), upper = mech.getObjectByName('upper')
@@ -183,7 +207,12 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
   }
   if (upper) change(upper, m, time)
   if (!upper || !weapon) return
-  const k = weapon === 'hammer' ? smash(m.sinceShot) : drive(weapon, m.sinceShot), yaw = m.yaw ?? [0, 0]
+  if (weapon === 'hammer') {
+    const k = smash(m.sinceShot)
+    grip(upper, m.sinceShot); upper.rotation.x += k * 0.42; upper.position.y -= max(0, k) * 0.1
+    return
+  }
+  const k = drive(weapon, m.sinceShot), yaw = m.yaw ?? [0, 0]
   if (k === 0 && !yaw[0] && !yaw[1]) return
   const a = upper.children.find(c => c.name === 'gunA'), b = upper.children.find(c => c.name === 'gunB')
   if (weapon === 'drill') {
@@ -207,10 +236,6 @@ export function poseMech(mech: THREE.Object3D, leg: string | undefined, weapon: 
     if (a) a.position.y -= k * 0.17
     upper.position.y -= k * 0.1
     if (lower) lower.scale.y = 1 - k * 0.16
-  } else if (weapon === 'hammer') { // 두 망치를 치켜들었다가 온몸으로 땅을 내려친다
-    const k = smash(m.sinceShot), down = max(0, k)
-    for (const g of [a, b]) if (g) { g.rotation.x = k * 1.95; g.position.y -= down * 0.1; g.position.z += down * 0.08 }
-    upper.rotation.x += k * 0.42; upper.position.y -= down * 0.1
   } else if (weapon === 'scythe') { // 어깨 위에서 앞으로 내려 벤다
     if (a) a.rotation.x = k * 1.5
     upper.rotation.x += k * 0.14

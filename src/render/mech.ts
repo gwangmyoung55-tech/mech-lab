@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BODIES, LEGS, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import type { Build } from '../sim/assembly.ts'
 import { PAINTS } from './paint.ts'
+import { grip } from './motion.ts'
 import { attachModels, hasModel, modelPieces, type Placed, releaseModels } from './models.ts'
 
 /** 앞은 +z, 바닥은 y=0. 움직임이 다른 곳만 조각으로 나누고 나머지는 합쳐, 유닛 하나가 6덩어리를 넘지 않게 한다. */
@@ -240,7 +241,11 @@ const MORE_WEAPONS: Record<string, (look: Look) => WeaponShape> = {
     muzzles: [[0, h + 0.45, 0]],
   }),
   flame: s => arms(s, () => [cyl(0.09, 0.09, 0.28, 0, 0.02, -0.12, HOT, FWD)], () => [cyl(0.04, 0.04, 0.2, 0, 0, 0.26, STEEL, FWD, 8), cyl(0.085, 0.04, 0.12, 0, 0, 0.4, DARK, FWD, 8)], 0.64, -0.183),
-  hammer: s => arms(s, () => [box(0.17, 0.18, 0.28, 0, 0, 0, s.dark)], () => [cyl(0.06, 0.06, 0.24, 0, 0, 0.16, STEEL, FWD, 8), box(0.25, 0.28, 0.26, 0, 0, 0.34, s.main), box(0.21, 0.21, 0.06, 0, 0, 0.49, STEEL)], 0.62, -0.19),
+  hammer: s => ({
+    fixed: both(k => [box(0.17, 0.3, 0.18, k * (s.half + 0.088), s.h * 0.55 - 0.08, 0.02, s.dark)]),
+    pieces: [{ name: 'gunA', at: [0, 0.25, 0.42], shapes: [cyl(0.03, 0.03, 0.74, 0, 0.28, 0.42, STEEL, undefined, 8), box(0.3, 0.28, 0.4, 0, 0.71, 0.45, s.main), box(0.36, 0.34, 0.08, 0, 0.71, 0.68, STEEL)] }],
+    muzzles: [[0, 0.2, 0.95]], // 망치가 땅을 때리는 자리
+  }),
   jammer: s => shoulders(s, 0.04, 0.14, () => [box(0.13, 0.13, 0.22, 0, 0, -0.06, s.dark)], () => [cyl(0.15, 0.05, 0.08, 0, 0, 0.18, PALE, FWD), cyl(0.012, 0.03, 0.14, 0, 0, 0.27, 0x8f6cf0, FWD, 6)], 0.36),
   frost: ({ h, main, dark }) => ({
     fixed: [cyl(0.15, 0.19, 0.1, 0, h + 0.04, 0, dark)],
@@ -386,10 +391,13 @@ export function buildMech(b: Partial<Build>, paint: number): THREE.Group {
     [{ id, at: [x, y, z], piece }, ...(pair ? [{ id, at: [-x, y, z] as Rot, flip: true, piece }] : [])]
   if (hasModel(weapon)) {
     // gun 그룹이 있으면 그 부분만 움직이고 나머지는 몸통에 고정한다
-    const mount = WEAPONS[weapon].mount, { at, pair } = ANCHOR[mount](size), [name, axis] = modelPieces(weapon)[0] ?? ['', new THREE.Vector3()]
+    const mount = WEAPONS[weapon].mount, { at, pair } = ANCHOR[mount](size), moving = modelPieces(weapon), [name, axis] = moving.find(([n]) => n === 'gun') ?? ['', new THREE.Vector3()]
     if (name) still.push(...sides(weapon, at, pair))
     const [x, y, z] = [at[0] + axis.x, at[1] + axis.y, at[2] + axis.z]
-    if (mount === 'arm' || weapon === 'twin') { // 양팔과 쌍발포는 따로 움직인다
+    if (weapon === 'hammer') { // 한 자루를 두 손으로 쥔다. 두 팔은 자루를 따라 굽는다
+      own(upper, 'gunA', [0, axis.y, axis.z], [{ id: weapon, at: [0, 0, 0], piece: name }])
+      for (const [n, p] of moving) if (n !== name) for (const [side, flip] of [['A', false], ['B', true]] as const) own(upper, n + side, [(at[0] + p.x) * (flip ? -1 : 1), at[1] + p.y, at[2] + p.z], [{ id: weapon, at: [0, 0, 0], flip, piece: n }])
+    } else if (mount === 'arm' || weapon === 'twin') { // 양팔과 쌍발포는 따로 움직인다
       own(upper, 'gunA', [x, y, z], [{ id: weapon, at: [0, 0, 0], piece: name }])
       own(upper, 'gunB', [-x, y, z], [{ id: weapon, at: [0, 0, 0], flip: true, piece: name }])
     } else own(upper, 'gunA', [0, y, z], sides(weapon, [x, 0, 0], pair, name))
@@ -406,6 +414,7 @@ export function buildMech(b: Partial<Build>, paint: number): THREE.Group {
     m.visible = name !== 'rage' && name !== 'shell'
   }
   if (still.length) own(upper, 'torso', [0, 0, 0], still)
+  if (weapon === 'hammer') grip(upper, Infinity)
   upper.userData.muzzles = (gun?.muzzles ?? [[0, 0.3, 0.3]]).map(v => new THREE.Vector3(...(v as Rot)))
   return root
 }

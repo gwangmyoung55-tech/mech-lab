@@ -112,14 +112,14 @@ export class Effects {
   /** 망치가 땅을 때린 자리에서 충격파가 부채꼴로 달려 나가고 땅이 갈라진다. b는 충격파가 닿는 끝 */
   private quake(a: THREE.Vector3, b: THREE.Vector3): void {
     const aim = Math.atan2(b.x - a.x, b.z - a.z), far = Math.max(1, Math.hypot(b.x - a.x, b.z - a.z)), half = (TRAITS.quakeArc * Math.PI) / 360, at = a.clone().setY(0.1), life = 0.36
-    this.flash(at.clone().setY(0.15), 0.32, 0xffe9b0, 0.08); this.sparks(at, aim, 6, HOT, 6, 1.3, 0.04)
+    this.flash(at.clone().setY(0.15), 0.42, 0xffe9b0, 0.08); this.sparks(at, aim, 10, HOT, 6, 1.3, 0.04)
     if (this.rings.length < 80) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, depthWrite: false }), mesh = new THREE.Mesh(QUAKE, mat)
       mesh.position.copy(at); mesh.rotation.y = aim; mesh.renderOrder = 3; mesh.scale.setScalar(0.2)
       this.scene.add(mesh); this.rings.push({ mesh, mat, radius: far, age: 0, life })
     }
-    for (let i = 0; i < 3; i++) { // 꺾이며 뻗는 금
-      let turn = aim + (i / 2 - 0.5) * half * 1.6
+    for (let i = 0; i < 5; i++) { // 꺾이며 뻗는 금
+      let turn = aim + (i / 4 - 0.5) * half * 1.6
       const p = at.clone().setY(0.07), n = 4
       for (let j = 0; j < n; j++) {
         const len = (far * (i % 2 ? 0.8 : 1)) / n, w = turn + (j % 2 ? -0.28 : 0.28), dir = new THREE.Vector3(Math.sin(w), 0, Math.cos(w))
@@ -127,7 +127,7 @@ export class Effects {
         p.addScaledVector(dir, len)
       }
     }
-    for (let i = 0; i < 10; i++) { // 앞으로 튀는 돌과 먼지
+    for (let i = 0; i < 16; i++) { // 앞으로 튀는 돌과 먼지
       const w = aim + rand(-half, half), v = (far / life) * rand(0.5, 0.95), dir = new THREE.Vector3(Math.sin(w), 0, Math.cos(w))
       if (i % 2) this.add(at.clone(), dir.multiplyScalar(v).setY(rand(1.5, 3)), 0x6d655a, 0.55, rand(0.06, 0.12), { gravity: 9, spin: 10, floor: true })
       else this.add(at.clone(), dir.multiplyScalar(v).setY(0.4), DUST, 0.5, rand(0.2, 0.3), { ball: true, grow: 0.8, drag: 2 })
