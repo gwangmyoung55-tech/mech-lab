@@ -71,4 +71,4 @@ test('발전소가 있는 팀전에서는 말벌도 차지할 지상 유닛을 �
     expect(made).toBeGreaterThan(0)
   }
   expect(m('pit', 'normal').w.players[1].deck).toBe(ENEMIES.air.deck); expect(m('factory', 'normal', 'ffa').w.players[1].deck).toBe(ENEMIES.air.deck)
-})
+}, 20000) // 팀전 네 판을 돌려서 느린 컴퓨터에서는 5초를 넘긴다
