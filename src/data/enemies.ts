@@ -45,7 +45,7 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       deck: [
         { leg: 'dragonfly', body: 'herald', weapon: 'twin', support: 'saver' },
         { leg: 'dragonfly', body: 'sentry', weapon: 'drill', support: 'saver' },
-        { leg: 'beetle', body: 'porter', weapon: 'twin', support: 'plate' },
+        { leg: 'hopper', body: 'can', weapon: 'popgun', support: 'saver' },
         { leg: 'dragonfly', body: 'herald', weapon: 'flak', support: 'saver' },
         { leg: 'dragonfly', body: 'herald', weapon: 'leech', support: 'saver' },
         { leg: 'beetle', body: 'porter', weapon: 'beam', support: 'plate' },

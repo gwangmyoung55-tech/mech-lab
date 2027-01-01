@@ -28,6 +28,15 @@ function worth(s: UnitStats, foes: UnitStats[]): number {
   return Math.sqrt((deal * (s.hp + s.shield)) / take) * (1 + s.range / 20) / s.watt
 }
 
+/** 이만큼 봤고, 그 가운데 이 비율 넘게 같은 무기면 한 가지로 몰린 부대로 본다. */
+const CROWD = { seen: 4, share: 0.75 }
+/** 본 적이 거의 한 가지 무기인지. 그러면 섞어 만들지 않고 맞상대 유닛에 몰아서 만든다. */
+export function oneSided(weapons: string[]): boolean {
+  const count = new Map<string, number>()
+  for (const id of weapons) count.set(id, (count.get(id) ?? 0) + 1)
+  return weapons.length >= CROWD.seen && Math.max(...count.values()) >= weapons.length * CROWD.share
+}
+
 /** 플레이어와 같은 정보(자기 상태, 보이는 적, 기지 위치)만 보고 명령을 만든다. */
 export function createController(style: Style, who: Who, brain: Brain = LEVELS.normal): (w: World) => Command[] {
   /** 협곡의 오른쪽에서 시작했는지. 기지가 옮겨 가도 들르는 길은 바뀌지 않는다. */
@@ -40,7 +49,7 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
   /** 동료의 신호: 어디까지 들었는지, 공격할 곳, 지키러 간 유닛과 돌아올 시각 */
   let heard = -1, push: { at: Vec; until: number } | null = null
   const guards = new Map<number, number>()
-  const met = new Map<number, { stats: UnitStats; at: number }>()
+  const met = new Map<number, { stats: UnitStats; weapon: string; at: number }>()
   const habit = style.habit ?? USUAL
   /** 함께 떠난 부대의 번호 */
   const squads = new Map<number, number>()
@@ -51,10 +60,11 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
 
   const choose = (w: World): number => {
     const { deck } = w.players[who]
-    // 네 번에 한 번은 평소 비율대로 만들어 정찰병 같은 역할이 사라지지 않게 한다.
-    if (!brain.smart || !met.size || w.rng() < 0.25) return style.cycle[Math.floor(w.rng() * style.cycle.length)]
+    const crowd = oneSided([...met.values()].map(m => m.weapon))
+    // 네 번에 한 번은 평소 비율대로 만들어 정찰병 같은 역할이 사라지지 않게 한다. 한 가지로 몰린 적에게는 덜 그런다.
+    if (!brain.smart || !met.size || w.rng() < (crowd ? 0.1 : 0.25)) return style.cycle[Math.floor(w.rng() * style.cycle.length)]
     const foes = [...met.values()].map(m => m.stats)
-    const odds = deck.map(b => { const r = b && assemble(b); return r?.ok ? worth(r.stats, foes) ** 3 : 0 })
+    const odds = deck.map(b => { const r = b && assemble(b); return r?.ok ? worth(r.stats, foes) ** (crowd ? 8 : 3) : 0 })
     let roll = w.rng() * odds.reduce((a, b) => a + b, 0)
     return Math.max(0, odds.findIndex(o => o > 0 && (roll -= o) <= 0))
   }
@@ -136,7 +146,7 @@ export function createController(style: Style, who: Who, brain: Brain = LEVELS.n
     let watt = p.watt
 
     if (brain.smart) {
-      for (const f of foes) { if (f.hive !== null) continue; met.set(f.id, { stats: f.stats, at: w.time }); wary ||= f.stats.splash > 0 && f.stats.hitsGround }
+      for (const f of foes) { if (f.hive !== null) continue; met.set(f.id, { stats: f.stats, weapon: f.weapon, at: w.time }); wary ||= f.stats.splash > 0 && f.stats.hitsGround }
       for (const [id, m] of met) if (w.time - m.at > MEMORY) met.delete(id)
     }
 
