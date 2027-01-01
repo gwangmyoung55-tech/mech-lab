@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest'
+import { WEAPONS } from '../src/data/parts.ts'
 import { createRange, testFire } from '../src/sim/testfire.ts'
 
 test('시험 사격은 표적 하나와 셋일 때의 초당 피해를 잰다', () => {
   const r = testFire({ leg: 'hopper', body: 'herald', weapon: 'twin' })
-  expect(r).toEqual({ ground: { one: 26, all: 32 }, air: { one: 26, all: 32 } })
+  expect(r).toEqual({ ground: { one: WEAPONS.twin.attack, all: 43 }, air: { one: WEAPONS.twin.attack, all: 43 } })
 })
 test('쏠 수 없는 표적은 null이다', () => {
   expect(testFire({ leg: 'hopper', body: 'herald', weapon: 'flak' })).toMatchObject({ ground: null })

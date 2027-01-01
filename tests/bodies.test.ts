@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { WEAPONS, TRAITS } from '../src/data/parts.ts'
 import { swap } from '../src/ui/compare.ts'
 import { loadSave, defaultSave } from '../src/progress.ts'
 import { assemble, type Build } from '../src/sim/assembly.ts'
@@ -17,7 +18,7 @@ test('보초는 체력과 공격이 60%인 두 기가 한 자리로 나오고, �
   const w = field(deck(TWINS)), s = stats(TWINS); w.players[0].watt = 1000
   run(w, 1, [{ t: 'produce', slot: 0 }])
   expect(w.units).toHaveLength(2); expect(unitsUsed(w, 0)).toBe(1); expect(1000 - w.players[0].watt).toBeCloseTo(s.watt)
-  expect(s.count).toBe(2); expect(w.units[0].hp).toBeCloseTo(300 * 0.6); expect(w.units[0].stats.attack).toBeCloseTo(14 * 0.6)
+  expect(s.count).toBe(2); expect(w.units[0].hp).toBeCloseTo(300 * 0.6); expect(w.units[0].stats.attack).toBeCloseTo(WEAPONS.rapid.attack * 0.6)
   w.players[0].watt = 0
   run(w, 1, [{ t: 'skill', skill: 'refund', units: [w.units[0].id] }])
   expect(w.players[0].watt).toBeCloseTo((s.watt / 2) * 0.6 + 1, 0); expect(unitsUsed(w, 0)).toBe(0.5)
@@ -33,19 +34,19 @@ test('방패는 앞에서 직접 쏜 지상 탄의 70%를 뒤의 아군 대신 �
     const u = put(w, 0, weapon, at); u.cooldown = 0; u.order = { t: 'attack', target: a.id }; put(w, 0, { leg: 'hopper', body: 'herald', weapon: 'twin' }, at).cooldown = 1e6
     const ev = run(w, 10); return { shield: lost(s), ally: lost(a), guard: ev.filter(e => e.t === 'body' && e.act === 'guard').length }
   }
-  const one = 16 - 4 // 두 적에게 나눠 쏜 쌍발포 한 발: 공격 16, 방어 9, 관통 5
+  const one = WEAPONS.twin.attack * TRAITS.split - 4 // 두 적에게 나눠 쏜 쌍발포 한 발. 방어 9, 관통 5
   const front = hit({ x: 16.5, y: 12.5 })
   expect(front.ally).toBeCloseTo(one * 0.3); expect(front.guard).toBe(1)
   expect(hit({ x: 27, y: 12.5 }).guard).toBe(0) // 뒤에서 쏘면 못 막는다
   expect(hit({ x: 17, y: 12.5 }, { x: 23.4, y: 12.5 }).guard).toBe(0) // 2칸 밖
   expect(hit({ x: 17, y: 12.5 }, undefined, { leg: 'dragonfly', body: 'herald', weapon: 'twin' }).guard).toBe(0)
   const shell = hit({ x: 16, y: 12.5 }, undefined, { leg: 'biped', body: 'watchtower', weapon: 'mortar' })
-  expect(shell.guard).toBe(0); expect(shell.ally).toBeGreaterThan(40)
+  expect(shell.guard).toBe(0); expect(shell.ally).toBeGreaterThan(WEAPONS.mortar.attack * 0.65)
 })
 test('저격포의 꿰뚫기는 방패도 막지 못한다', () => {
   const w = field(), s = still(w, 1, { leg: 'track', body: 'shield', weapon: 'drill' }, { x: 22, y: 12.5 }), a = still(w, 1, DUMMY, { x: 23.5, y: 12.5 })
   const u = put(w, 0, { leg: 'biped', body: 'watchtower', weapon: 'sniper' }, { x: 17, y: 12.5 }); u.cooldown = 0; u.order = { t: 'attack', target: s.id }
-  expect(run(w, 1).some(e => e.t === 'body')).toBe(false); expect(lost(a)).toBeCloseTo(66)
+  expect(run(w, 1).some(e => e.t === 'body')).toBe(false); expect(lost(a)).toBeCloseTo(WEAPONS.sniper.attack * TRAITS.lineDamage)
 })
 test('전령이 맞힌 적은 6초 동안 안개 속에서도 보이고 공격할 수 있다', () => {
   const w = field(), a = put(w, 0, { leg: 'hopper', body: 'herald', weapon: 'twin' }, { x: 17, y: 12.5 }), b = still(w, 1, DUMMY, { x: 21, y: 12.5 })

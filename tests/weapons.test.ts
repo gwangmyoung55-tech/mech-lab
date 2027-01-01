@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { WEAPONS, TRAITS } from '../src/data/parts.ts'
 import { heatOf } from '../src/sim/combat.ts'
 import { createWorld, step, type SimEvent, type Unit, type Vec, type World } from '../src/sim/world.ts'
 import { deck, put } from './helpers.ts'
@@ -48,11 +49,11 @@ test('속사포는 쏠수록 빨라지고 쉬면 처음으로 돌아간다', () 
 test('쌍발포는 적이 둘이면 나눠 쏘고 하나면 함께 쏜다', () => {
   const w = field(), a = shooter(w, 'twin'), b = foe(w, { x: 21, y: 12.5 }, FLY)
   const [one] = shots(run(w, 1)), full = lost(b)
-  expect(one.aims).toHaveLength(1); expect(full).toBe(26)
+  expect(one.aims).toHaveLength(1); expect(full).toBe(WEAPONS.twin.attack)
   const c = foe(w, { x: 20, y: 15 }, FLY); a.cooldown = 0
   const both = shots(run(w, 1))
   expect(both).toHaveLength(1); expect(both[0].aims.map(x => x.target).sort()).toEqual([b.id, c.id])
-  expect(lost(b) - full).toBeCloseTo(16); expect(lost(c)).toBeCloseTo(16)
+  expect(lost(b) - full).toBeCloseTo(WEAPONS.twin.attack * TRAITS.split); expect(lost(c)).toBeCloseTo(WEAPONS.twin.attack * TRAITS.split)
 })
 test('쌍발포는 공격 명령을 내린 적을 한 포가 반드시 쏘고, 남는 포는 유닛이 없을 때만 기지를 쏜다', () => {
   const w = field(), a = shooter(w, 'twin'), list = [20, 21, 22].map(x => foe(w, { x, y: 12.5 }, FLY))
@@ -85,7 +86,7 @@ test('저격포는 표적 뒤 한 줄을 60%로 꿰뚫고, 앞이나 옆이나 �
   const front = foe(w, { x: 20, y: 12.5 }, light), fly = foe(w, { x: 24, y: 12.5 }, FLY), far = foe(w, { x: 30.6, y: 12.5 }, light)
   a.order = { t: 'attack', target: b.id }
   run(w, 1)
-  expect(lost(b)).toBeCloseTo(110); expect(lost(behind)).toBeCloseTo(66)
+  expect(lost(b)).toBeCloseTo(WEAPONS.sniper.attack); expect(lost(behind)).toBeCloseTo(WEAPONS.sniper.attack * TRAITS.lineDamage)
   for (const u of [side, front, fly, far]) expect(lost(u)).toBe(0)
 })
 test('박격포가 떨어진 자리는 3초 동안 적만 태우고 겹쳐도 한 번만 탄다', () => {
@@ -96,8 +97,9 @@ test('박격포가 떨어진 자리는 3초 동안 적만 태우고 겹쳐도 �
   const direct = lost(b), hp = mate.hp
   w.fires.push({ ...w.fires[0] }); w.units = w.units.filter(u => u !== a)
   const burned = w.players[0].tally.dealtBySlot[0], ev = run(w, 70)
-  expect(lost(b) - direct).toBeCloseTo(29.5) // 떨어진 순간에 이미 0.5가 탔다
-  expect(w.players[0].tally.dealtBySlot[0] - burned).toBeCloseTo(29.5)
+  const left = TRAITS.fireDps * (TRAITS.fireTime - 0.05) // 떨어진 순간에 이미 한 틱이 탔다
+  expect(lost(b) - direct).toBeCloseTo(left)
+  expect(w.players[0].tally.dealtBySlot[0] - burned).toBeCloseTo(left)
   expect(mate.hp).toBe(hp); expect(w.fires).toHaveLength(0)
   expect(ev.filter(e => e.t === 'hit')).toHaveLength(0)
 })

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { WEAPONS, TRAITS } from '../src/data/parts.ts'
 import { lossHints } from '../src/sim/combat.ts'
 import { baseId, step, type Command, type Order } from '../src/sim/world.ts'
 import { isVisible, visibleEnemies } from '../src/sim/vision.ts'
@@ -19,7 +20,7 @@ test('저격포는 시야 밖의 적을 쏘지 못하고, 아군이 비추면 �
   expect(foe.hp).toBe(200)
   put(w, 0, SCOUT, { x: 20, y: 13 })
   run(w, 1)
-  expect(foe.hp).toBeCloseTo(90)
+  expect(foe.hp).toBeCloseTo(200 - WEAPONS.sniper.attack)
 })
 test('최소 사거리 안의 적은 쏘지 못한다', () => {
   const w = world(), foe = put(w, 1, SCOUT, { x: 20, y: 13 })
@@ -31,7 +32,7 @@ test('연사 간격대로 쏜다', () => {
   const w = world(), foe = put(w, 1, WALL, { x: 20, y: 13 })
   put(w, 0, SCOUT, { x: 15, y: 13 })
   run(w, 41) // 0.05초, 1.05초, 2.05초
-  expect(670 - foe.hp).toBeCloseTo(3 * (26 - (24 - 5)))
+  expect(670 - foe.hp).toBeCloseTo(3 * (WEAPONS.twin.attack - (24 - 5)))
 })
 test('드릴주먹은 공중을 공격하지 못하고 공격 명령도 무시한다', () => {
   const w = world(), a = put(w, 0, DRILL, { x: 20, y: 13 }), foe = put(w, 1, FLYER, { x: 21, y: 13 })
@@ -53,8 +54,8 @@ test('박격포는 뭉친 지상 적을 감쇠로 때리고 공중과 아군은 
   const air = put(w, 1, FLYER, { x: 20, y: 13.5 }), ally = put(w, 0, SCOUT, { x: 20, y: 12 })
   for (const u of [near, side, air, ally]) u.cooldown = 99
   run(w, 9) // 쏘고 0.4초 뒤에 떨어진다
-  expect(200 - near.hp).toBeCloseTo(60 + 0.5) // 떨어진 순간부터 불에 탄다
-  expect(200 - side.hp).toBeCloseTo(60 * 0.75 + 0.5)
+  expect(200 - near.hp).toBeCloseTo(WEAPONS.mortar.attack + TRAITS.fireDps * 0.05) // 떨어진 순간부터 불에 탄다
+  expect(200 - side.hp).toBeCloseTo(WEAPONS.mortar.attack * 0.75 + TRAITS.fireDps * 0.05)
   expect(air.hp).toBe(200)
   expect(ally.hp).toBe(200)
 })

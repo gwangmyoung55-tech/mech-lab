@@ -19,7 +19,7 @@ test('싸움꾼은 체력이 절반 아래일 때만 50% 세게 때린다', () =
     const w = field(), u = put(w, 0, BRAWLER, { x: 17, y: 12.5 }), t = quiet(w, 1, FOE, 20); u.hp = u.stats.hp * part
     t.stats = { ...t.stats, armor: 0 }; const hp = t.hp; run(w, 1); return hp - t.hp
   }
-  expect(shot(1)).toBeCloseTo(14); expect(shot(0.5)).toBeCloseTo(14); expect(shot(0.49)).toBeCloseTo(21)
+  expect(shot(1)).toBeCloseTo(WEAPONS.rapid.attack); expect(shot(0.5)).toBeCloseTo(WEAPONS.rapid.attack); expect(shot(0.49)).toBeCloseTo(WEAPONS.rapid.attack * 1.5)
 })
 test('싸움꾼은 절반 아래로 내려갈 때 한 번 알리고, 회복하면 꺼진다', () => {
   const w = field(), u = quiet(w, 0, BRAWLER, 17)
@@ -30,12 +30,12 @@ test('싸움꾼은 절반 아래로 내려갈 때 한 번 알리고, 회복하�
 test('이미 쏜 탄은 싸움꾼의 상태가 바뀌어도 그대로다', () => {
   // 팔형에는 날아가는 탄이 없어 쏜 순간의 능력치가 복사되는지 본다
   const w = field(), u = put(w, 0, BRAWLER, { x: 17, y: 12.5 }); quiet(w, 1, FOE, 20); u.hp = u.stats.hp * 0.3
-  run(w, 1); expect(u.stats.attack).toBe(14)
+  run(w, 1); expect(u.stats.attack).toBe(WEAPONS.rapid.attack)
 })
 test('자라는 35% 아래로 내려가면 4초 동안 피해를 80% 덜 받고 쏘지 못한다', () => {
   const w = field(), u = put(w, 0, TURTLE, { x: 17, y: 12.5 }), t = quiet(w, 1, FOE, 21); u.cooldown = 1e6
   u.hp = u.stats.hp * 0.3; expect(acts(run(w, 1), 'shut')).toBe(1)
-  u.cooldown = 0; t.cooldown = 0; const hp = u.hp, one = 26 - Math.max(0, u.stats.armor - 5)
+  u.cooldown = 0; t.cooldown = 0; const hp = u.hp, one = WEAPONS.twin.attack - Math.max(0, u.stats.armor - 5)
   const ev = run(w, 1); expect(hp - u.hp).toBeCloseTo(one * 0.2); expect(ev.some(e => e.t === 'shot' && e.by === u.id)).toBe(false)
   t.cooldown = 1e6
   const later = run(w, 85); expect(acts(later, 'open')).toBe(1); expect(later.some(e => e.t === 'shot' && e.by === u.id)).toBe(true)
@@ -76,6 +76,6 @@ test('화면: 화난 눈, 닫힌 등딱지, 체력만큼 큰 불꽃이 보인다
   expect(small).toBeLessThan(big * 0.6); expect(small).toBeGreaterThan(0.2)
 })
 test('조립실: 몸통의 행동을 숫자로 풀어 준다', () => {
-  expect(bodyNote('brawler', stats(BRAWLER))).toContain('14에서 21로'); expect(bodyNote('porter', stats(FOE))).toBe('')
+  expect(bodyNote('brawler', stats(BRAWLER))).toContain(`${WEAPONS.rapid.attack}에서 ${WEAPONS.rapid.attack * 1.5}로`); expect(bodyNote('porter', stats(FOE))).toBe('')
   expect(bodyNote('turtle', stats(TURTLE))).toContain('80%'); expect(bodyNote('candle', stats(CANDLE))).toContain('닳고')
 })

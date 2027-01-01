@@ -59,20 +59,20 @@ export const BODIES: Record<string, Body> = {
   bull: { name: '황소', mount: 'tower', weight: 30, hp: 460, sight: 7, armor: 4, watt: 170, trait: '적의 눈길을 끌어요', desc: '5칸 안의 적이 먼저 노리는 몸통' },
 }
 export const WEAPONS: Record<string, Weapon> = {
-  drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 45, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
-  rapid: { name: '속사포', mount: 'arm', weight: 12, attack: 14, interval: 0.6, fastest: 0.3, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, trait: '쏠수록 빨라져요', desc: '싸고 빠른 연사, 방어에 약함' },
-  twin: { name: '쌍발포', mount: 'shoulder', weight: 15, attack: 26, interval: 1, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 90, trait: '두 적을 따로 쏴요', desc: '지상과 공중을 모두 상대' },
+  drill: { name: '드릴주먹', mount: 'arm', weight: 20, attack: 27, interval: 0.8, minRange: 0, range: 2.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 20, watt: 120, trait: '적을 붙잡고 뚫어요', desc: '붙어서 뚫는 돌격 무기' },
+  rapid: { name: '속사포', mount: 'arm', weight: 12, attack: 18, interval: 0.6, fastest: 0.3, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 70, trait: '쏠수록 빨라져요', desc: '싸고 빠른 연사, 방어에 약함' },
+  twin: { name: '쌍발포', mount: 'shoulder', weight: 15, attack: 35, interval: 1, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 90, trait: '두 적을 따로 쏴요', desc: '지상과 공중을 모두 상대' },
   flak: { name: '대공미사일', mount: 'shoulder', weight: 15, attack: 12, salvo: 4, interval: 1.2, minRange: 0, range: 9, splash: 0, hitsGround: false, hitsAir: true, pierce: 10, watt: 100, trait: '네 발이 갈라져 쫓아가요', desc: '공중 전용 유도 미사일' },
-  sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 110, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },
-  mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 60, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, trait: '떨어진 자리가 불타요', desc: '뭉친 지상 유닛을 공격' },
+  sniper: { name: '저격포', mount: 'tower', weight: 30, attack: 78, interval: 2.8, minRange: 3, range: 13, splash: 0, hitsGround: true, hitsAir: true, pierce: 15, watt: 210, trait: '한 줄을 꿰뚫어요', desc: '시야보다 멀리 쏘는 한 방' },
+  mortar: { name: '박격포', mount: 'tower', weight: 25, attack: 48, interval: 2.5, minRange: 4, range: 12, splash: 2, hitsGround: true, hitsAir: false, pierce: 0, watt: 180, trait: '떨어진 자리가 불타요', desc: '뭉친 지상 유닛을 공격' },
   shotgun: { name: '산탄포', mount: 'arm', weight: 20, attack: 62, interval: 1.4, minRange: 0, range: 5, splash: 0, hitsGround: true, hitsAir: false, pierce: 0, watt: 130, trait: '가까울수록 아파요', desc: '바짝 붙어 쏘는 근접 무기' },
-  lance: { name: '철갑포', mount: 'arm', weight: 18, attack: 28, interval: 1.2, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 40, watt: 130, trait: '단단할수록 잘 뚫어요', desc: '방어가 높은 적을 잡는 무기' },
+  lance: { name: '철갑포', mount: 'arm', weight: 18, attack: 26, interval: 1.2, minRange: 0, range: 7, splash: 0, hitsGround: true, hitsAir: true, pierce: 40, watt: 130, trait: '단단할수록 잘 뚫어요', desc: '방어가 높은 적을 잡는 무기' },
   flame: { name: '화염방사기', mount: 'arm', weight: 18, attack: 13, interval: 0.25, minRange: 0, range: 3.5, splash: 0, hitsGround: true, hitsAir: false, pierce: 5, watt: 120, trait: '앞을 부채꼴로 태워요', desc: '뭉친 적을 가까이서 태우는 무기' },
   hammer: { name: '충격망치', mount: 'arm', weight: 25, attack: 80, interval: 2, minRange: 0, range: 3, splash: 0, hitsGround: true, hitsAir: false, pierce: 10, watt: 150, trait: '충격파로 앞의 적을 휩쓸어요', desc: '땅을 내려쳐 뭉친 적을 한꺼번에 때리는 무기' },
   leech: { name: '흡수포', mount: 'shoulder', weight: 18, attack: 36, interval: 1.1, minRange: 0, range: 6, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 130, trait: '준 피해만큼 회복해요', desc: '오래 버티며 싸우는 무기' },
-  jammer: { name: '교란포', mount: 'shoulder', weight: 12, attack: 36, interval: 1.2, minRange: 0, range: 8, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 100, trait: '적의 공격을 늦춰요', desc: '강한 적 하나를 묶어 두는 무기' },
+  jammer: { name: '교란포', mount: 'shoulder', weight: 12, attack: 38, interval: 1.2, minRange: 0, range: 8, splash: 0, hitsGround: true, hitsAir: true, pierce: 0, watt: 100, trait: '적의 공격을 늦춰요', desc: '강한 적 하나를 묶어 두는 무기' },
   beam: { name: '광선포', mount: 'shoulder', weight: 20, attack: 12, interval: 0.25, minRange: 0, range: 8, splash: 0, hitsGround: true, hitsAir: true, pierce: 5, watt: 160, trait: '계속 쏠수록 뜨거워져요', desc: '큰 적 하나를 오래 녹이는 무기' },
-  rockets: { name: '로켓다발', mount: 'shoulder', weight: 22, attack: 36, interval: 2.4, salvo: 3, minRange: 3, range: 9, splash: 1.2, hitsGround: true, hitsAir: false, pierce: 0, watt: 140, trait: '세 발이 흩어져 떨어져요', desc: '뭉쳐 선 적에게 쏟아붓는 무기' },
+  rockets: { name: '로켓다발', mount: 'shoulder', weight: 22, attack: 38, interval: 2.4, salvo: 3, minRange: 3, range: 9, splash: 1.2, hitsGround: true, hitsAir: false, pierce: 0, watt: 140, trait: '세 발이 흩어져 떨어져요', desc: '뭉쳐 선 적에게 쏟아붓는 무기' },
   burst: { name: '파편포', mount: 'tower', weight: 28, attack: 46, interval: 1.6, minRange: 3, range: 10, splash: 1.5, hitsGround: true, hitsAir: true, pierce: 0, watt: 190, trait: '하늘과 땅을 함께 터뜨려요', desc: '섞여 오는 부대를 상대' },
   frost: { name: '냉각포', mount: 'tower', weight: 25, attack: 47, interval: 2.4, minRange: 3, range: 10, splash: 1.8, hitsGround: true, hitsAir: true, pierce: 0, watt: 160, trait: '적을 얼려 느리게 해요', desc: '몰려오는 적을 붙들어 두는 무기' },
   siege: { name: '공성포', mount: 'tower', weight: 40, attack: 200, interval: 5.5, minRange: 6, range: 16, splash: 2.5, hitsGround: true, hitsAir: false, pierce: 10, watt: 320, trait: '느리지만 넓게 부숴요', desc: '기지와 멈춘 부대를 부수는 큰 포' },
@@ -98,7 +98,7 @@ export const TRAITS = {
   /** 저격포가 꿰뚫는 줄의 반폭과 뒤쪽 피해(배) */
   lineHalf: 0.4, lineDamage: 0.6,
   /** 박격포 불의 반지름, 시간, 초당 피해 */
-  fireRadius: 1.5, fireTime: 3, fireDps: 10,
+  fireRadius: 1.5, fireTime: 3, fireDps: 8,
   /** 산탄포가 온전히 아픈 거리와, 사거리 5칸에서의 피해(배) */
   shotNear: 2, shotFar: 5, shotLeast: 0.4,
   /** 철갑포가 상대 방어 1마다 더하는 피해 */
