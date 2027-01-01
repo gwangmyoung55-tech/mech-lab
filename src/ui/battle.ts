@@ -18,7 +18,9 @@ import { HOLD_TIME, PLANT_BOOST } from '../sim/power.ts'
 import { hear, type Sound } from '../sound.ts'
 import { playEvents } from './battleSound.ts'
 import { hollow } from '../render/scenery.ts'
-import { callNames, roleOf } from './labels.ts'
+import { book, BOOK_LIMIT, bookReady, unbook } from './booking.ts'
+import { COACH, coachStep } from './coach.ts'
+import { buildName, callNames, roleOf } from './labels.ts'
 import { advance } from './loop.ts'
 import { mountFullscreen } from './fullscreen.ts'
 import { mountVolume } from './volume.ts'
@@ -32,7 +34,7 @@ const REPLIES: Record<Reply, string> = { go: '갈게요!', soon: '모이면 바�
 const ME = 0, FOE = 1
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-export type BattleOptions = { speed: number; foeHp?: number }
+export type BattleOptions = { speed: number; foeHp?: number; /** 있으면 첫 전투 연습을 보여 주고, 마치거나 그만 보면 부른다 */ onTaught?: () => void }
 
 export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: BaseBuild, match: Match, sound: Sound, onEnd: (w: World) => void, onQuit: () => void, opt: BattleOptions = { speed: 1 }): () => void {
   const level = LEVELS[match.level]
@@ -51,9 +53,9 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
   root.innerHTML = `<div class="battle"><canvas class="overlay"></canvas>
     ${field ? `<div class="top num big${crew.length > 4 ? ' three' : ''}"><div class="crew">${left.map(bar).join('')}</div>${time}<div class="crew">${crew.filter(i => !left.includes(i)).map(bar).join('')}</div></div>` : `<div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div>${time}
       ${w.survival ? '<div class="foehp waves"><b></b><span></span></div>' : `<div class="foehp"><div class="hp"><b class="foehpn"></b><span>컴퓨터 기지</span></div><div class="bar"><i class="foehpi"></i></div></div>`}</div>`}
-    <button class="pausebtn" data-act="pause">일시정지</button><div class="vol"></div><div class="toast" role="status"></div><div class="feed" role="status"></div>
+    <button class="pausebtn" data-act="pause">일시정지</button><div class="vol"></div><div class="toast" role="status"></div><div class="feed" role="status"></div><div class="coach" role="status" hidden></div>
     <div class="hud num"><div class="map"><canvas width="384" height="${Math.round((384 * w.map.height) / w.map.width)}" aria-label="미니맵"></canvas><div class="signals"><button class="signal move" data-fly="1" title="기지를 띄워 다른 자리로 옮겨요. 옮기는 동안에는 유닛을 만들거나 쏠 수 없어요."><kbd>B</kbd><b>기지 이동</b></button>${mates.length ? SIGNAL_KEYS.map(([k, id]) => `<button class="signal" data-signal="${id}"><kbd>${k}</kbd>${SIGNALS[id].name}</button>`).join('') : ''}</div></div>
-      <div class="build"><div class="watt"><b>와트</b><div class="bar"><i></i></div><span></span></div><div class="deck"></div></div>
+      <div class="build"><div class="groups" aria-label="부대 번호"></div><div class="watt"><b>와트</b><div class="bar"><i></i></div><span></span></div><div class="deck"></div></div>
       <div class="skills"><div class="sp"><span></span><span class="sel"></span></div><div class="grid"></div></div></div></div>`
   const el = root.querySelector<HTMLElement>('.battle')!, $ = <T extends HTMLElement = HTMLElement>(q: string) => el.querySelector<T>(q)!
   let scene: BattleScene
@@ -67,14 +69,18 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
   const overlay = $<HTMLCanvasElement>('.overlay'), og = overlay.getContext('2d')!, mini = $<HTMLCanvasElement>('.map canvas'), mg = mini.getContext('2d')!
   const costs = decks[0].map(b => { const r = b && assemble(b); return r?.ok ? r.stats.watt : 0 })
   $('.build .deck').innerHTML = decks[0].map((b, i) => b
-    ? `<button class="make" data-slot="${i}"><span><kbd>${i + 1}</kbd>${roleOf(b)}</span><b>${WEAPONS[b.weapon].name}</b><span>와트 ${costs[i]}</span><i class="fill"></i></button>`
-    : `<button class="make" disabled><span>${i + 1}</span><b>빈 칸</b><span>&nbsp;</span></button>`).join('')
+    ? `<button class="make" data-slot="${i}" title="${buildName(b)}. 오른쪽 클릭: 예약 취소"><span><kbd>${i + 1}</kbd>${roleOf(b)}</span><b>${buildName(b)}</b><span>${WEAPONS[b.weapon].name}</span><span>와트 ${costs[i]}</span><i class="fill"></i><em class="booked" hidden></em></button>`
+    : `<button class="make" disabled><span>${i + 1}</span><b>빈 칸</b><span>&nbsp;</span><span>&nbsp;</span></button>`).join('')
   $('.skills .grid').innerHTML = SKILL_KEYS.map(([k, id]) => `<button class="skill" data-skill="${id}" title="${SKILLS[id].desc}"><span><kbd>${k}</kbd></span><b>${SKILLS[id].name}</b><span>${SKILLS[id].watt ? `와트 ${SKILLS[id].watt}` : '와트 0'}</span><span>SP ${SKILLS[id].sp}</span></button>`).join('')
 
   const selected = new Set<number>(), keys = new Set<string>()
   let queue: Command[] = [], paused = true, started = false, over = false, acc = 0, last = performance.now(), raf = 0
   let aim: Aim | null = null, mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }, drag: { x: number; y: number } | null = null
   let padKey = '', padOk = false
+  let booked: number[] = [], panning = false, coach = opt.onTaught ? 0 : COACH.length, coachShown = -1, groupKey = ''
+  /** 번호로 묶은 부대. 값은 유닛 id */
+  const groups = new Map<number, number[]>()
+  let lastGroup = { t: 0, n: 0 }
   let toastTimer = 0, endTimer = 0, hudAt = 0, warnedAt = -99, waveSeen = 0, lastClick = { t: 0, slot: -1 }
 
   const mine = (): Unit[] => w.units.filter(u => u.owner === ME && commanded(u))
@@ -125,8 +131,46 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     if (aloft(w.players[ME])) return deny('기지가 이동하는 동안에는 유닛을 만들 수 없어요.')
     if (!usable(b)) return deny('이번 규칙에서는 공중 유닛만 만들 수 있어요.')
     if (used() >= cap) return deny(`유닛은 ${cap}기까지 만들 수 있어요.`)
-    if (w.players[ME].watt < costs[slot]) return deny('와트가 모자라요.')
+    // 아직 처리되지 않은 생산이 있으면 와트가 줄기 전이라, 차례를 기다리게 한다
+    if (booked.length || w.players[ME].watt < costs[slot] || queue.some(c => c.t === 'produce')) {
+      const next = book(booked, slot)
+      if (!next) return deny(`예약은 ${BOOK_LIMIT}기까지 할 수 있어요.`)
+      booked = next; sound.play('select'); toast('예약했어요. 와트가 차면 만들어요.')
+      return
+    }
     queue.push({ t: 'produce', slot }); sound.play('produce')
+  }
+  /** 차례가 된 예약 하나를 만든다 */
+  const serve = () => {
+    const p = w.players[ME]
+    if (p.out) booked = []
+    if (aloft(p) || queue.some(c => c.t === 'produce') || !bookReady(booked, p.watt, costs, used() < cap)) return
+    queue.push({ t: 'produce', slot: booked[0] }); booked = booked.slice(1); sound.play('produce')
+  }
+  const squad = (n: number): Unit[] => mine().filter(u => groups.get(n)?.includes(u.id))
+  const bind = (n: number) => {
+    const us = chosen()
+    if (!us.length) return toast('유닛을 먼저 선택하세요.')
+    groups.set(n, us.map(u => u.id)); sound.play('select'); toast(`${n}번 부대로 묶었어요. Shift+${n}으로 다시 골라요.`)
+  }
+  /** 부대를 고른다. 빠르게 두 번이면 그 부대를 본다 */
+  const recallGroup = (n: number) => {
+    const us = squad(n), now = performance.now()
+    if (!us.length) return toast(`${n}번 부대가 없어요. 유닛을 고르고 Ctrl+${n}을 누르세요.`)
+    selected.clear(); for (const u of us) selected.add(u.id)
+    if (lastGroup.n === n && now - lastGroup.t < 350) scene.focus.set(us.reduce((a, u) => a + u.pos.x, 0) / us.length, 0, us.reduce((a, u) => a + u.pos.y, 0) / us.length)
+    lastGroup = { t: now, n }
+  }
+  /** 연습 안내를 지금 단계에 맞춘다 */
+  const teach = (skip = false) => {
+    if (!opt.onTaught || coachShown === COACH.length) return
+    coach = skip ? COACH.length : coachStep(coach, { mine: mine(), selected: selected.size })
+    if (coach === coachShown) return
+    coachShown = coach
+    const box = $('.coach'); box.hidden = coach === COACH.length
+    if (!box.hidden) { box.innerHTML = `<b>연습 ${coach + 1} / ${COACH.length}</b><p>${COACH[coach].text}</p><button data-act="skip">연습 그만 보기</button>`; return }
+    opt.onTaught()
+    if (!skip) toast('잘했어요! 이제 상대 기지를 부수면 이겨요.')
   }
   /** 쓸 수 없으면 이유를 보여 주고 false */
   const cast = (cmd: Extract<Command, { t: 'skill' }>): boolean => {
@@ -143,14 +187,14 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
 
   const veil = (html: string) => { el.querySelector('.veil')?.remove(); el.insertAdjacentHTML('beforeend', `<div class="veil"><div class="sheet">${html}</div></div>`); $('.veil .go').focus() }
   const HELP = `<div class="keys"><span><kbd>1–6</kbd>유닛 생산</span><span><kbd>왼쪽 드래그</kbd>유닛 선택</span><span><kbd>오른쪽 클릭</kbd>이동 · 적 공격</span><span><kbd>A</kbd>누르고 클릭: 싸우며 전진</span>
-    <span><kbd>H</kbd>멈춰서 쏘기</span><span><kbd>Space</kbd>모든 유닛 선택</span><span><kbd>Q W E R</kbd>스킬</span><span><kbd>B</kbd>누르고 클릭: 기지 이동</span><span><kbd>방향키 · 휠</kbd>화면 이동 · 확대</span>${mates.length ? '<span><kbd>F</kbd>누르고 클릭: 동료에게 여기 공격</span><span><kbd>G</kbd>누르고 클릭: 동료에게 지켜 줘</span>' : ''}</div>`
+    <span><kbd>H</kbd>멈춰서 쏘기</span><span><kbd>Space</kbd>모든 유닛 선택</span><span><kbd>Q W E R</kbd>스킬</span><span><kbd>B</kbd>누르고 클릭: 기지 이동</span><span><kbd>방향키 · 휠</kbd>화면 이동 · 확대</span><span><kbd>Ctrl+1–6</kbd>부대로 묶기</span><span><kbd>Shift+1–6</kbd>묶은 부대 선택</span><span><kbd>미니맵</kbd>오른쪽 클릭: 이동 · 적 기지 공격</span>${mates.length ? '<span><kbd>F</kbd>누르고 클릭: 동료에게 여기 공격</span><span><kbd>G</kbd>누르고 클릭: 동료에게 지켜 줘</span>' : ''}</div>`
   const early = () => !!w.survival || (ffa && w.players[ME].out)
   const pause = () => {
     if (paused || over) return
     paused = true; keys.clear(); drag = null; setAim(null)
     veil(`<h2>일시정지</h2>${HELP}<div class="actions"><button class="go" data-act="resume">계속하기</button><button data-act="quit">${early() ? '여기서 끝내기' : '포기하고 격납고로'}</button></div>`)
   }
-  const resume = () => { paused = false; started = true; acc = 0; last = performance.now(); el.querySelector('.veil')?.remove(); (document.activeElement as HTMLElement | null)?.blur() }
+  const resume = () => { paused = false; started = true; acc = 0; last = performance.now(); el.querySelector('.veil')?.remove(); (document.activeElement as HTMLElement | null)?.blur(); teach() }
   const list = (side: boolean) => crew.filter(i => i !== ME && (w.players[i].side === ME) === side).map(i => `<b style="color:${PAINTS[paints[i]].ui}">${names[i]}</b>`).join(', ')
   const terrain = w.plants.length ? `발전소에 지상 유닛을 ${HOLD_TIME}초 세워 두면 차지해요. 하나마다 ${ffa ? '' : '팀 모두의 '}와트가 ${PLANT_BOOST * 100}% 빨리 차요.` : '구멍은 공중 유닛만 건널 수 있어요.'
   const brief = field && !ffa
@@ -170,17 +214,25 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     return best
   }
   const foeBaseAt = (g: Vec): Who | undefined => foeBases(w, ME).find(i => Math.hypot(g.x - w.map.bases[i].x, g.y - w.map.bases[i].y) < 2.6)
+  /** 겨눈 명령을 그 자리에 내린다 */
+  const aimAt = (g: Vec) => {
+    if (!aim) return
+    if (isSignal(aim)) return signal(aim, g)
+    if (aim === 'fly') return flyTo(g)
+    if (aim === 'attackMove') order({ t: 'attackMove', to: g })
+    else if (!cast({ t: 'skill', skill: aim, at: g })) return // 조준을 유지해 다시 찍게 한다
+    setAim(null)
+  }
+  const strike = (home: Who, us: Unit[]) => {
+    if (!aloft(w.players[home]) && !us.some(u => u.stats.hitsGround)) return toast('선택한 유닛은 지상을 공격할 수 없어요.')
+    order({ t: 'attack', target: baseId(home) })
+  }
   const down = (e: PointerEvent) => {
     if (paused || over) return
     const p = at(e), g = scene.groundAt(p.x, p.y)
     if (e.button === 0) {
-      if (aim && g) {
-        if (isSignal(aim)) return signal(aim, g)
-        if (aim === 'fly') return flyTo(g)
-        if (aim === 'attackMove') order({ t: 'attackMove', to: g })
-        else if (!cast({ t: 'skill', skill: aim, at: g })) return // 조준을 유지해 다시 찍게 한다
-        setAim(null)
-      } else { drag = p; scene.canvas.setPointerCapture(e.pointerId) }
+      if (aim && g) aimAt(g)
+      else { drag = p; scene.canvas.setPointerCapture(e.pointerId) }
     } else if (e.button === 2) {
       if (aim) return setAim(null)
       const us = chosen()
@@ -189,10 +241,8 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
       if (target) {
         if (!us.some(u => (target.stats.air ? u.stats.hitsAir : u.stats.hitsGround))) return toast(target.stats.air ? '선택한 유닛은 공중을 공격할 수 없어요.' : '선택한 유닛은 지상을 공격할 수 없어요.')
         order({ t: 'attack', target: target.id })
-      } else if (home !== undefined) {
-        if (!aloft(w.players[home]) && !us.some(u => u.stats.hitsGround)) return toast('선택한 유닛은 지상을 공격할 수 없어요.')
-        order({ t: 'attack', target: baseId(home) })
-      } else order({ t: 'move', to: g })
+      } else if (home !== undefined) strike(home, us)
+      else order({ t: 'move', to: g })
     }
   }
   // 다른 버튼도 눌린 채 왼쪽을 떼면 pointerup 대신 pointermove가 온다.
@@ -222,22 +272,36 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     // 버티기는 그만둬도 막아 낸 만큼 기록한다.
     if (d.act === 'quit') return early() && started ? onEnd(w) : onQuit()
     if (d.act === 'pause') return pause()
+    if (d.act === 'skip') return teach(true)
     b.blur()
     if (d.plant) { const { at } = w.plants[Number(d.plant)]; scene.focus.set(at.x, 0, at.y); return }
     if (d.who) { const h = w.map.bases[Number(d.who)]; scene.focus.set(h.x, 0, h.y); return }
     if (paused || over) return
     if (d.fly) return startFly()
+    if (d.group) return recallGroup(Number(d.group))
     if (d.signal) return startSignal(d.signal as SignalKind)
     if (d.slot) produce(Number(d.slot)); else if (d.skill) skill(d.skill as SkillId)
   }
   const miniMove = (e: PointerEvent) => {
-    if (!(e.buttons & 1)) return
+    const press = e.type === 'pointerdown'
+    if (press) panning = false
+    if (press ? e.button !== 0 && e.button !== 2 : !panning || !(e.buttons & 1)) return
     const r = mini.getBoundingClientRect()
     const x = ((e.clientX - r.left) / r.width) * w.map.width, y = ((e.clientY - r.top) / r.height) * w.map.height
-    if (aim === 'fly') { if (e.type === 'pointerdown') flyTo({ x, y }) } else if (isSignal(aim)) { if (e.type === 'pointerdown') signal(aim, { x, y }) } else scene.focus.set(x, 0, y)
+    if (press && (aim || e.button === 2)) { // 명령. 명령을 내린 손길로는 화면을 옮기지 않는다
+      if (paused || over) return
+      if (e.button === 0) return aimAt({ x, y })
+      if (aim) return setAim(null)
+      const us = chosen(), home = foeBases(w, ME).find(i => Math.hypot(x - w.map.bases[i].x, y - w.map.bases[i].y) < 3)
+      if (!us.length) return toast('유닛을 먼저 선택하세요.')
+      return home !== undefined ? strike(home, us) : order({ t: 'move', to: { x, y } })
+    }
+    panning = true; scene.focus.set(x, 0, y)
   }
   // 한글 입력 상태에서도 되도록 글자가 아니라 키 위치(code)를 본다.
   const keydown = (e: KeyboardEvent) => {
+    const digit = /^(?:Digit|Numpad)([1-6])$/.exec(e.code)
+    if (e.ctrlKey && digit && !e.metaKey && !e.altKey) { e.preventDefault(); if (!paused && !over && !e.repeat) bind(Number(digit[1])); return }
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.code === 'Escape') {
       if (e.repeat) return
@@ -248,8 +312,9 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
     keys.add(e.code)
     if (e.repeat) return
-    const digit = /^(?:Digit|Numpad)([1-6])$/.exec(e.code), sk = SKILL_KEYS.find(([k]) => e.code === `Key${k}`), sig = mates.length ? SIGNAL_KEYS.find(([k]) => e.code === `Key${k}`) : undefined
-    if (digit) produce(Number(digit[1]) - 1)
+    const sk = SKILL_KEYS.find(([k]) => e.code === `Key${k}`), sig = mates.length ? SIGNAL_KEYS.find(([k]) => e.code === `Key${k}`) : undefined
+    if (digit && e.shiftKey) recallGroup(Number(digit[1]))
+    else if (digit) produce(Number(digit[1]) - 1)
     else if (sk) skill(sk[1])
     else if (sig) startSignal(sig[1])
     else if (e.code === 'KeyB') startFly()
@@ -261,7 +326,11 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
   const blur = () => { keys.clear(); mouse.inside = false }
   const hidden = () => { if (document.hidden) pause() }
   const leave = () => { mouse.inside = false }
-  const menu = (e: Event) => e.preventDefault()
+  const menu = (e: Event) => {
+    e.preventDefault()
+    const slot = (e.target as HTMLElement).closest<HTMLElement>('.make[data-slot]')?.dataset.slot
+    if (slot !== undefined && !paused && booked.includes(Number(slot))) { booked = unbook(booked, Number(slot)); toast('예약을 하나 취소했어요.') }
+  }
   scene.canvas.addEventListener('pointerdown', down); scene.canvas.addEventListener('pointerup', up); scene.canvas.addEventListener('pointercancel', cancel); scene.canvas.addEventListener('wheel', wheel, { passive: false })
   mini.addEventListener('pointerdown', miniMove); mini.addEventListener('pointermove', miniMove)
   el.addEventListener('pointermove', move); el.addEventListener('click', click); el.addEventListener('contextmenu', menu)
@@ -341,7 +410,11 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
       const c = costs[Number(b.dataset.slot)]
       b.classList.toggle('ready', !p.out && !aloft(p) && p.watt >= c && count < cap && usable(decks[0][Number(b.dataset.slot)]))
       b.querySelector<HTMLElement>('.fill')!.style.width = pct(p.watt / c)
+      const n = booked.filter(s => s === Number(b.dataset.slot)).length, mark = b.querySelector<HTMLElement>('.booked')!
+      mark.hidden = !n; mark.textContent = `예약 ${n}`
     }
+    const teams = [...groups.keys()].sort().map(n => [n, squad(n).length]).filter(([, k]) => k), key = teams.join()
+    if (key !== groupKey) { groupKey = key; $('.groups').innerHTML = teams.map(([n, k]) => `<button data-group="${n}" title="Shift+${n}. 두 번 누르면 그 부대를 봐요."><kbd>${n}</kbd>부대 ${k}기</button>`).join('') }
     for (const b of el.querySelectorAll<HTMLElement>('.skill')) { const s = SKILLS[b.dataset.skill as SkillId]; b.classList.toggle('no', !w.rules.skills || p.watt < s.watt || p.sp + s.sp > SP_LIMIT) }
     $('.sp span').textContent = w.rules.skills ? `남은 SP ${SP_LIMIT - p.sp}` : '스킬 없음'
     $('.sel').textContent = selected.size ? `${selected.size}기 선택 · 유닛 ${count}/${cap}` : `유닛 ${count}/${cap}`
@@ -409,6 +482,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     raf = requestAnimationFrame(frame)
     const dt = Math.min(0.1, (now - last) / 1000)
     if (!paused && !over) {
+      serve()
       const r = advance(acc, ((now - last) / 1000) * opt.speed)
       acc = r.acc
       for (let i = 0; i < r.ticks && w.winner === null; i++) {
@@ -424,6 +498,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
       scroll(dt)
       const alive = new Set(mine().map(u => u.id))
       for (const id of selected) if (!alive.has(id)) selected.delete(id)
+      teach()
       const me = w.players[ME]
       if (!me.out && w.time - Math.max(...me.struckAt) < 0.2 && w.time - warnedAt > 10) { warnedAt = w.time; toast('기지가 공격받고 있어요!'); sound.play('alarm') }
       if (w.survival && w.survival.wave > waveSeen) { waveSeen = w.survival.wave; toast(`${waveSeen}번째 공격! ${w.survival.from}에서 ${w.survival.name}${waveSeen % 5 === 0 ? ', 큰 유닛도 함께' : ''} 와요.`); sound.play('alarm') }

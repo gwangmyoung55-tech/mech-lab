@@ -21,6 +21,8 @@ export type Save = {
   big: Partial<Record<FieldKey, LevelId[]>>
   /** 마지막에 고른 전투 */
   last: Match
+  /** 첫 전투의 연습을 마쳤거나 그만 보기로 했는지 */
+  taught: boolean
 }
 /** 상대가 셋이던 때의 저장에 적힌 이름 */
 const OLD_FOES = ['air', 'sniper', 'swarm']
@@ -28,7 +30,7 @@ const KEY = 'mech-lab'
 
 export const defaultSave = (): Save => ({
   v: 1, owned: [...STARTING_PARTS], baseOwned: [...BASE_STARTING], base: { ...DEFAULT_BASE }, coins: 0, won: [], best: { easy: 0, normal: 0, hard: 0, nightmare: 0 }, rules: [], big: {},
-  last: { mode: 'siege', level: 'normal', rule: 'rich' },
+  last: { mode: 'siege', level: 'easy', rule: 'rich' }, taught: false,
   deck: [
     { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'saver' },
     { leg: 'biped', body: 'porter', weapon: 'twin' },
@@ -80,7 +82,9 @@ export function loadSave(s: Storage): Save {
     const big: Save['big'] = {}
     for (const k of FIELDS.map(keyOf)) { const won = pick(LEVEL_IDS, field(field(x, 'big'), k)); if (won.length) big[k] = won }
     const coins = field(x, 'coins'), baseOwned = [...BASE_STARTING, ...pick(BASE_SHOP, field(x, 'baseOwned'))]
-    return { v: 1, owned, baseOwned, base: cleanBase(field(x, 'base'), baseOwned), coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), won, best, rules: pick(RULE_IDS, field(x, 'rules')), big, last: cleanLast(field(x, 'last')) }
+    // 연습이 없던 때의 저장은 조금이라도 해 본 흔적이 있으면 마친 것으로 본다
+    const mark = field(x, 'taught'), taught = typeof mark === 'boolean' ? mark : won.length > 0 || Number(coins) > 0 || owned.length > STARTING_PARTS.length || baseOwned.length > BASE_STARTING.length || Object.values(best).some(n => n > 0)
+    return { v: 1, taught, owned, baseOwned, base: cleanBase(field(x, 'base'), baseOwned), coins: Number.isSafeInteger(coins) && (coins as number) > 0 ? coins as number : 0, deck: Array.from({ length: DECK_SIZE }, (_, i) => cleanBuild(deck[i], owned)), won, best, rules: pick(RULE_IDS, field(x, 'rules')), big, last: cleanLast(field(x, 'last')) }
   } catch {
     return defaultSave()
   }

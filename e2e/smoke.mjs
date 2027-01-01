@@ -196,7 +196,8 @@ const flows = {
     const { page, errors } = await open()
     await page.click('.start .go'); await page.click('[data-act=resume]')
     await page.keyboard.press('Digit1'); await until(page, 'w => w.units.some(u => u.side === 0)')
-    await page.keyboard.press('Digit3'); await page.waitForFunction(() => /모자라요/.test(document.querySelector('.toast').textContent))
+    await page.keyboard.press('Digit3'); await page.waitForFunction(() => /예약했어요/.test(document.querySelector('.toast').textContent))
+    await page.click('.make[data-slot="2"]', { button: 'right' }) // 예약이 소환에 쓸 와트를 먼저 가져가지 않게 취소한다
     const p = await sim(page, '(w, s) => s.screenOf(w.units.find(u => u.side === 0))')
     await page.mouse.move(p.x - 40, p.y - 40); await page.mouse.down(); await page.mouse.move(p.x + 40, p.y + 40, { steps: 3 }); await page.mouse.up()
     await until(page, '(w, s, sel) => sel.size === 1')
@@ -220,9 +221,9 @@ const flows = {
     const { page, errors } = await open('?speed=6&foeHp=60')
     await page.click('[data-act=match]'); await page.click('[data-mode=team]'); assert.equal(await page.locator('.seat').count(), 4)
     const mate = '동료'; assert.equal(await page.locator('.seat').nth(1).textContent(), mate)
-    await page.screenshot({ path: 'shots/team-lab.png' }); await page.click('[data-act=done]'); assert.match(await page.textContent('.foecard'), /팀전 · 보통.*2 대 2/)
+    await page.screenshot({ path: 'shots/team-lab.png' }); await page.click('[data-act=done]'); assert.match(await page.textContent('.foecard'), /팀전 · 쉬움.*2 대 2/)
     await page.screenshot({ path: 'shots/team-home.png' })
-    await page.click('.start .go'); assert.match(await page.textContent('.veil'), /팀전 · 보통/); assert.equal(await page.locator('.cmd').count(), 4)
+    await page.click('.start .go'); assert.match(await page.textContent('.veil'), /팀전 · 쉬움/); assert.equal(await page.locator('.cmd').count(), 4)
     await page.click('[data-act=resume]'); await page.keyboard.press('Digit1'); await page.keyboard.press('Digit1')
     await page.click('.cmd[data-who="1"]'); await until(page, '(w, s) => s.focus.x > 55 && s.focus.z > 55') // 막대를 누르면 그 기지를 본다
     await page.keyboard.press('KeyF'); const m = await page.locator('.map canvas').boundingBox()
@@ -237,9 +238,9 @@ const flows = {
       if (i === 2) await until(page, 'w => w.players[2].out')
     }
     await page.waitForSelector('.result', { timeout: 30000 }); await page.screenshot({ path: 'shots/team-result.png' })
-    const text = await page.textContent('.result'); assert.match(text, /우리 팀이 이겼어요/); assert.match(text, /크레딧 \+250/); assert.equal(await page.locator('.crewlist .row').count(), 4)
+    const text = await page.textContent('.result'); assert.match(text, /우리 팀이 이겼어요/); assert.match(text, /크레딧 \+190/); assert.equal(await page.locator('.crewlist .row').count(), 4)
     await page.click('.result .go'); await page.reload(); await page.waitForSelector('.home'); await page.click('[data-act=match]')
-    assert.match(await page.textContent('.mapcard .stars'), /☆★☆☆/)
+    assert.match(await page.textContent('.mapcard .stars'), /★☆☆☆/)
     assert.deepEqual(errors, [])
   },
   async '각개전투: 탈락 → 지켜보기 → 순위'(open) {
@@ -319,6 +320,42 @@ const flows = {
     await page.keyboard.press('KeyB'); assert.match(await page.textContent('.toast'), /뒤에 다시 굴러갈 수/); await until(page, 'w => w.mines.length > 0')
     await start('leaper'); assert.match(await page.textContent('.toast'), /9칸까지/)
     await page.mouse.click(...await at(12, 18)); await until(page, 'w => w.players[0].flight?.phase === "fly"'); await until(page, 'w => !w.players[0].flight && w.map.bases[0].x === 12')
+    assert.deepEqual(errors, [])
+  },
+  async '첫 전투 연습과 새 조작'(open) {
+    const { page, errors } = await open()
+    assert.match(await page.textContent('.foecard'), /기지전 · 쉬움/)
+    await page.click('.start .go'); await page.screenshot({ path: 'shots/first-brief.png' }); await page.click('[data-act=resume]')
+    const step = n => page.waitForFunction(n => document.querySelector('.coach b')?.textContent === `연습 ${n} / 5`, n, { timeout: 20000 })
+    const m = await page.locator('.map canvas').boundingBox(), onMap = (x, button = 'left') => page.mouse.click(m.x + m.width * x, m.y + m.height / 2, { button })
+    await step(1); await page.keyboard.press('Digit1'); await step(2)
+    await page.keyboard.press('Space'); await step(3)
+    // 미니맵에 A로 명령하면 화면은 그대로 있다
+    const at = await sim(page, '(w, s) => s.focus.x')
+    await page.keyboard.press('KeyA'); await onMap(0.3); await step(4); assert.equal(await sim(page, '(w, s) => s.focus.x'), at)
+    // 예약: 와트가 모자라면 쌓이고, 오른쪽 클릭으로 하나 지우고, 와트가 차면 차례로 나온다
+    await sim(page, 'w => { w.players[0].watt = 0 }')
+    for (const d of [2, 1, 1, 1, 1, 1]) await page.keyboard.press(`Digit${d}`)
+    assert.match(await page.textContent('.toast'), /예약은 5기까지/)
+    await page.waitForFunction(() => document.querySelector('.make[data-slot="0"] .booked').textContent === '예약 4')
+    await page.screenshot({ path: 'shots/booked.png' })
+    await page.click('.make[data-slot="0"]', { button: 'right' }); await page.waitForFunction(() => document.querySelector('.make[data-slot="0"] .booked').textContent === '예약 3')
+    await sim(page, 'w => { w.players[0].watt = 1000 }'); await step(5)
+    assert.equal(await sim(page, 'w => w.units.filter(u => u.owner === 0).length'), 5)
+    assert.equal(await page.locator('.booked:visible').count(), 0)
+    // 부대 번호
+    await page.keyboard.press('Space'); await page.keyboard.press('Control+Digit2'); await page.waitForSelector('[data-group="2"]')
+    await page.mouse.click(700, 250); assert.equal(await sim(page, '(w, s, sel) => sel.size'), 0)
+    await page.keyboard.press('Shift+Digit2'); assert.equal(await sim(page, '(w, s, sel) => sel.size'), 5)
+    await page.mouse.click(700, 250); await page.click('[data-group="2"]'); assert.equal(await sim(page, '(w, s, sel) => sel.size'), 5)
+    await page.screenshot({ path: 'shots/squad.png' })
+    // 미니맵 오른쪽 클릭: 땅이면 이동, 적 기지면 공격
+    await onMap(0.5, 'right'); await until(page, 'w => w.units.filter(u => u.owner === 0).every(u => u.order.t === "move")')
+    await onMap(44 / 48, 'right'); await until(page, 'w => w.units.filter(u => u.owner === 0).every(u => u.order.t === "attack" && u.order.target === -2)')
+    await page.waitForFunction(() => document.querySelector('.coach').hidden)
+    // 마친 연습은 다시 나오지 않는다
+    await page.keyboard.press('Escape'); await page.click('[data-act=quit]'); await page.reload(); await page.click('.start .go'); await page.click('[data-act=resume]')
+    await until(page, 'w => w.time > 0.3'); assert.equal(await page.isVisible('.coach'), false)
     assert.deepEqual(errors, [])
   },
   async '잘못된 조작에 안내'(open) {

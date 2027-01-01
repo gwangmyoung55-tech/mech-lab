@@ -36,6 +36,6 @@ const battle = (m: Match): void => show(() => mountBattle(app, save.deck, save.b
   keep(r.save)
   sound.play(w.winner === 0 || r.record ? 'win' : 'lose')
   show(() => mountResult(app, w, m, save.best[m.level], r.earned, save.coins, r.record, saved, home, () => shop(start(), home), () => battle(m)))
-}, home, options()))
+}, home, { ...options(), ...(!save.taught && m.mode === 'siege' && { onTaught: () => { keep({ ...save, taught: true }) } }) }))
 /** src/models에 넣은 부품 모델을 먼저 읽는다. 없으면 바로 시작한다. */
 void loadPartModels(import.meta.glob<string>('./models/*.glb', { query: '?url', import: 'default', eager: true })).finally(home)

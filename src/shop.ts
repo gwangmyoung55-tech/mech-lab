@@ -15,7 +15,7 @@ export const PAY = {
   /** 각개전투에서 1등 몫에 곱하는 비율. 인원마다 2등부터 차례로 */
   place: { 4: [0.5], 6: [0.5, 0.25] } as Record<number, number[]>,
   /** 이만큼(초) 싸워야 져도 받는다 */
-  loseAfter: 120,
+  loseAfter: 60,
 }
 
 export const kindOf = (id: string): PartKind => (LEGS[id] ? 'leg' : BODIES[id] ? 'body' : WEAPONS[id] ? 'weapon' : 'support')

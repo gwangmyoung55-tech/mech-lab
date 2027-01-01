@@ -19,7 +19,7 @@ test('팀전을 이기면 기지전의 1.5배를 받고, 처음 이긴 난이도
 })
 test('팀전에서 지면 기지전에서 졌을 때와 같다', () => {
   expect(applyResult(defaultSave(), team, end(1)).earned).toEqual({ pay: 20, first: 0 })
-  expect(applyResult(defaultSave(), team, end(1, 0, 60)).earned).toEqual({ pay: 0, first: 0 })
+  expect(applyResult(defaultSave(), team, end(1, 0, 59)).earned).toEqual({ pay: 0, first: 0 })
 })
 test('각개전투 2등은 1등 몫의 절반을 받고, 첫 승리 몫은 없다', () => {
   const r = applyResult(defaultSave(), ffa, end(2, 2))

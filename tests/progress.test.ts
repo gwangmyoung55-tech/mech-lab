@@ -51,9 +51,9 @@ test('이기면 난이도만큼, 상대와 난이도마다 처음이면 더 받�
   expect(b).toMatchObject({ earned: { pay: 100, first: 0 }, record: false, save: { coins: 300 } })
   expect(applyResult(b.save, { ...SIEGE, level: 'nightmare' }, WIN).earned).toEqual({ pay: 200, first: 100 })
 })
-test('지거나 비겨도 2분 넘게 싸웠으면 조금 받는다', () => {
+test('지거나 비겨도 1분 넘게 싸웠으면 조금 받는다', () => {
   for (const winner of [1, 'draw'] as const) {
-    expect(applyResult(defaultSave(), SIEGE, { winner, time: 121 }).save.coins).toBe(20); expect(applyResult(defaultSave(), SIEGE, { winner, time: 60 }).save.coins).toBe(0)
+    expect(applyResult(defaultSave(), SIEGE, { winner, time: 61 }).save.coins).toBe(20); expect(applyResult(defaultSave(), SIEGE, { winner, time: 59 }).save.coins).toBe(0)
   }
 })
 test('크레딧이 없던 저장은 부품을 그대로 두고 0에서 시작하며, 이상한 값은 버린다', () => {
