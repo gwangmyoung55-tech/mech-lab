@@ -388,6 +388,8 @@ const flows = {
       const big = await wide(); await page.click('[data-size=small]'); assert.ok(await wide() < big, `${w}x${h}: 작게가 더 작아야 한다`)
       const sheet = await page.evaluate(() => { const r = document.querySelector('.veil .sheet').getBoundingClientRect(); return [r.left >= 0, r.top >= 0, r.right <= innerWidth, r.bottom <= innerHeight] }); assert.deepEqual(sheet, [true, true, true, true])
     }
+    // 메뉴가 연습 안내보다 위에 있다
+    assert.equal(await page.evaluate(() => { const r = document.querySelector('.coach').getBoundingClientRect(); return !!document.elementFromPoint(r.left + 20, r.top + 20).closest('.veil') }), true)
     await page.setViewportSize({ width: 1280, height: 720 }); await page.click('[data-size=large]'); await page.screenshot({ path: 'shots/pause-menu.png' })
     // 커진 화면에서도 미니맵을 누른 자리로 간다
     await page.click('[data-act=resume]'); const m = await page.locator('.map canvas').boundingBox(); await page.mouse.click(m.x + m.width * 0.75, m.y + m.height / 2)
