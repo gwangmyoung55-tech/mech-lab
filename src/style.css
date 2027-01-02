@@ -259,12 +259,12 @@ span.seat { border: 1px solid var(--line); border-radius: 5px; background: var(-
 .make .role { left: 5px; bottom: 4px; font-size: 12.5px; line-height: 1.3; text-shadow: 0 0 4px #000, 0 1px 3px #000; }
 /* 와트가 모자란 만큼 위에서 가린다 */
 .make .fill { inset: 0 0 auto 0; background: rgba(6, 12, 26, .74); box-shadow: 0 2px rgba(255, 178, 62, .6); }
-.make.full .fill { display: none; }
+.make.paid .fill { display: none; }
 .make > .booked { top: 4px; right: 4px; padding: 0 6px; border-radius: 4px; background: var(--brass); color: #1b1204; font-style: normal; font-weight: 800; font-size: 13px; }
 .make.ready { border-color: var(--brass); box-shadow: 0 0 9px rgba(255, 178, 62, .35); }
 .make:hover:not(:disabled, .ready) { border-color: var(--ink); }
 .make.ready b { color: #ffd489; }
-.make.full:not(.ready) img, .make:disabled { opacity: .45; }
+.make.paid:not(.ready) img, .make:disabled { opacity: .45; }
 .tip { position: absolute; z-index: 3; bottom: calc(100% + 10px); width: 250px; padding: 10px 12px; font-size: 14px; line-height: 1.5; background: #0e1f3c; border: 1.5px solid var(--brass); border-radius: 8px; pointer-events: none; }
 .tip b { font-size: 16px; }
 .tip em { float: right; font-style: normal; color: var(--brass); }

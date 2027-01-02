@@ -434,7 +434,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     for (const b of el.querySelectorAll<HTMLElement>('.make[data-slot]')) {
       const c = costs[Number(b.dataset.slot)]
       b.classList.toggle('ready', !p.out && !aloft(p) && p.watt >= c && count < cap && usable(decks[0][Number(b.dataset.slot)]))
-      b.classList.toggle('full', p.watt >= c); b.querySelector<HTMLElement>('.fill')!.style.height = pct(1 - p.watt / c)
+      b.classList.toggle('paid', p.watt >= c); b.querySelector<HTMLElement>('.fill')!.style.height = pct(1 - p.watt / c)
       const n = booked.filter(s => s === Number(b.dataset.slot)).length, mark = b.querySelector<HTMLElement>('.booked')!
       mark.hidden = !n; mark.textContent = String(n); mark.title = `예약 ${n}기`
     }
