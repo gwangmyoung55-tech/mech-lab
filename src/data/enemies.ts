@@ -22,6 +22,8 @@ export type Enemy = Style & {
   hard: { deck: (Build | null)[]; cycle: number[] }
   /** 여럿이 싸우는 큰 맵에서만 다르게 하는 것 */
   big?: Partial<Style>
+  /** 큰 맵의 넓은 덱에서만 바꾸는 칸 */
+  bigHard?: Record<number, Build>
   /** 공중전에서 쓰는 덱 */
   sky: { deck: Build[]; cycle: number[] }
 }
@@ -64,7 +66,7 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       null, null, null,
     ],
     cycle: [0, 1, 2], wave: 4, habit: { split: 0.1, raid: 0.2, nerve: 0.35 },
-    big: { cycle: [0, 0, 1, 2] },
+    big: { cycle: [0, 0, 1, 2] }, bigHard: { 4: { leg: 'hopper', body: 'sentry', weapon: 'rapid', support: 'saver' } },
     hard: {
       deck: [
         { leg: 'hopper', body: 'herald', weapon: 'twin', support: 'scope' },
@@ -87,6 +89,10 @@ export const ENEMIES: Record<EnemyId, Enemy> = {
       null, null, null, null,
     ],
     cycle: [1, 0, 1], wave: 5, habit: { split: 0.6, raid: 0.2, nerve: 0.45 },
+    // 큰 맵은 길이 멀고 적이 여럿이라, 붙어야 하는 드릴을 줄이고 더 모아서 간다.
+    big: { cycle: [0, 0, 1], wave: 8 },
+    // 방패가 없으면 다가가다 다 잡힌다. 둘만 싸울 때는 그대로 둔다(어려움이 너무 어려워진다).
+    bigHard: { 3: { leg: 'track', body: 'shield', weapon: 'rapid', support: 'saver' } },
     hard: {
       deck: [
         { leg: 'hopper', body: 'sentry', weapon: 'rapid', support: 'saver' },

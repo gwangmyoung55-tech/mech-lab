@@ -23,7 +23,7 @@ const opener = opened => async (query = '', init) => {
   return { page, errors }
 }
 const sim = (page, f) => page.evaluate(`(() => { const { w, scene, selected } = window.__battle; return (${f})(w, scene, selected) })()`)
-const until = (page, f) => page.waitForFunction(`(() => { const b = window.__battle; return b && (${f})(b.w, b.scene, b.selected) })()`, null, { timeout: 50000 })
+const until = (page, f) => page.waitForFunction(`(() => { const b = window.__battle; return b && (${f})(b.w, b.scene, b.selected) })()`, null, { timeout: 90000 }) // 여섯이 싸우는 맵은 느린 컴퓨터에서 1분쯤 걸린다
 
 /** 부품을 골라 단다 */
 const equip = async (page, ...ids) => { for (const id of ids) { await page.click(`[data-part=${id}]`); await page.click('[data-act=wear]') } }

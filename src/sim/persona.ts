@@ -7,7 +7,8 @@ const IDS = Object.keys(ENEMIES) as EnemyId[]
 
 /** 큰 맵에서 쓰는 한 갈래의 덱과 버릇. smart는 넓은 덱을 쓰는 난이도인지 */
 export function bigArmy(f: Field, id: EnemyId, smart: boolean): Army {
-  const enemy = ENEMIES[id], army = smart ? enemy.hard : enemy, { ground, ...tune } = f.tune?.[id] ?? {}
+  const enemy = ENEMIES[id], swap = enemy.bigHard, { ground, ...tune } = f.tune?.[id] ?? {}
+  const army = !smart ? enemy : swap ? { ...enemy.hard, deck: enemy.hard.deck.map((b, i) => swap[i] ?? b) } : enemy.hard
   const style = { ...enemy, ...enemy.big, ...tune }, cycle = smart ? army.cycle : style.cycle
   if (!ground) return { ...style, cycle, deck: army.deck }
   return { ...style, cycle: [...cycle, ...Array<number>(Math.max(1, Math.round(cycle.length / 3))).fill(GROUND_SLOT)], deck: army.deck.map((b, i) => (i === GROUND_SLOT ? ground : b)) }

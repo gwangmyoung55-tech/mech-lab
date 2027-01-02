@@ -74,9 +74,9 @@ export type Field = { mode: 'team' | 'ffa'; map: MapId; sides: number[]; unitCap
 /** 말벌은 모두 공중 유닛이라 발전소를 차지하지 못한다. 발전소가 있는 팀전에서는 지상 유닛을 하나 섞는다. 느린 다리는 부대가 갈라져 더 약해진다. */
 const GUARD: Build = { leg: 'hopper', body: 'sentry', weapon: 'rapid', support: 'saver' }
 export const FIELDS: Field[] = [
-  { mode: 'team', map: 'pit', sides: [0, 0, 1, 1], unitCap: 15, baseHp: 3 },
+  { mode: 'team', map: 'pit', sides: [0, 0, 1, 1], unitCap: 15, baseHp: 3, tune: { sniper: { cycle: [0, 0, 0, 1, 2] }, air: { cycle: [0, 0, 0, 1] } } },
   { mode: 'team', map: 'front', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { wave: 7 }, air: { ground: GUARD } } },
-  { mode: 'team', map: 'factory', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { cycle: [0, 0, 0, 1, 2] }, air: { wave: 7, ground: GUARD }, swarm: { wave: 8 } } },
+  { mode: 'team', map: 'factory', sides: [0, 0, 0, 1, 1, 1], unitCap: 12, baseHp: 3, tune: { sniper: { cycle: [0, 0, 0, 1, 2] }, air: { wave: 7, ground: GUARD } } },
   { mode: 'ffa', map: 'pit', sides: [0, 1, 2, 3], unitCap: 15, baseHp: 2 },
   { mode: 'ffa', map: 'factory', sides: [0, 1, 2, 3, 4, 5], unitCap: 12, baseHp: 2 },
 ]
