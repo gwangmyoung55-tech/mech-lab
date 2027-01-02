@@ -35,7 +35,7 @@ const flows = {
     await label('전체화면 끄기'); assert.equal(await full(), true)
     await page.screenshot({ path: 'shots/full-lab.png' })
     // 전투로 넘어가도 그대로이고, 전투가 멈추지 않는다
-    await page.click('.start .go'); await page.waitForSelector('.battle')
+    await page.click('.start .go'); await page.click('[data-act=resume]'); await page.click('.pausebtn')
     await label('전체화면 끄기'); assert.equal(await full(), true)
     await page.screenshot({ path: 'shots/full-battle.png' })
     await page.click('.full'); await label('전체화면'); assert.equal(await full(), false)
@@ -337,9 +337,9 @@ const flows = {
     await sim(page, 'w => { w.players[0].watt = 0 }')
     for (const d of [2, 1, 1, 1, 1, 1]) await page.keyboard.press(`Digit${d}`)
     assert.match(await page.textContent('.toast'), /예약은 5기까지/)
-    await page.waitForFunction(() => document.querySelector('.make[data-slot="0"] .booked').textContent === '예약 4')
+    await page.waitForFunction(() => document.querySelector('.make[data-slot="0"] .booked').textContent === '4')
     await page.screenshot({ path: 'shots/booked.png' })
-    await page.click('.make[data-slot="0"]', { button: 'right' }); await page.waitForFunction(() => document.querySelector('.make[data-slot="0"] .booked').textContent === '예약 3')
+    await page.click('.make[data-slot="0"]', { button: 'right' }); await page.waitForFunction(() => document.querySelector('.make[data-slot="0"] .booked').textContent === '3')
     await sim(page, 'w => { w.players[0].watt = 1000 }'); await step(5)
     assert.equal(await sim(page, 'w => w.units.filter(u => u.owner === 0).length'), 5)
     assert.equal(await page.locator('.booked:visible').count(), 0)
@@ -356,6 +356,46 @@ const flows = {
     // 마친 연습은 다시 나오지 않는다
     await page.keyboard.press('Escape'); await page.click('[data-act=quit]'); await page.reload(); await page.click('.start .go'); await page.click('[data-act=resume]')
     await until(page, 'w => w.time > 0.3'); assert.equal(await page.isVisible('.coach'), false)
+    assert.deepEqual(errors, [])
+  },
+  async '전투 화면 크기와 메뉴'(open) {
+    const { page, errors } = await open()
+    await page.click('.start .go'); await page.click('[data-act=resume]')
+    // 소리와 전체화면은 일시정지 메뉴에만 있다
+    assert.equal(await page.locator('.battle .volume').count(), 0)
+    // 생산 카드는 그림으로 보이고, 올리면 설명이 나온다
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.make[data-slot] img')].filter(i => i.complete && i.naturalWidth > 0).length), await page.locator('.make[data-slot]').count())
+    await sim(page, 'w => { w.players[0].watt = 1000 }'); await page.waitForSelector('.make.ready')
+    assert.equal(await page.isVisible('.tip'), false); await page.hover('.make[data-slot="2"]')
+    assert.match(await page.textContent('.tip:visible'), /체력 \d+ · 공격 \d+ · 사거리/); await page.screenshot({ path: 'shots/card-tip.png' })
+    await page.mouse.move(640, 250); assert.equal(await page.isVisible('.tip'), false)
+    // 와트가 모자란 만큼 위쪽이 가려진다
+    await page.evaluate(() => { const { w } = window.__battle; setInterval(() => { w.players[0].watt = 0 }, 5) })
+    await page.waitForFunction(() => parseFloat(document.querySelector('.make .fill').style.height) > 90)
+    await page.click('.pausebtn'); assert.equal(await page.locator('.veil .volume input').count(), 1); assert.equal(await page.locator('.veil .full').count(), 1)
+    // 어느 크기, 어느 화면에서도 칸이 화면을 넘거나 서로 겹치지 않는다
+    const wide = () => page.evaluate(() => document.querySelector('.build').getBoundingClientRect().height)
+    const bad = () => page.evaluate(() => {
+      const box = [...document.querySelectorAll('.top, .pausebtn, .hud > *, .signal, .make, .skill')].map(e => [e, e.getBoundingClientRect()]), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+      const out = box.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([e]) => `넘침 ${e.className}`)
+      const cut = [...document.querySelectorAll('.skill > *, .signal, .make > span')].filter(e => e.scrollWidth > e.clientWidth + 1 || (e.matches('.signal') && e.getBoundingClientRect().right > document.querySelector('.map').getBoundingClientRect().right + 1)).map(e => `잘림 ${e.textContent}`)
+      for (const [i, [a, r]] of box.entries()) for (const [b, q] of box.slice(i + 1)) if (!a.contains(b) && !b.contains(a) && hit(r, q)) out.push(`겹침 ${a.className} / ${b.className}`)
+      return [...out, ...cut]
+    })
+    for (const [w, h] of [[1280, 720], [1070, 700], [844, 390], [667, 375], [1920, 1080]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(300)
+      for (const s of ['small', 'large']) { await page.click(`[data-size=${s}]`); await page.waitForTimeout(60); assert.deepEqual(await bad(), [], `${w}x${h} ${s}`) }
+      const big = await wide(); await page.click('[data-size=small]'); assert.ok(await wide() < big, `${w}x${h}: 작게가 더 작아야 한다`)
+      const sheet = await page.evaluate(() => { const r = document.querySelector('.veil .sheet').getBoundingClientRect(); return [r.left >= 0, r.top >= 0, r.right <= innerWidth, r.bottom <= innerHeight] }); assert.deepEqual(sheet, [true, true, true, true])
+    }
+    await page.setViewportSize({ width: 1280, height: 720 }); await page.click('[data-size=large]'); await page.screenshot({ path: 'shots/pause-menu.png' })
+    // 커진 화면에서도 미니맵을 누른 자리로 간다
+    await page.click('[data-act=resume]'); const m = await page.locator('.map canvas').boundingBox(); await page.mouse.click(m.x + m.width * 0.75, m.y + m.height / 2)
+    const f = await sim(page, '(w, s) => s.focus.x / w.map.width'); assert.ok(Math.abs(f - 0.75) < 0.03, `미니맵 ${f}`)
+    // 고른 크기는 다음에도 남는다. 신호 단추가 더 있는 팀전도 작은 화면에 들어간다
+    await page.reload(); await page.click('[data-act=match]'); await page.click('[data-mode=team]'); await page.click('[data-act=done]'); await page.setViewportSize({ width: 844, height: 390 }); await page.click('.start .go'); await page.click('[data-act=resume]'); await page.click('.pausebtn')
+    assert.equal(await page.getAttribute('[data-size=large]', 'aria-pressed'), 'true')
+    await page.waitForTimeout(300); assert.deepEqual(await bad(), []); assert.ok(await page.evaluate(() => { const s = document.querySelector('.veil .sheet'); return s.scrollHeight <= s.clientHeight + 1 }), '일시정지 메뉴가 한 화면에 들어가야 한다'); await page.screenshot({ path: 'shots/phone-team.png' })
     assert.deepEqual(errors, [])
   },
   async '잘못된 조작에 안내'(open) {

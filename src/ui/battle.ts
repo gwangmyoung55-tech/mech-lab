@@ -3,6 +3,7 @@ import { fieldOf, LEVELS, MODES, RULES, type Match } from '../data/modes.ts'
 import { TRAITS, WEAPONS } from '../data/parts.ts'
 import { BattleScene } from '../render/battleScene.ts'
 import { PAINTS, paintsOf } from '../render/paint.ts'
+import { unitPhotos } from '../render/preview.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 import { BOUNTY, MELT_AT } from '../sim/bases.ts'
 import { createMatch } from '../sim/match.ts'
@@ -20,9 +21,10 @@ import { playEvents } from './battleSound.ts'
 import { hollow } from '../render/scenery.ts'
 import { book, BOOK_LIMIT, bookReady, unbook } from './booking.ts'
 import { COACH, coachStep } from './coach.ts'
-import { buildName, callNames, roleOf } from './labels.ts'
+import { buildName, callNames, cardTip, roleOf } from './labels.ts'
 import { advance } from './loop.ts'
 import { mountFullscreen } from './fullscreen.ts'
+import { hudScale, loadSize, saveSize, SIZES, type Size } from './size.ts'
 import { mountVolume } from './volume.ts'
 
 const SKILL_KEYS: [string, SkillId][] = [['Q', 'charge'], ['W', 'refund'], ['E', 'recall'], ['R', 'root']]
@@ -53,9 +55,9 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
   root.innerHTML = `<div class="battle"><canvas class="overlay"></canvas>
     ${field ? `<div class="top num big${crew.length > 4 ? ' three' : ''}"><div class="crew">${left.map(bar).join('')}</div>${time}<div class="crew">${crew.filter(i => !left.includes(i)).map(bar).join('')}</div></div>` : `<div class="top num"><div><div class="hp"><span>내 기지</span><b class="myhpn"></b></div><div class="bar"><i class="myhp"></i></div></div>${time}
       ${w.survival ? '<div class="foehp waves"><b></b><span></span></div>' : `<div class="foehp"><div class="hp"><b class="foehpn"></b><span>컴퓨터 기지</span></div><div class="bar"><i class="foehpi"></i></div></div>`}</div>`}
-    <button class="pausebtn" data-act="pause">일시정지</button><div class="vol"></div><div class="toast" role="status"></div><div class="feed" role="status"></div><div class="coach" role="status" hidden></div>
+    <button class="pausebtn" data-act="pause" aria-label="일시정지" title="일시정지 (Esc)"><i></i></button><div class="toast" role="status"></div><div class="feed" role="status"></div><div class="coach" role="status" hidden></div>
     <div class="hud num"><div class="map"><canvas width="384" height="${Math.round((384 * w.map.height) / w.map.width)}" aria-label="미니맵"></canvas><div class="signals"><button class="signal move" data-fly="1" title="기지를 띄워 다른 자리로 옮겨요. 옮기는 동안에는 유닛을 만들거나 쏠 수 없어요."><kbd>B</kbd><b>기지 이동</b></button>${mates.length ? SIGNAL_KEYS.map(([k, id]) => `<button class="signal" data-signal="${id}"><kbd>${k}</kbd>${SIGNALS[id].name}</button>`).join('') : ''}</div></div>
-      <div class="build"><div class="groups" aria-label="부대 번호"></div><div class="watt"><b>와트</b><div class="bar"><i></i></div><span></span></div><div class="deck"></div></div>
+      <div class="build"><div class="groups" aria-label="부대 번호"></div><div class="watt"><b></b><div class="bar"><i></i></div><span></span></div><div class="deck"></div><div class="tip" hidden></div></div>
       <div class="skills"><div class="sp"><span></span><span class="sel"></span></div><div class="grid"></div></div></div></div>`
   const el = root.querySelector<HTMLElement>('.battle')!, $ = <T extends HTMLElement = HTMLElement>(q: string) => el.querySelector<T>(q)!
   let scene: BattleScene
@@ -64,13 +66,30 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     $('.go').onclick = onQuit
     return () => { root.innerHTML = '' }
   }
-  mountVolume($('.vol'), sound); mountFullscreen($('.vol'))
+  let size: Size = 'normal', z = 1
+  try { size = loadSize(localStorage) } catch { /* 저장소가 막힌 곳 */ }
+  const resize = () => {
+    const now = hudScale(el.clientWidth, el.clientHeight, size); z = now.z
+    el.style.setProperty('--z', String(z)); el.style.setProperty('--sheet', String(hudScale(el.clientWidth, el.clientHeight, 'normal').z)); el.classList.toggle('compact', now.compact)
+  }
+  resize()
   scene.onBlast = (weapon, p) => { if (scene.all || isVisible(w, ME, p)) sound.play(weapon === 'frost' ? 'freeze' : weapon === 'siege' ? 'blast-big' : 'blast-small', hear(p, { x: scene.focus.x, y: scene.focus.z }, scene.distance)) }
   const overlay = $<HTMLCanvasElement>('.overlay'), og = overlay.getContext('2d')!, mini = $<HTMLCanvasElement>('.map canvas'), mg = mini.getContext('2d')!
   const costs = decks[0].map(b => { const r = b && assemble(b); return r?.ok ? r.stats.watt : 0 })
+  const pics = unitPhotos(decks[0])
   $('.build .deck').innerHTML = decks[0].map((b, i) => b
-    ? `<button class="make" data-slot="${i}" title="${buildName(b)}. 오른쪽 클릭: 예약 취소"><span><kbd>${i + 1}</kbd>${roleOf(b)}</span><b>${buildName(b)}</b><span>${WEAPONS[b.weapon].name}</span><span>와트 ${costs[i]}</span><i class="fill"></i><em class="booked" hidden></em></button>`
-    : `<button class="make" disabled><span>${i + 1}</span><b>빈 칸</b><span>&nbsp;</span><span>&nbsp;</span></button>`).join('')
+    ? `<button class="make" data-slot="${i}" aria-label="${i + 1}번 ${roleOf(b)}, ${buildName(b)}, ${WEAPONS[b.weapon].name}, 와트 ${costs[i]}">${pics[i] ? `<img src="${pics[i]}" alt="">` : ''}<i class="fill"></i><kbd>${i + 1}</kbd><span class="role">${roleOf(b)}</span><b>${costs[i]}</b><em class="booked" hidden></em></button>`
+    : `<button class="make" disabled><kbd>${i + 1}</kbd><span class="role">빈 칸</span></button>`).join('')
+  /** 마우스를 올린 생산 카드의 설명. 손가락으로 누를 때는 가리지 않게 띄우지 않는다 */
+  const hint = (e: PointerEvent) => {
+    const card = e.pointerType === 'mouse' && e.type === 'pointerover' ? (e.target as HTMLElement).closest<HTMLElement>('.make[data-slot]') : null, tip = $('.tip'), i = Number(card?.dataset.slot), b = card && decks[0][i]
+    tip.hidden = !b
+    if (!card || !b) return
+    const { name, lines } = cardTip(b)
+    tip.innerHTML = `<em>와트 ${costs[i]}</em><b>${name}</b><p>${lines.join('<br>')}<br>오른쪽 클릭: 예약 취소</p>`
+    tip.style.left = `${Math.max(0, Math.min(card.offsetLeft, $('.build').clientWidth - tip.offsetWidth))}px`
+  }
+  $('.build .deck').addEventListener('pointerover', hint); $('.build .deck').addEventListener('pointerleave', hint)
   $('.skills .grid').innerHTML = SKILL_KEYS.map(([k, id]) => `<button class="skill" data-skill="${id}" title="${SKILLS[id].desc}"><span><kbd>${k}</kbd></span><b>${SKILLS[id].name}</b><span>${SKILLS[id].watt ? `와트 ${SKILLS[id].watt}` : '와트 0'}</span><span>SP ${SKILLS[id].sp}</span></button>`).join('')
 
   const selected = new Set<number>(), keys = new Set<string>()
@@ -188,11 +207,15 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
   const veil = (html: string) => { el.querySelector('.veil')?.remove(); el.insertAdjacentHTML('beforeend', `<div class="veil"><div class="sheet">${html}</div></div>`); $('.veil .go').focus() }
   const HELP = `<div class="keys"><span><kbd>1–6</kbd>유닛 생산</span><span><kbd>왼쪽 드래그</kbd>유닛 선택</span><span><kbd>오른쪽 클릭</kbd>이동 · 적 공격</span><span><kbd>A</kbd>누르고 클릭: 싸우며 전진</span>
     <span><kbd>H</kbd>멈춰서 쏘기</span><span><kbd>Space</kbd>모든 유닛 선택</span><span><kbd>Q W E R</kbd>스킬</span><span><kbd>B</kbd>누르고 클릭: 기지 이동</span><span><kbd>방향키 · 휠</kbd>화면 이동 · 확대</span><span><kbd>Ctrl+1–6</kbd>부대로 묶기</span><span><kbd>Shift+1–6</kbd>묶은 부대 선택</span><span><kbd>미니맵</kbd>오른쪽 클릭: 이동 · 적 기지 공격</span>${mates.length ? '<span><kbd>F</kbd>누르고 클릭: 동료에게 여기 공격</span><span><kbd>G</kbd>누르고 클릭: 동료에게 지켜 줘</span>' : ''}</div>`
+  /** 소리, 전체화면, 단추와 글자 크기. 일시정지 메뉴에 들어간다 */
+  const OPTIONS = `<div class="opts"><span>소리와 화면</span><div class="vol"></div><span>단추와 글자</span><div class="sizes">${SIZES.map(s => `<button data-size="${s.id}">${s.name}</button>`).join('')}</div></div>`
+  const showSize = () => { for (const b of el.querySelectorAll<HTMLElement>('[data-size]')) b.setAttribute('aria-pressed', String(b.dataset.size === size)) }
   const early = () => !!w.survival || (ffa && w.players[ME].out)
   const pause = () => {
     if (paused || over) return
     paused = true; keys.clear(); drag = null; setAim(null)
-    veil(`<h2>일시정지</h2>${HELP}<div class="actions"><button class="go" data-act="resume">계속하기</button><button data-act="quit">${early() ? '여기서 끝내기' : '포기하고 격납고로'}</button></div>`)
+    veil(`<h2>일시정지</h2>${OPTIONS}${HELP}<div class="actions"><button class="go" data-act="resume">계속하기</button><button data-act="quit">${early() ? '여기서 끝내기' : '포기하고 격납고로'}</button></div>`)
+    mountVolume($('.vol'), sound); mountFullscreen($('.vol')); showSize()
   }
   const resume = () => { paused = false; started = true; acc = 0; last = performance.now(); el.querySelector('.veil')?.remove(); (document.activeElement as HTMLElement | null)?.blur(); teach() }
   const list = (side: boolean) => crew.filter(i => i !== ME && (w.players[i].side === ME) === side).map(i => `<b style="color:${PAINTS[paints[i]].ui}">${names[i]}</b>`).join(', ')
@@ -274,6 +297,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     if (d.act === 'pause') return pause()
     if (d.act === 'skip') return teach(true)
     b.blur()
+    if (d.size) { size = d.size as Size; try { saveSize(localStorage, size) } catch { /* 저장소가 막힌 곳 */ } resize(); showSize(); return }
     if (d.plant) { const { at } = w.plants[Number(d.plant)]; scene.focus.set(at.x, 0, at.y); return }
     if (d.who) { const h = w.map.bases[Number(d.who)]; scene.focus.set(h.x, 0, h.y); return }
     if (paused || over) return
@@ -337,7 +361,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
   addEventListener('keydown', keydown); addEventListener('keyup', keyup); addEventListener('blur', blur)
   document.addEventListener('visibilitychange', hidden); document.documentElement.addEventListener('pointerleave', leave)
   const fit = new ResizeObserver(() => {
-    scene.resize()
+    scene.resize(); resize()
     const r = Math.min(2, devicePixelRatio)
     overlay.width = el.clientWidth * r; overlay.height = el.clientHeight * r; og.setTransform(r, 0, 0, r, 0, 0)
   })
@@ -363,7 +387,7 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
       if (u.ward) { og.fillStyle = '#a9f0ff'; og.fillRect(s.x - width / 2, s.y - (u.stats.shield ? 8 : 4), width * (u.ward / TRAITS.ward), 3) }
     }
     gains = gains.filter(g => w.time - g.since < 1.2)
-    og.font = '800 17px system-ui, sans-serif'; og.textAlign = 'center'; og.lineWidth = 4; og.lineJoin = 'round'
+    og.font = `800 ${17 * z}px system-ui, sans-serif`; og.textAlign = 'center'; og.lineWidth = 4 * z; og.lineJoin = 'round'
     if (field) for (const i of crew) {
       if (!hasBase(w, i)) continue
       const b = w.map.bases[i], s = scene.project(b.x, 4.1 + scene.baseLift(i), b.y)
@@ -404,14 +428,15 @@ export function mountBattle(root: HTMLElement, deck: (Build | null)[], base: Bas
     $('.clock').textContent = clock(w.time)
     $('.watt .bar i').style.width = pct(p.watt / wattMax(w, ME))
     const rest = p.wattPausedUntil - w.time
-    $('.watt span').textContent = rest > 0 ? `${Math.floor(p.watt)} · 충전 멈춤 ${Math.ceil(rest)}초` : `${Math.floor(p.watt)} / ${wattMax(w, ME)}`
+    $('.watt b').textContent = String(Math.floor(p.watt))
+    $('.watt span').textContent = rest > 0 ? `충전 멈춤 ${Math.ceil(rest)}초` : `와트 / ${wattMax(w, ME)}`
     const count = used()
     for (const b of el.querySelectorAll<HTMLElement>('.make[data-slot]')) {
       const c = costs[Number(b.dataset.slot)]
       b.classList.toggle('ready', !p.out && !aloft(p) && p.watt >= c && count < cap && usable(decks[0][Number(b.dataset.slot)]))
-      b.querySelector<HTMLElement>('.fill')!.style.width = pct(p.watt / c)
+      b.classList.toggle('full', p.watt >= c); b.querySelector<HTMLElement>('.fill')!.style.height = pct(1 - p.watt / c)
       const n = booked.filter(s => s === Number(b.dataset.slot)).length, mark = b.querySelector<HTMLElement>('.booked')!
-      mark.hidden = !n; mark.textContent = `예약 ${n}`
+      mark.hidden = !n; mark.textContent = String(n); mark.title = `예약 ${n}기`
     }
     const teams = [...groups.keys()].sort().map(n => [n, squad(n).length]).filter(([, k]) => k), key = teams.join()
     if (key !== groupKey) { groupKey = key; $('.groups').innerHTML = teams.map(([n, k]) => `<button data-group="${n}" title="Shift+${n}. 두 번 누르면 그 부대를 봐요."><kbd>${n}</kbd>부대 ${k}기</button>`).join('') }

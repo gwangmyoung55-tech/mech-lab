@@ -1,5 +1,5 @@
 import { fieldOf, RULES, type Match } from '../data/modes.ts'
-import { partName } from '../data/parts.ts'
+import { partName, SUPPORTS, WEAPONS } from '../data/parts.ts'
 import { assemble, type Build } from '../sim/assembly.ts'
 
 export const NOT_SAVED = '이 브라우저에 저장할 수 없어요. 창을 닫으면 조립한 유닛과 산 부품, 크레딧이 사라져요.'
@@ -21,6 +21,14 @@ export function matchProblem(deck: (Build | null)[], m: Match): string | null {
   return usable.some(s => s.hitsGround) ? null : `지상을 쏘는 ${sky ? '공중 ' : ''}유닛이 있어야 상대 기지를 부술 수 있어요.`
 }
 export const buildName = (b: Build): string => `${partName(b.leg)} ${partName(b.body)}`
+/** 생산 카드에 마우스를 올리면 보여 줄 말 */
+export function cardTip(b: Build): { name: string; lines: string[] } {
+  const r = assemble(b), name = buildName(b)
+  if (!r.ok) return { name, lines: [WEAPONS[b.weapon].name] }
+  const { hitsGround, hitsAir, hp, attack, range, count } = r.stats, aim = hitsGround && hitsAir ? '지상과 공중' : hitsAir ? '공중만' : '지상만'
+  const extras = [b.support, b.support2].flatMap(id => (id ? [SUPPORTS[id].name] : []))
+  return { name, lines: [`${WEAPONS[b.weapon].name} · ${aim} 공격`, `체력 ${Math.round(hp)} · 공격 ${Math.round(attack)} · 사거리 ${+range.toFixed(1)}`, ...(count > 1 ? [`한 번에 ${count}기 나와요`] : []), ...(extras.length ? [`보조: ${extras.join(', ')}`] : [])] }
+}
 
 /** 지휘관마다 부르는 이름. 같은 편이 여럿이면 번호를 붙인다. */
 export function callNames(m: Match): string[] {

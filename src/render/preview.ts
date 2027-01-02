@@ -62,6 +62,45 @@ const MATE: Build = { leg: 'biped', body: 'sentry', weapon: 'rapid' }
 const SHOW = [3, 3.2, 2], SHOOT = 5
 const SNAP = { w: 352, h: 264 }, HALF = Math.tan(THREE.MathUtils.degToRad(15))
 const snaps = new Map<string, string>()
+const buildKey = (b: Partial<Build>): string => [b.leg, b.body, b.weapon, b.support, b.support2].join()
+function photoBooth(): THREE.Scene {
+  const booth = new THREE.Scene()
+  booth.add(new THREE.HemisphereLight(0xf2f8ff, 0x8793a0, 3.4), new THREE.DirectionalLight(0xfff4e4, 3.2).translateX(2).translateZ(3))
+  return booth
+}
+/** 물건 하나를 부품 그림 크기로 찍어 key로 기억한다. */
+function takePhoto(renderer: THREE.WebGLRenderer, booth: THREE.Scene, key: string, make: () => THREE.Object3D, close = 1): string {
+  const had = snaps.get(key)
+  if (had) return had
+  const mech = make(), box = new THREE.Box3().setFromObject(mech), { w, h } = SNAP, k = renderer.getPixelRatio()
+  if (box.isEmpty()) return ''
+  const { center, radius } = box.getBoundingSphere(new THREE.Sphere()), eye = new THREE.PerspectiveCamera(24, w / h, 0.1, 40)
+  eye.position.copy(center).add(new THREE.Vector3(0.62, 0.38, 0.9).normalize().multiplyScalar(Math.max(0.3, radius) * 4.1)); eye.lookAt(center)
+  // 그림에 꽉 차게 맞춘다
+  eye.updateMatrixWorld(); eye.updateProjectionMatrix()
+  const flat = new THREE.Box2()
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const p = new THREE.Vector3(x, y, z).project(eye); flat.expandByPoint(new THREE.Vector2(p.x, p.y)) }
+  const mid = flat.getCenter(new THREE.Vector2()), size = flat.getSize(new THREE.Vector2()), zoom = Math.min(1.9, 1.96 / Math.max(size.x, size.y)) * close
+  eye.projectionMatrix.premultiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, 0)).premultiply(new THREE.Matrix4().makeScale(zoom, zoom, 1))
+  booth.add(mech); renderer.setViewport(0, 0, w / k, h / k); renderer.render(booth, eye); booth.remove(mech)
+  const c = document.createElement('canvas'); c.width = w; c.height = h
+  c.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, h)
+  const url = c.toDataURL()
+  snaps.set(key, url)
+  return url
+}
+/** 전투의 생산 카드에 넣을 유닛 그림. 찍어 둔 것이 없을 때만 그리는 도구를 잠깐 만든다. 못 그리면 빈 글자 */
+export function unitPhotos(builds: (Build | null)[]): string[] {
+  if (builds.some(b => b && !snaps.has(buildKey(b)))) {
+    let renderer: THREE.WebGLRenderer
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) } catch { return builds.map(() => '') }
+    renderer.setSize(SNAP.w, SNAP.h, false)
+    const booth = photoBooth()
+    for (const b of builds) if (b) takePhoto(renderer, booth, buildKey(b), () => pose(b))
+    renderer.dispose(); renderer.forceContextLoss()
+  }
+  return builds.map(b => (b && snaps.get(buildKey(b))) ?? '')
+}
 
 /**
  * 조립실 가운데에서 천천히 도는 로봇과 시험 사격장. 끌어서 돌릴 수 있다. WebGL을 못 쓰면 null.
@@ -75,8 +114,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
   host.prepend(renderer.domElement)
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 0.1, 80)
   light(scene, new THREE.Vector3(), 2)
-  const booth = new THREE.Scene()
-  booth.add(new THREE.HemisphereLight(0xf2f8ff, 0x8793a0, 3.4), new THREE.DirectionalLight(0xfff4e4, 3.2).translateX(2).translateZ(3))
+  const booth = photoBooth()
   const disc = platform(1.35)
   disc.position.y = -0.06; disc.receiveShadow = true
   const hall = hangar()
@@ -263,26 +301,9 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
     for (const [i, m] of (mech.userData.twins as THREE.Object3D[] | undefined ?? [mech]).entries()) poseMech(m, build.leg, build.weapon, REST, still ? 0 : clock + i)
     renderer.render(scene, camera)
   }
-  /** 물건 하나를 부품 그림 크기로 찍어 key로 기억한다. */
   const photo = (key: string, make: () => THREE.Object3D, close = 1): string => {
-    const had = snaps.get(key)
-    if (had) return had
-    const mech = make(), box = new THREE.Box3().setFromObject(mech), { w, h } = SNAP, k = renderer.getPixelRatio()
-    if (box.isEmpty()) return ''
-    const { center, radius } = box.getBoundingSphere(new THREE.Sphere()), eye = new THREE.PerspectiveCamera(24, w / h, 0.1, 40)
-    eye.position.copy(center).add(new THREE.Vector3(0.62, 0.38, 0.9).normalize().multiplyScalar(Math.max(0.3, radius) * 4.1)); eye.lookAt(center)
-    // 그림에 꽉 차게 맞춘다
-    eye.updateMatrixWorld(); eye.updateProjectionMatrix()
-    const flat = new THREE.Box2()
-    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const p = new THREE.Vector3(x, y, z).project(eye); flat.expandByPoint(new THREE.Vector2(p.x, p.y)) }
-    const mid = flat.getCenter(new THREE.Vector2()), size = flat.getSize(new THREE.Vector2()), zoom = Math.min(1.9, 1.96 / Math.max(size.x, size.y)) * close
-    eye.projectionMatrix.premultiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, 0)).premultiply(new THREE.Matrix4().makeScale(zoom, zoom, 1))
-    booth.add(mech); renderer.setViewport(0, 0, w / k, h / k); renderer.render(booth, eye); booth.remove(mech)
-    const c = document.createElement('canvas'); c.width = w; c.height = h
-    c.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, h)
+    const url = takePhoto(renderer, booth, key, make, close)
     renderer.setViewport(0, 0, host.clientWidth, host.clientHeight)
-    const url = c.toDataURL()
-    snaps.set(key, url)
     return url
   }
   aimCamera()
@@ -369,7 +390,7 @@ export function createPreview(host: HTMLElement, view: HTMLElement, sound: Sound
       }, kind === 'gun' ? 1.1 : 1.45) // 기지는 네모난 자리의 모서리가 비어 있어 더 당겨 찍는다
     },
     stop,
-    snap(b) { return photo([b.leg, b.body, b.weapon, b.support, b.support2].join(), () => pose(b)) },
+    snap(b) { return photo(buildKey(b), () => pose(b)) },
     dispose() {
       stop()
       fort?.fx.dispose()

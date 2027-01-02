@@ -227,32 +227,49 @@ span.seat { border: 1px solid var(--line); border-radius: 5px; background: var(-
 .crewlist { display: grid; gap: 7px; }
 .top.big ~ .toast { top: 104px; }
 .top.big.three ~ .toast { top: 142px; }
-.pausebtn { position: absolute; top: 12px; right: 12px; }
-.battle .vol { position: absolute; z-index: 1; top: 72px; right: 12px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+.pausebtn { position: absolute; top: 10px; right: 12px; width: 42px; height: 42px; padding: 0; display: grid; place-items: center; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; }
+.pausebtn i { width: 15px; height: 17px; border: solid var(--ink); border-width: 0 5px; }
 .toast { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); background: var(--dark); color: #fff; padding: 7px 14px; border-radius: 6px; font-size: 14.5px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
 .toast.on { opacity: 1; }
 [hidden].coach, [hidden].booked { display: none; }
 .coach { position: absolute; z-index: 1; left: 12px; top: 84px; width: 270px; display: grid; gap: 8px; justify-items: start; background: var(--panel); border: 1.5px solid var(--brass); border-radius: 8px; padding: 12px 14px; font-size: 15px; line-height: 1.5; pointer-events: none; }
 .coach > b { font-size: 13px; color: var(--brass); }
 .coach button { pointer-events: auto; font-size: 12.5px; padding: 4px 9px; }
-.hud { position: absolute; left: 12px; right: 12px; bottom: 12px; display: grid; grid-template-columns: 216px minmax(0, 1fr) 348px; gap: 10px; align-items: end; pointer-events: none; }
+.hud { position: absolute; left: 12px; right: 12px; bottom: 12px; display: grid; grid-template-columns: 200px minmax(0, 577px) 320px; justify-content: space-between; gap: 10px; align-items: end; pointer-events: none; }
 .hud > * { pointer-events: auto; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; padding: 7px; }
 .map canvas { display: block; width: 100%; border-radius: 3px; cursor: pointer; }
 .groups { display: flex; flex-wrap: wrap; gap: 5px; }
 .groups:not(:empty) { margin-bottom: 6px; }
 .groups button { padding: 3px 8px; font-size: 12.5px; }
-.build .watt { display: flex; align-items: center; gap: 9px; font-size: 13.5px; margin-bottom: 6px; }
-.watt .bar { flex: 1; height: 11px; }
+.build { position: relative; }
+.build .watt { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+.watt b { min-width: 42px; font-size: 20px; line-height: 1.2; color: var(--brass); }
+.watt span { font-size: 13px; color: var(--soft); }
+.watt .bar { flex: 1; height: 10px; }
 .watt .bar i { background: var(--brass); }
 .build .deck { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
-.make, .skill { position: relative; overflow: hidden; text-align: left; padding: 6px 7px; font-size: 12.5px; line-height: 1.35; min-width: 0; }
-.make { padding: 4px 7px 6px; line-height: 1.15; }
-.make > *, .skill > * { position: relative; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.make b, .skill b { font-size: 13.5px; letter-spacing: -.03em; }
-.make .fill { position: absolute; inset: auto 0 0 0; height: 4px; background: var(--brass); }
-.make > .booked { position: absolute; top: 5px; right: 5px; padding: 0 5px; border-radius: 3px; background: var(--brass); color: #1b1204; font-style: normal; font-weight: 700; font-size: 11.5px; }
-.make.ready { border-color: var(--brass); }
-.make:not(.ready), .skill.no { color: #93a9c4; }
+.skill { position: relative; overflow: hidden; text-align: left; padding: 6px 7px; font-size: 12.5px; line-height: 1.35; min-width: 0; }
+.make { position: relative; overflow: hidden; height: 84px; padding: 0; min-width: 0; border: 1.5px solid var(--line); border-radius: 7px; background: radial-gradient(circle at 50% 45%, #3c6ea8, #16294a 78%); }
+.make > * { position: absolute; }
+.skill > * { position: relative; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skill b { font-size: 13.5px; letter-spacing: -.03em; }
+.make img { left: 50%; top: -1px; height: 72px; transform: translateX(-50%); }
+.make kbd { left: 4px; top: 4px; margin: 0; padding: 0 6px; font-size: 14px; }
+.make b { right: 4px; bottom: 3px; font-size: 16px; font-weight: 800; line-height: 1.2; color: #b9c6d6; text-shadow: 0 0 4px #000, 0 1px 3px #000; }
+.make .role { left: 5px; bottom: 4px; font-size: 12.5px; line-height: 1.3; text-shadow: 0 0 4px #000, 0 1px 3px #000; }
+/* 와트가 모자란 만큼 위에서 가린다 */
+.make .fill { inset: 0 0 auto 0; background: rgba(6, 12, 26, .74); box-shadow: 0 2px rgba(255, 178, 62, .6); }
+.make.full .fill { display: none; }
+.make > .booked { top: 4px; right: 4px; padding: 0 6px; border-radius: 4px; background: var(--brass); color: #1b1204; font-style: normal; font-weight: 800; font-size: 13px; }
+.make.ready { border-color: var(--brass); box-shadow: 0 0 9px rgba(255, 178, 62, .35); }
+.make:hover:not(:disabled, .ready) { border-color: var(--ink); }
+.make.ready b { color: #ffd489; }
+.make.full:not(.ready) img, .make:disabled { opacity: .45; }
+.tip { position: absolute; z-index: 3; bottom: calc(100% + 10px); width: 250px; padding: 10px 12px; font-size: 14px; line-height: 1.5; background: #0e1f3c; border: 1.5px solid var(--brass); border-radius: 8px; pointer-events: none; }
+.tip b { font-size: 16px; }
+.tip em { float: right; font-style: normal; color: var(--brass); }
+.tip p { margin: 4px 0 0; color: #cfdcec; }
+.skill.no { color: #93a9c4; }
 kbd { font: inherit; font-weight: 700; background: var(--dark); color: #fff; border-radius: 3px; padding: 0 5px; margin-right: 4px; }
 .skills .sp { font-size: 13px; margin-bottom: 6px; display: flex; justify-content: space-between; }
 .skills .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
@@ -263,6 +280,38 @@ kbd { font: inherit; font-weight: 700; background: var(--dark); color: #fff; bor
 .sheet p { line-height: 1.6; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 20px; font-size: 14px; }
 .actions { display: flex; gap: 8px; align-items: center; }
+.opts { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; font-size: 14px; }
+.opts > span { color: var(--soft); }
+.sizes { display: flex; gap: 6px; }
+.sizes button { font-size: 13px; height: 36px; padding: 0 14px; }
+.sizes [aria-pressed=true] { border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }
+/* 화면 크기와 고른 설정에 맞춰 함께 커진다. 배율은 size.ts가 정한다 */
+.hud, .battle > .top, .pausebtn, .feed, .toast, .coach { zoom: var(--z, 1); }
+.battle .sheet { zoom: var(--sheet, 1); width: min(620px, calc(92vw / var(--sheet, 1))); max-height: calc(94vh / var(--sheet, 1)); }
+/* 휴대폰 가로처럼 작은 화면: 칸을 줄이고 신호 단추는 미니맵 위로 올린다 */
+.compact .hud { left: 8px; right: 8px; bottom: 8px; gap: 6px; grid-template-columns: 150px minmax(0, 366px) 276px; }
+.compact .hud > * { padding: 5px; }
+.compact .map { position: relative; }
+.compact .signals { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 5px; }
+.compact .signal { padding: 5px 1px; font-size: 11.5px; letter-spacing: -.03em; }
+.compact .signal kbd { margin-right: 2px; padding: 0 4px; }
+.compact .build .deck, .compact .skills .grid { gap: 4px; }
+.compact .watt { margin-bottom: 4px; }
+.compact .watt b { font-size: 16px; }
+.compact .make, .compact .skill { height: 66px; }
+.compact .make img { height: 54px; }
+.compact .make .role { display: none; }
+.compact .skill { padding: 3px 4px; font-size: 12px; line-height: 1.2; }
+.compact .skill b { font-size: 12px; }
+.compact .skills .sp { margin-bottom: 4px; font-size: 12px; }
+.compact .top { left: 8px; transform: none; grid-template-columns: 220px 70px 220px; }
+.compact .sheet { padding: 12px 22px; gap: 8px; }
+.compact .sheet h2 { font-size: 20px; margin: 0; }
+.compact .sheet p { margin: 0; line-height: 1.45; }
+.compact .keys { gap: 3px 20px; font-size: 13px; }
+.compact .feed, .compact .coach { left: 8px; top: 76px; }
+.compact .top.big ~ .feed { top: 100px; }
+.compact .top.big.three ~ .feed { top: 138px; }
 .result { height: 100%; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 40%, #27507f, #0a1529 75%); }
 .result .sheet { border: 1.5px solid var(--line); }
 .result .row { grid-template-columns: 190px 1fr 60px; font-size: 14px; }
