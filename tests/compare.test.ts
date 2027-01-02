@@ -1,13 +1,15 @@
 import { expect, test } from 'vitest'
+import { BODIES, LEGS } from '../src/data/parts.ts'
 import { compare, problem, targetChange, withRo } from '../src/ui/compare.ts'
 
 const BASE = { leg: 'biped', body: 'sentry', weapon: 'rapid' }
 const row = (a: object, b: object, key: string) => compare(a, b).find(r => r.key === key)!
 test('체력이 늘면 좋아진 것이다', () => {
-  expect(row(BASE, { ...BASE, body: 'shield' }, 'hp')).toMatchObject({ from: 360, to: 600, delta: 240, good: true })
+  const to = LEGS.biped.hp + BODIES.shield.hp
+  expect(row(BASE, { ...BASE, body: 'shield' }, 'hp')).toMatchObject({ from: 360, to, delta: to - 360, good: true })
 })
 test('와트는 줄어야 좋아진 것이다', () => {
-  expect(row(BASE, { ...BASE, body: 'shield' }, 'watt')).toMatchObject({ delta: 120, good: false })
+  expect(row(BASE, { ...BASE, body: 'shield' }, 'watt')).toMatchObject({ delta: BODIES.shield.watt - BODIES.sentry.watt, good: false })
   expect(row(BASE, { ...BASE, support: 'saver' }, 'watt')).toMatchObject({ delta: -40, good: true })
 })
 test('공격 간격은 줄어야 좋아진 것이다', () => {

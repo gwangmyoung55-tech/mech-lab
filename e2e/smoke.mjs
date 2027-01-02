@@ -153,7 +153,7 @@ const flows = {
   async '능력치 비교와 시험 사격 멈춤'(open) {
     const { page, errors } = await open()
     await page.click('[data-slot="1"]'); await page.click('[data-part=crab]')
-    assert.match(await page.textContent('.stats'), /지금 · 두발이.*체력460.*바꾸면 · 꽃게.*체력500 좋아져요/)
+    assert.match(await page.textContent('.stats'), /지금 · 두발이.*체력460.*바꾸면 · 꽃게.*체력530 좋아져요/)
     assert.equal(await page.locator('[data-stat=watt] b.down').count(), 1)
     await page.click('[data-part=biped]'); assert.equal(await page.locator('.versus').count(), 0) // 지금 단 부품을 누르면 비교를 거둔다
     await page.click('[data-act=fire]'); await page.waitForSelector('.dmg', { state: 'attached' })

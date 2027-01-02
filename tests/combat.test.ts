@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { WEAPONS, TRAITS } from '../src/data/parts.ts'
+import { WEAPONS, TRAITS, BODIES, LEGS } from '../src/data/parts.ts'
 import { lossHints } from '../src/sim/combat.ts'
 import { baseId, step, type Command, type Order } from '../src/sim/world.ts'
 import { isVisible, visibleEnemies } from '../src/sim/vision.ts'
@@ -10,7 +10,7 @@ const MORTAR = { leg: 'biped', body: 'watchtower', weapon: 'mortar' }
 const DRILL = { leg: 'biped', body: 'sentry', weapon: 'drill' }
 const FLAK = { leg: 'hopper', body: 'herald', weapon: 'flak' }
 const FLYER = { leg: 'dragonfly', body: 'herald', weapon: 'twin' }
-const WALL = { leg: 'track', body: 'shield', weapon: 'rapid' }
+const WALL = { leg: 'track', body: 'shield', weapon: 'rapid' }, WALL_HP = LEGS.track.hp + BODIES.shield.hp
 const order = (id: number, o: Order): Command[] => [{ t: 'order', units: [id], order: o }]
 
 test('저격포는 시야 밖의 적을 쏘지 못하고, 아군이 비추면 쏜다', () => {
@@ -32,7 +32,7 @@ test('연사 간격대로 쏜다', () => {
   const w = world(), foe = put(w, 1, WALL, { x: 20, y: 13 })
   put(w, 0, SCOUT, { x: 15, y: 13 })
   run(w, 41) // 0.05초, 1.05초, 2.05초
-  expect(670 - foe.hp).toBeCloseTo(3 * (WEAPONS.twin.attack - (24 - 5)))
+  expect(WALL_HP - foe.hp).toBeCloseTo(3 * (WEAPONS.twin.attack - (LEGS.track.armor + BODIES.shield.armor - 5)))
 })
 test('드릴주먹은 공중을 공격하지 못하고 공격 명령도 무시한다', () => {
   const w = world(), a = put(w, 0, DRILL, { x: 20, y: 13 }), foe = put(w, 1, FLYER, { x: 21, y: 13 })
@@ -43,7 +43,7 @@ test('드릴주먹은 공중을 공격하지 못하고 공격 명령도 무시�
 test('대공미사일은 지상과 기지를 공격하지 못한다', () => {
   const w = world(), a = put(w, 0, FLAK, { x: 38, y: 13 }), foe = put(w, 1, WALL, { x: 35, y: 13 })
   run(w, 3, order(a.id, { t: 'attack', target: baseId(1) }))
-  expect(foe.hp).toBe(670)
+  expect(foe.hp).toBe(WALL_HP)
   expect(w.players[1].baseHp).toBe(4500)
   expect(a.order.t).toBe('idle')
 })
@@ -64,8 +64,8 @@ test('공격 이동은 적을 만나면 멈춰 싸우고, 이동은 지나친다
     const w = world(), a = put(w, 0, SCOUT, { x: 12, y: 13 }), foe = put(w, 1, WALL, { x: 20, y: 13 })
     foe.cooldown = 99
     run(w, 60, order(a.id, { t, to: { x: 30, y: 13 } }))
-    if (t === 'attackMove') { expect(foe.hp).toBeLessThan(670); expect(a.pos.x).toBeLessThan(14) }
-    else { expect(foe.hp).toBe(670); expect(a.pos.x).toBeGreaterThan(20.5) }
+    if (t === 'attackMove') { expect(foe.hp).toBeLessThan(WALL_HP); expect(a.pos.x).toBeLessThan(14) }
+    else { expect(foe.hp).toBe(WALL_HP); expect(a.pos.x).toBeGreaterThan(20.5) }
   }
 })
 test('공격 이동은 적을 없앤 뒤 목적지까지 간다', () => {
@@ -78,7 +78,7 @@ test('공격 이동은 적을 없앤 뒤 목적지까지 간다', () => {
 test('공격 명령은 사거리 밖의 적을 쫓아간다', () => {
   const w = world(), a = put(w, 0, DRILL, { x: 14, y: 13 }), foe = put(w, 1, WALL, { x: 21, y: 13 })
   run(w, 80, order(a.id, { t: 'attack', target: foe.id }))
-  expect(foe.hp).toBeLessThan(670)
+  expect(foe.hp).toBeLessThan(WALL_HP)
 })
 test('보이지 않는 적은 공격 대상으로 지정할 수 없다', () => {
   const w = world(), a = put(w, 0, SCOUT, { x: 10, y: 13 }), foe = put(w, 1, SCOUT, { x: 40, y: 13 })

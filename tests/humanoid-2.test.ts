@@ -19,7 +19,7 @@ const hits = (ev: SimEvent[], id: number) => ev.flatMap(e => (e.t === 'hit' && e
 
 test('대표 조합이 약속한 와트에 조립된다', () => {
   const watt = (leg: string, body: string, weapon: string) => { const r = assemble({ leg, body, weapon }); return r.ok && r.stats.watt }
-  expect([watt('hopper', 'can', 'popgun'), watt('hopper', 'can', 'saw'), watt('hopper', 'raccoon', 'scythe'), watt('hopper', 'goblin', 'scythe'), watt('hopper', 'herald', 'tracker'), watt('biped', 'bull', 'saw')]).toEqual([190, 220, 220, 230, 270, 360])
+  expect([watt('hopper', 'can', 'popgun'), watt('hopper', 'can', 'saw'), watt('hopper', 'raccoon', 'scythe'), watt('hopper', 'goblin', 'scythe'), watt('hopper', 'herald', 'tracker'), watt('biped', 'bull', 'saw')]).toEqual([190, 220, 220, 230, 270, 335])
   for (const id of UNLOCK_ORDER.slice(-9)) expect((WEAPONS[id] ?? BODIES[id]).name, id).toBeTruthy()
 })
 

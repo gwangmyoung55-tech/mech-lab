@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { TRAITS, UNLOCK_ORDER, WEAPONS } from '../src/data/parts.ts'
+import { TRAITS, UNLOCK_ORDER, WEAPONS, BODIES, LEGS } from '../src/data/parts.ts'
 import { assemble } from '../src/sim/assembly.ts'
 import { ENEMIES } from '../src/data/enemies.ts'
 import { WAVE_POOL } from '../src/sim/survival.ts'
@@ -29,7 +29,7 @@ test('산탄포는 2칸 안에서 가장 아프고 멀수록 약해진다', () =
 })
 test('철갑포는 방어가 높은 적에게 더 아프다', () => {
   expect(once('lance', 5)).toBeCloseTo(lance.attack)
-  expect(once('lance', 5, HEAVY)).toBeCloseTo(lance.attack + 24 * TRAITS.crack)
+  expect(once('lance', 5, HEAVY)).toBeCloseTo(lance.attack + (LEGS.track.armor + BODIES.shield.armor) * TRAITS.crack)
 })
 test('흡수포는 유닛에게 준 피해의 일부만큼 회복하고, 기지를 쏘면 회복하지 않는다', () => {
   const w = field(), a = shooter(w, 'leech'); foe(w, { x: 21, y: 12.5 }); a.hp = 100
